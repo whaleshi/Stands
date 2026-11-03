@@ -1,56 +1,53 @@
-import { useWalletAuth } from '../hooks/useWalletAuth';
-import { useEffect, useState, type ReactNode } from 'react';
-import { useAccount, useBalance, useDisconnect } from 'wagmi';
-import { useChainModal, useConnectModal } from '@rainbow-me/rainbowkit';
-import { formatEther } from 'viem';
-import { ProductContext } from '../stores/product-context';
-import { ProductError, type Store } from '../lib/domain';
-import { api, type IndexerHealth } from '../lib/api';
-import { runtime } from '../config/runtime';
-import { validLiveSnapshot } from '../lib/snapshot';
-const blank = (): Store => ({ version: 2, revision: 0, tokens: [], balance: 0, holdings: {}, withdrawals: [], events: [] });
-export default function LiveProduct({ children }: { children: ReactNode }) {
-  const account = useAccount(), { disconnect } = useDisconnect(), { openConnectModal } = useConnectModal();
-  const auth = useWalletAuth(account.address);
-  const { openChainModal } = useChainModal();
-  const { data: balance } = useBalance({ address: account.address, chainId: runtime.chainId, query: { refetchInterval: 15000 } });
-  const [store, setStore] = useState(blank), [now, setNow] = useState(Date.now());
-  const [online, setOnline] = useState(navigator.onLine), [serviceError, setServiceError] = useState(''), [health, setHealth] = useState<IndexerHealth>();
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000), connection = () => setOnline(navigator.onLine);
-    window.addEventListener('online', connection); window.addEventListener('offline', connection);
-    return () => { clearInterval(id); window.removeEventListener('online', connection); window.removeEventListener('offline', connection); };
-  }, []);
-  useEffect(() => {
-    const abort = new AbortController();
-    setStore(blank()); setServiceError('loading'); setHealth(undefined);
-    let timer: ReturnType<typeof setTimeout>;
-    async function refresh() {
-      try {
-        const nextHealth = await api.health(abort.signal);
-        if (nextHealth.chainId !== runtime.chainId) throw new Error('chainMismatch');
-        if (!abort.signal.aborted) setHealth(nextHealth);
-        if (!nextHealth.projectionReady) throw new Error('protocolNotConfigured');
-        const next = await api.snapshot(account.address, abort.signal);
-        if (!validLiveSnapshot(next)) throw new Error('invalidResponse');
-        if (!abort.signal.aborted) { setStore(next); setServiceError(''); }
-      } catch (error) {
-        if (!abort.signal.aborted) { setStore(blank()); setServiceError(error instanceof Error ? error.message : 'serviceUnavailable'); }
-      } finally { if (!abort.signal.aborted) timer = setTimeout(refresh, 10000); }
-    }
-    void refresh();
-    return () => { abort.abort(); clearTimeout(timer); };
-  }, [account.address, online]);
-  const wrongChain = account.isConnected && account.chainId !== runtime.chainId;
-  return <ProductContext.Provider value={{ store: { ...store, identity: auth.identity, payoutWallet: auth.authenticated ? account.address : undefined, balance: balance ? Number(formatEther(balance.value)) : 0 },
-    authenticated: auth.authenticated, authBusy: auth.busy, authError: auth.error, xConfigured: auth.xConfigured, login: auth.login, linkX: auth.linkX, unlinkX: auth.unlinkX,
-    wallet: account.isConnected, address: account.address || '', live: true, balanceReady: !!balance, walletError: false, serviceError,
-    indexerBlock: health?.indexedBlock ?? null, wrongChain, now, online, storageError: false,
-    connect: () => {
-      if (!account.isConnected) openConnectModal?.();
-      else if (wrongChain) openChainModal?.();
-    },
-    disconnect: () => { void auth.logout().catch(() => {}); disconnect(); setStore(blank()); },
-    update: () => { throw new ProductError('protocolNotConfigured'); },
-  }}>{children}</ProductContext.Provider>;
+import {useWalletTokenData} from '../hooks/useWalletTokenData';
+import {useWalletAuth} from '../hooks/useWalletAuth';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {useQuery,useQueryClient} from '@tanstack/react-query';
+import {useAccount,useDisconnect} from 'wagmi';
+import {useChainModal,useConnectModal} from '@rainbow-me/rainbowkit';
+import {ProductContext} from '../stores/product-context';
+import {ProductError,type Store} from '../lib/domain';
+import {api} from '../lib/api';
+import {runtime} from '../config/runtime';
+import {readRoute} from '../app/routes';
+const blank=():Store=>({version:2,revision:0,tokens:[],balance:0,holdings:{},withdrawals:[],events:[]});
+export default function LiveProduct({children}:{children:ReactNode}){
+ const account=useAccount(),{disconnect}=useDisconnect(),{openConnectModal}=useConnectModal(),{openChainModal}=useChainModal();
+ const auth=useWalletAuth(account.address),client=useQueryClient();
+ const [route,setRoute]=useState(()=>readRoute(location.pathname)),[now,setNow]=useState(Date.now()),[online,setOnline]=useState(navigator.onLine);
+ const currentAddress=useRef(account.address);currentAddress.current=account.address;
+ const minimumBlock=useRef<bigint|undefined>(undefined);
+ useEffect(()=>{minimumBlock.current=undefined;},[account.address]);
+ useEffect(()=>{const navigate=()=>setRoute(readRoute(location.pathname)),connection=()=>setOnline(navigator.onLine),id=setInterval(()=>setNow(Date.now()),1000);window.addEventListener('popstate',navigate);window.addEventListener('stands:navigate',navigate);window.addEventListener('online',connection);window.addEventListener('offline',connection);return()=>{clearInterval(id);window.removeEventListener('popstate',navigate);window.removeEventListener('stands:navigate',navigate);window.removeEventListener('online',connection);window.removeEventListener('offline',connection);};},[]);
+ const health=useQuery({queryKey:['health',runtime.chainId],queryFn:({signal})=>api.health(signal),enabled:online});
+ const available=online&&health.data?.projectionReady&&health.data.chainId===runtime.chainId;
+ const view=route.page==='markets'?'markets':'list';
+ const list=useQuery({queryKey:['tokens',runtime.chainId,view],queryFn:({signal})=>api.tokens(view,signal),enabled:!!available&&(route.page==='discover'||route.page==='markets')});
+ const address=account.address?.toLowerCase();
+ const tokenKey=['token',runtime.chainId,route.id,address];
+ const detail=useQuery({queryKey:tokenKey,queryFn:({signal})=>api.token(route.id!,address,signal,minimumBlock.current),enabled:!!available&&route.page==='detail'&&!!route.id});
+ const portfolio=useQuery({queryKey:['portfolio',runtime.chainId,address],queryFn:({signal})=>api.portfolio(address!,signal,minimumBlock.current),enabled:!!available&&route.page==='profile'&&!!address});
+ const active=route.page==='detail'?detail:route.page==='profile'&&address?portfolio:route.page==='discover'||route.page==='markets'?list:health;
+ let store=route.page==='profile'&&address&&portfolio.data?portfolio.data:blank();
+ if(route.page==='detail'&&detail.data)store={...blank(),revision:detail.data.revision,tokens:[detail.data.token]};
+ const walletData=useWalletTokenData(store,account.address,account.isConnected&&account.chainId===runtime.chainId&&online);
+ store=walletData.store;
+ const serviceError=active.isPending&&!(route.page==='detail'&&!route.id)?'loading':health.data?.chainId!==runtime.chainId?'chainMismatch':!health.data?.projectionReady?'protocolNotConfigured':active.error?.message??'';
+ async function refreshStore(block?:bigint,target?:string){
+  if(block!==undefined&&(minimumBlock.current===undefined||block>minimumBlock.current))minimumBlock.current=block;
+  void client.invalidateQueries({queryKey:['wallet-token']});
+  const selected=target??route.id;
+  let next=blank();
+  if(selected){
+   const key=['token',runtime.chainId,selected.toLowerCase(),address];
+   await client.cancelQueries({queryKey:key});
+   const data=await client.fetchQuery({queryKey:key,queryFn:({signal})=>api.token(selected,address,signal,minimumBlock.current),staleTime:0});
+   next={...next,revision:data.revision,tokens:[data.token]};
+  }
+  if(currentAddress.current!==account.address)throw new Error('accountChanged');
+  for(const key of ['tokens','portfolio','platform','chart','trades'])void client.invalidateQueries({queryKey:[key]});
+  return next;
+ }
+ const wrongChain=account.isConnected&&account.chainId!==runtime.chainId;
+ return <ProductContext.Provider value={{store:{...store,identity:auth.identity,payoutWallet:auth.authenticated?account.address:undefined},summaries:list.data?.items,
+ issueEndorsement:auth.endorsement,refresh:refreshStore,balanceExact:walletData.balanceExact,authenticated:auth.authenticated,authBusy:auth.busy,authError:auth.error,xConfigured:auth.xConfigured,login:auth.login,linkX:auth.linkX,unlinkX:auth.unlinkX,wallet:account.isConnected,address:account.address||'',live:true,balanceReady:walletData.balanceReady,walletError:false,serviceError,indexerBlock:health.data?.indexedBlock??null,wrongChain,now,online,storageError:false,connect:()=>{if(!account.isConnected)openConnectModal?.();else if(wrongChain)openChainModal?.();},disconnect:()=>{void auth.logout().catch(()=>{});disconnect();},update:()=>{throw new ProductError('protocolNotConfigured');}}}>{children}</ProductContext.Provider>;
 }

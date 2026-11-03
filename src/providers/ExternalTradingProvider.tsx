@@ -1,3 +1,4 @@
+import {useQuery,useQueryClient} from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useProduct } from "../hooks/useProduct";
 import { validExternalExecution, validExternalQuote, type ExternalExecution, type ExternalFeeSnapshot, type ExternalQuote, type ExternalQuoteRequest } from "../lib/external-fees";
@@ -24,6 +25,7 @@ const Context = createContext<{
 }>(null!);
 export function ExternalTradingProvider({ children, adapter = null }: { children: ReactNode; adapter?: ExternalTradingAdapter | null }) {
   const { wallet, online, address: WALLET } = useProduct();
+  const client=useQueryClient();
   const [records, setRecords] = useState(cachedRecords), [fees, setFees] = useState<ExternalFeeSnapshot | null>(null);
   const latest = useRef(records), signing = useRef(new Set<string>());
   function save(record: ExternalExecution) {
@@ -35,21 +37,24 @@ export function ExternalTradingProvider({ children, adapter = null }: { children
   }
   async function refreshFees() {
     if (!adapter) return;
-    try { const snapshot = await adapter.fees();
+    try { const snapshot = await client.fetchQuery({queryKey:['external-fees'],queryFn:()=>adapter.fees(),staleTime:0});
       if (!snapshot || !Number.isFinite(snapshot.updatedAt) || !Array.isArray(snapshot.executions) || !snapshot.executions.every(validExternalExecution) || snapshot.buybacks !== null && (!Array.isArray(snapshot.buybacks) || !snapshot.buybacks.every(r => [r.at,r.hypeSpent,r.tokensBought,r.tokensBurned].every(v => Number.isFinite(v) && v >= 0) && /^0x[\da-f]{64}$/i.test(r.txHash)))) throw new Error("Unverified fee snapshot");
       const native = snapshot.nativeFunding;
       if (native && (![native.protocolFeesHype,native.platformIncomeHype].every(value => Number.isFinite(value) && value >= 0) || !Array.isArray(native.collections) || !native.collections.every(row => ["self","invite","expired"].includes(row.source) && [row.hype,row.at].every(value => Number.isFinite(value) && value >= 0) && /^0x[\da-f]{64}$/i.test(row.txHash) && (!row.explorerUrl || /^https:\/\//.test(row.explorerUrl))))) throw new Error("Unverified native funding snapshot");
       setFees(snapshot);
     } catch { setFees(null); }
   }
-  useEffect(() => { if (online) void refreshFees(); else setFees(null); }, [adapter, online]);
-  useEffect(() => {
-    if (!adapter || !wallet || !online) return;
-    let active = true;
-    void adapter.trades(WALLET).then(rows => { if (!active || !Array.isArray(rows) || !rows.every(validExternalExecution)) return; rows.forEach(save); if (!rows.length && !latest.current) { latest.current = []; setRecords([]); } }).catch(() => {});
-    for (const row of latest.current || []) if (["submitted", "unknown"].includes(row.status) && row.wallet.toLowerCase() === WALLET.toLowerCase()) void adapter.receipt(row).then(result => { if (active && sameExecution(row,result)) save(result); }).catch(() => {});
-    return () => { active = false; };
-  }, [adapter, wallet, online, WALLET]);
+  useQuery({queryKey:['external-fee-sync'],queryFn:async()=>{await refreshFees();return true;},enabled:!!adapter&&online});
+  useQuery({queryKey:['external-trades',WALLET.toLowerCase()],enabled:!!adapter&&wallet&&online,queryFn:async()=>{
+    const rows=await adapter!.trades(WALLET);
+    if(!Array.isArray(rows)||!rows.every(validExternalExecution))throw new Error('Invalid trades');
+    rows.forEach(save);if(!rows.length&&!latest.current){latest.current=[];setRecords([]);}
+    for(const row of latest.current||[])if(['submitted','unknown'].includes(row.status)&&row.wallet.toLowerCase()===WALLET.toLowerCase()){
+      const result=await client.fetchQuery({queryKey:['external-receipt',row.txHash],queryFn:()=>adapter!.receipt(row),staleTime:0});
+      if(sameExecution(row,result))save(result);
+    }
+    return rows;
+  }});
   async function recover(record: ExternalExecution) {
     if (!adapter || !wallet || !online || record.wallet.toLowerCase() !== WALLET.toLowerCase()) return;
     const result = await adapter.receipt(record);
@@ -76,32 +81,17 @@ export function ExternalTradingProvider({ children, adapter = null }: { children
   return <Context.Provider value={{ adapter, records: wallet ? records?.filter(row => row.wallet.toLowerCase() === WALLET.toLowerCase()) ?? null : null, fees: online ? fees : null, execute, recover }}>{children}</Context.Provider>;
 }
 export const useExternalTrading = () => useContext(Context);
-export function useExternalBalances(assetId: string) {
-  const { adapter } = useExternalTrading(), { wallet, online, address: WALLET } = useProduct();
-  const [balance, setBalance] = useState<{ hype: number; tokens: number } | null>(null);
-  useEffect(() => {
-    setBalance(null);
-    if (!adapter || !wallet || !online) return;
-    const controller = new AbortController();
-    void adapter.balances(assetId, WALLET, controller.signal).then(value => { if (!controller.signal.aborted && [value.hype,value.tokens].every(v => Number.isFinite(v) && v >= 0)) setBalance(value); }).catch(() => {});
-    return () => controller.abort();
-  }, [adapter, assetId, wallet, online, WALLET]);
-  return balance;
+export function useExternalBalances(assetId:string){
+ const {adapter}=useExternalTrading(),{wallet,online,address}=useProduct();
+ const query=useQuery({queryKey:['external-balances',assetId,address.toLowerCase()],enabled:!!adapter&&wallet&&online,queryFn:async({signal})=>{const value=await adapter!.balances(assetId,address,signal);if(![value.hype,value.tokens].every(v=>Number.isFinite(v)&&v>=0))throw new Error('Invalid balances');return value;}});
+ return wallet&&online?query.data??null:null;
 }
-export function useExternalQuote(request: ExternalQuoteRequest | null, enabled: boolean, refresh = 0) {
-  const { adapter } = useExternalTrading();
-  const [state, setState] = useState<{ request: string; quote: ExternalQuote | null; loading: boolean; error: boolean }>({ request: "", quote: null, loading: false, error: false });
-  const key = JSON.stringify([request, refresh]);
-  useEffect(() => {
-    if (!adapter || !request || !enabled || !adapter.supports(request.assetId, request.venueId)) { setState({ request: key, quote: null, loading: false, error: false }); return; }
-    const controller = new AbortController();
-    setState({ request: key, quote: null, loading: true, error: false });
-    const timer = setTimeout(() => { void adapter.quote(request, controller.signal).then(quote => {
-      if (controller.signal.aborted) return;
-      if (!validExternalQuote(quote, request) || quote.expiresAt <= Date.now()) throw new Error("Invalid quote");
-      setState({ request: key, quote, loading: false, error: false });
-    }).catch(() => { if (!controller.signal.aborted) setState({ request: key, quote: null, loading: false, error: true }); }); }, 250);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [key, adapter, enabled]);
-  return state.request === key ? state : { request: key, quote: null, loading: !!request && enabled, error: false };
+export function useExternalQuote(request:ExternalQuoteRequest|null,enabled:boolean,refresh=0){
+ const {adapter}=useExternalTrading();
+ const key=JSON.stringify([request,refresh]);
+ const [debounced,setDebounced]=useState('');
+ useEffect(()=>{setDebounced('');const timer=setTimeout(()=>setDebounced(key),250);return()=>clearTimeout(timer);},[key]);
+ const active=!!adapter&&!!request&&enabled&&adapter.supports(request.assetId,request.venueId);
+ const query=useQuery({queryKey:['external-quote',key],enabled:active&&debounced===key,queryFn:async({signal})=>{const quote=await adapter!.quote(request!,signal);if(!validExternalQuote(quote,request!)||quote.expiresAt<=Date.now())throw new Error('Invalid quote');return quote;}});
+ return {request:key,quote:active&&debounced===key?query.data??null:null,loading:active&&(debounced!==key||query.isPending),error:active&&query.isError};
 }

@@ -1,3 +1,8 @@
+import { ipfsImageUri } from '../src/lib/ipfs';
+import { stands } from '../src/lib/contracts';
+import { readLaunch, standsClient } from '../src/lib/stands-client';
+import { normalizeProjectLink } from '../src/lib/project-links';
+import { issueEndorsement, EndorsementError } from './endorsement';
 import { xAvatarUrl } from './x-users';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -52,10 +57,10 @@ function cookie(req: IncomingMessage) { return req.headers.cookie?.split(';').ma
 function setCookie(res: ServerResponse, token: string, config: AuthConfig) {
   res.setHeader('Set-Cookie', `stands_session=${token}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${token ? 604800 : 0}${config.origin.startsWith('https:') ? '; Secure' : ''}`);
 }
-async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function body(req: IncomingMessage, limit = 8192): Promise<Record<string, unknown>> {
   if (!req.headers['content-type']?.startsWith('application/json')) throw new AuthError(415, 'jsonRequired');
   let raw = '';
-  for await (const chunk of req) { raw += chunk; if (Buffer.byteLength(raw) > 8192) throw new AuthError(413, 'bodyTooLarge'); }
+  for await (const chunk of req) { raw += chunk; if (Buffer.byteLength(raw) > limit) throw new AuthError(413, 'bodyTooLarge'); }
   try { const parsed = JSON.parse(raw); if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(); return parsed; }
   catch { throw new AuthError(400, 'invalidRequest'); }
 }
@@ -215,6 +220,37 @@ export function authHandler(pool: Pool, config?: AuthConfig) {
         return true;
       }
       res.writeHead(303, { Location: config.origin + '/profile?xResult=' + encodeURIComponent(result), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }); res.end(); return true;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/auth/launch-metadata') {
+      const current = await requireSession(req); checkCsrf(req,current.token);
+      const input = await body(req, 1024 * 1024);
+      if (typeof input.launchId !== 'string' || !/^[1-9]\d{0,76}$/.test(input.launchId) || typeof input.description !== 'string' || input.description.length>280) throw new AuthError(400,'invalidRequest');
+      const launch = await readLaunch(standsClient, BigInt(input.launchId));
+      if (launch.dev.toLowerCase() !== current.address) throw new AuthError(403,'invalidCreator');
+      const image = ipfsImageUri(input.image) ?? null;
+      if (input.image && !image) throw new AuthError(400,'invalidRequest');
+      let links: (string|undefined)[];
+      try { links = ['x','telegram','website'].map(kind => normalizeProjectLink(typeof input[kind] === 'string' ? input[kind] as string : '',kind as 'x'|'telegram'|'website')); }
+      catch { throw new AuthError(400,'invalidRequest'); }
+      await pool.query(`INSERT INTO stands_token_metadata(chain_id,token_address,creator,description,image,x_url,telegram_url,website_url) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+        ON CONFLICT(chain_id,token_address) DO NOTHING`,[stands.chainId,launch.token.toLowerCase(),current.address,input.description,image,...links]);
+      send(res,200,{saved:true});return true;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/auth/endorsement') {
+      const current = await requireSession(req); checkCsrf(req, current.token);
+      if (Date.now() - current.created_at.getTime() > 15 * 60000) throw new AuthError(401, 'reauthRequired');
+      const input = await body(req);
+      if (typeof input.launchId !== 'string') throw new AuthError(400, 'invalidRequest');
+      const { rows } = await pool.query('SELECT x_user_id FROM stands_x_bindings WHERE wallet_address=$1', [current.address]);
+      if (!rows[0]) throw new AuthError(403, 'xBindingRequired');
+      try {
+        const credential = await issueEndorsement({ launchId: input.launchId, wallet: getAddress(current.address), verifiedXId: rows[0].x_user_id });
+        send(res, 200, credential);
+      } catch (error) {
+        if (error instanceof EndorsementError) throw new AuthError(error.status, error.code);
+        throw new AuthError(503, 'endorsementUnavailable');
+      }
+      return true;
     }
     if (req.method === 'POST' && url.pathname === '/api/auth/x/unlink') {
       const current = await requireSession(req); checkCsrf(req, current.token);

@@ -1,3 +1,4 @@
+import { bn } from "../../lib/number";
 import { useState } from 'react';
 import { useI18n } from '../../hooks/useI18n';
 import { SELF_SPLIT } from '../../lib/domain';
@@ -10,7 +11,7 @@ const allocations: Record<Scenario, readonly number[]> = {
   pending: [5, 45, 30, 20],
   endorsed: [5, 45, 30, 20],
   expired: [5, 0, 30, 65],
-  external: [0, 0, EXTERNAL_FEE.incomeShare * 100, EXTERNAL_FEE.buybackShare * 100],
+  external: [0, 0, bn(EXTERNAL_FEE.incomeShare).times(100).toNumber(), bn(EXTERNAL_FEE.buybackShare).times(100).toNumber()],
 };
 export default function FeeAllocation() {
   const { t } = useI18n(), [scenario, setScenario] = useState<Scenario>('endorsed');
@@ -33,7 +34,7 @@ export default function FeeAllocation() {
           {values.map((share, i) => <circle key={i} className={'allocation-arc allocation-role-' + i} cx="120" cy="120" r="92" pathLength="100" stroke={scenario === 'pending' && i === 1 ? 'url(#allocation-held)' : undefined} strokeDasharray={`${Math.max(0, share - 1)} ${100 - Math.max(0, share - 1)}`} strokeDashoffset={-values.slice(0, i).reduce((sum, value) => sum + value, 0) - .5} opacity={share ? 1 : 0}/>)}</svg>
         <div className="allocation-center" aria-hidden="true"><strong>1 <span>HYPE</span></strong><span>{t('手续费分配', 'Fee allocation')}</span><small>{t('规则示例', 'Rule example')}</small></div>
       </div>
-      <dl className="allocation-legend">{values.map((share, i) => share > 0 ? <div className={'allocation-recipient allocation-role-' + i} key={i}><dt><i className={scenario === 'pending' && i === 1 ? 'allocation-held' : ''}/>{recipients[i]}</dt><dd><strong>{share}<span>%</span></strong><small>{(share / 100).toFixed(2)} HYPE</small></dd></div> : null)}</dl>
+      <dl className="allocation-legend">{values.map((share, i) => share > 0 ? <div className={'allocation-recipient allocation-role-' + i} key={i}><dt><i className={scenario === 'pending' && i === 1 ? 'allocation-held' : ''}/>{recipients[i]}</dt><dd><strong>{share}<span>%</span></strong><small>{bn(share).div(100).toFixed(2)} HYPE</small></dd></div> : null)}</dl>
     </div>
     <p className="allocation-note">{notes[scenario]}</p>
   </div>;

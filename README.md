@@ -2,7 +2,7 @@
 
 React 19 + TypeScript + Vite。支持 PC / H5、中文 / English、亮色 / 暗色。
 
-已参考 ayoo 接入 RainbowKit/wagmi 钱包、集中 API 请求层、PostgreSQL 原始事件索引服务及 PM2/Nginx 部署。配置、API 路径、验证与尚待 ABI 的部分见 [接入说明](docs/INTEGRATION.md)。环境变量模板默认使用 `live`，连接真实钱包与 RPC（Elysium，Chain ID 99901）；先复制 `.env.example` 为 `.env.local`。仅在需要本地演示时改为 `VITE_DATA_MODE=demo`。
+已参考 ayoo 接入 RainbowKit/wagmi 钱包、集中 API 请求层、PostgreSQL 原始事件索引服务及 PM2/Nginx 部署。已导入 Elysium 实际部署地址与 ABI，用户交易和签名凭证说明见 [合约接入](docs/CONTRACTS.md)，运行方式见 [基础设施说明](docs/INTEGRATION.md)。环境变量模板默认使用 `live`，连接真实钱包与 RPC（Elysium，Chain ID 99901）；先复制 `.env.example` 为 `.env`。仅在需要本地演示时改为 `VITE_DATA_MODE=demo`。
 
 ## 本地启动
 
@@ -27,7 +27,7 @@ npm run preview
 - `/` 发现与代币列表
 - `/markets` 行情列表（PC 表格 / H5 卡片）
 - `/create` 创建代币
-- `/token/mira` 代币详情与交易
+- `/token/<合约地址>` 代币详情与交易（不使用 token ID）
 - `/profile` 个人中心、邀请与收入
 - `/bridge` 跨链
 - `/platform` 平台币行情、交易结构与回购账本
@@ -75,11 +75,12 @@ src/
 
 ## 同事接入说明
 
-当前包含前端、只读 API 和索引基础设施。真实钱包签名登录及后端 X OAuth 绑定已接入，配置方式见 [账户接入说明](docs/AUTH.md)；X 开发者凭据、Stands ABI、链部署、业务事件投影及桥提供方仍待配置。以下本地状态描述适用于 `demo` 模式。
+当前包含前端、只读 API 和索引基础设施。真实钱包签名登录及后端 X OAuth 绑定已接入，配置方式见 [账户接入说明](docs/AUTH.md)；X 开发者凭据、站台签名密钥与桥提供方需自行配置；真实合约、账户及索引状态见 [合约接入](docs/CONTRACTS.md)。以下本地状态描述适用于 `demo` 模式。
 
 - `src/providers/ProductProvider.tsx` 管理浏览器本地账户状态，`src/lib/demo-data.ts` 提供展示数据。上线接入时替换这些数据与交易入口，不能将本地状态当作链上凭证。
 - `src/lib/domain.ts` 是发行、费用分配、报价与认领规则。新代币保存 `rulesVersion`；历史代币规则不可由前端升级覆盖。
-- `src/lib/market.ts` 中 `HYPE_USD` 是静态展示汇率。接入行情时替换为带时间戳的可核对汇率及真实成交、持仓索引。
+- 浏览器通过 `src/lib/hype-price.ts` 直接请求币安 HYPE/USDT 均价作为美元参考价，启动时一次、随后每 5 分钟一次；所有页面共用缓存与并发请求，后端不请求该接口。失败保留上次报价，首次失败显示未知。
+- 金额运算使用 `bignumber.js`，统一格式化位于 `src/lib/number.ts`：ROUND_DOWN、K/M/B、小数前导零下标；链上原始金额以字符串/bigint 传递。`HYPE_USD` 常量仅供演示数据和回归测试，真实页面显式使用全局报价。
 - `src/components/dialogs/Dialogs.tsx` 的钱包连接、X 关联及交易确认目前驱动本地状态。需要接入真实钱包签名、X 身份验证与链上交易回执。
 - `src/components/bridge/Bridge.tsx` 尚无桥提供方、余额及状态查询适配器。页面明确未开放，MAX 和提交禁用，不生成转账回执。接入后按真实资格开放提现领取。
 - `src/components/platform/Platform.tsx` 保留完整平台币行情与交易布局。名称、简称、合约及官方池尚未提供，维持未发行、空行情、禁用交易。没有虚构平台币成交或回购回执。
@@ -105,3 +106,5 @@ node checks/rules-update.mjs
 ```
 
 ZIP 包含源码、锁定依赖清单、素材和本次生产构建。不含 `node_modules`、Git 历史、个人账户资料、托管凭据或内部浏览器测试截图。
+
+图片上传已接入服务端 Pinata/IPFS，使用 `stands.mypinata.cloud` 网关；配置及验证见 [IPFS 图片上传](docs/IPFS.md)。

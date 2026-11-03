@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import { createPublicClient, decodeEventLog, fallback, http } from 'viem';
+import { createPublicClient, decodeEventLog, fallback, http, isAddress, type Address } from 'viem';
 import type { Pool, PoolClient } from 'pg';
 import type { Deployment } from '../server/config';
 export const json = (value: unknown) => JSON.stringify(value, (_, item) => typeof item === 'bigint' ? item.toString() : item);
 export function deploymentFingerprint(d: Deployment) {
   return createHash('sha256').update(json({ chainId: d.chainId, startBlock: d.startBlock,
-    addresses: d.addresses.map(a => a.toLowerCase()).sort(), abi: d.abi })).digest('hex');
+    addresses: d.addresses.map(a => a.toLowerCase()).sort(), abi: d.abi, factoryAddress: d.factoryAddress?.toLowerCase(), genesisHash:d.genesisHash })).digest('hex');
 }
 export async function registerDeployment(db: PoolClient, d: Deployment) {
   const fingerprint = deploymentFingerprint(d);
@@ -18,6 +18,7 @@ export function createRpc(d: Deployment) {
 }
 export async function indexOnce(pool: Pool, d: Deployment, confirmations: number, chunk: number, rpc = createRpc(d)) {
   if (await rpc.getChainId() !== d.chainId) throw new Error('RPC chain ID does not match deployment');
+  if (d.genesisHash && (await rpc.getBlock({blockNumber:0n})).hash?.toLowerCase() !== d.genesisHash.toLowerCase()) throw new Error('RPC genesis does not match deployment');
   const db = await pool.connect();
   let locked = false;
   try {
@@ -51,18 +52,39 @@ export async function indexOnce(pool: Pool, d: Deployment, confirmations: number
     const from = previous ? BigInt(previous.block_number) + 1n : BigInt(d.startBlock);
     if (from > safe) return { caughtUp: true, indexedBlock: previous?.block_number ?? null };
     const end = from + BigInt(chunk) - 1n < safe ? from + BigInt(chunk) - 1n : safe;
-    // Read exact block hashes and fetch logs by hash, preventing mixed-fork batches.
-    const blocks = [];
-    for (let number = from; number <= end; number++) {
-      const block = await rpc.getBlock({ blockNumber: number });
-      const parent = blocks.at(-1)?.hash ?? previous?.block_hash;
-      if (!block.hash || (parent && block.parentHash !== parent)) throw new Error('Chain changed during indexing; retry');
-      blocks.push(block);
+    // Pin the complete header chain first; verify every range log against these hashes.
+    const blocks: Awaited<ReturnType<typeof rpc.getBlock>>[] = [];
+    for (let number = from; number <= end; number += 16n) {
+      const length = Number(end-number+1n < 16n ? end-number+1n : 16n);
+      const batch = await Promise.all(Array.from({length},(_,i)=>rpc.getBlock({blockNumber:number+BigInt(i)})));
+      for (const block of batch) {
+        const parent = blocks.at(-1)?.hash ?? previous?.block_hash;
+        if (!block.hash || (parent && block.parentHash !== parent)) throw new Error('Chain changed during indexing; retry');
+        blocks.push(block);
+      }
+    }
+    let rangeLogs: Awaited<ReturnType<typeof rpc.getLogs>> | undefined;
+    if (d.factoryAddress) {
+      rangeLogs = await rpc.getLogs({address:d.addresses,fromBlock:from,toBlock:end});
+      const discovered = new Set<string>();
+      const known = await db.query("SELECT args FROM stands_events WHERE deployment_id=$1 AND address=$2 AND event_name='LaunchCreated'",[d.deploymentId,d.factoryAddress.toLowerCase()]);
+      const add = (args: Record<string,unknown>) => { for(const key of ['token','vault']) if(typeof args[key]==='string' && isAddress(args[key]))discovered.add(args[key].toLowerCase()); };
+      for(const row of known.rows)add(row.args);
+      for(const log of rangeLogs) {
+        if(log.address.toLowerCase()!==d.factoryAddress.toLowerCase())continue;
+        try { const event=decodeEventLog({abi:d.abi,data:log.data,topics:log.topics});if(event.eventName==='LaunchCreated')add(event.args as unknown as Record<string,unknown>); }catch{}
+      }
+      const core=new Set(d.addresses.map(a=>a.toLowerCase()));
+      const dynamic=[...discovered].filter(a=>!core.has(a)) as Address[];
+      // Scan newly discovered addresses over the entire batch, including mint logs before LaunchCreated.
+      for(let i=0;i<dynamic.length;i+=100)rangeLogs.push(...await rpc.getLogs({address:dynamic.slice(i,i+100),fromBlock:from,toBlock:end}));
+      const hashes=new Map(blocks.map(b=>[b.number!.toString(),b.hash]));
+      for(const log of rangeLogs)if(log.blockNumber===null||hashes.get(log.blockNumber.toString())!==log.blockHash)throw new Error('Logs do not match pinned block chain');
     }
     await db.query('BEGIN');
     try {
       for (const block of blocks) {
-        const logs = await rpc.getLogs({ address: d.addresses, blockHash: block.hash! });
+        const logs = rangeLogs ? rangeLogs.filter(log=>log.blockNumber===block.number) : await rpc.getLogs({ address: d.addresses, blockHash: block.hash! });
         for (const log of logs) {
           if (!log.transactionHash || log.logIndex === null) throw new Error('Incomplete mined log');
           let eventName: string | null = null, args: unknown = null;

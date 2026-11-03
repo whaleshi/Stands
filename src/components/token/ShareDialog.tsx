@@ -1,3 +1,4 @@
+import { useHypePrice } from "../../hooks/useHypePrice";
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { useI18n } from '../../hooks/useI18n';
@@ -12,16 +13,17 @@ import SharePoster from './SharePoster';
 import './share.css';
 type Props = { close: () => void; sourceRole?: 'creator' | 'endorser' | 'community'; intent?: ShareIntent } & ({ token: Token; asset?: never } | { asset: MarketAsset; token?: never });
 export default function ShareDialog({ token, asset, close, sourceRole, intent = 'market' }: Props) {
+  const { hypeUsd } = useHypePrice();
   const { t, language } = useI18n(), { store, now, update, address, live, serviceError, storageError } = useProduct();
   const state = token ? status(token, now) : 'external', known = !storageError && (!live || !serviceError);
-  const content = useMemo(() => token ? tokenShareContent(token, now, intent, known, known && !live) : assetShareContent(asset!, known), [token, asset, state, intent, known, live]);
+  const content = useMemo(() => token ? tokenShareContent(token, now, intent, known, known && (!live || !!token.onchain?.market), hypeUsd) : assetShareContent(asset!, known), [token, asset, state, intent, known, live, hypeUsd]);
   const role = sourceRole || (token?.creator.toLowerCase() === address.toLowerCase() ? 'creator' : store.identity?.id === token?.target?.id && state === 'endorsed' ? 'endorser' : 'community');
   const source = token ? role === 'endorser' && store.identity?.id === token.target?.id ? `endorser-${store.identity!.id}-${token.id}` : `${role}-${token.id}` : undefined;
   const params = new URLSearchParams();
   if (source) params.set('ref', source);
   if (content.kind === 'endorsement') params.set('share', 'endorsement');
   if (asset) params.set('from', 'markets');
-  const link = location.origin + routePath('detail', content.id, params);
+  const link = location.origin + routePath('detail', token?.address || asset!.address, params);
   const generatedDraft = shareCopy(content, link, language);
   const [draft, setDraft] = useState(generatedDraft), [copied, setCopied] = useState(false), [copyFailed, setCopyFailed] = useState(false);
   // Preserve edits between renders, but refresh when the token, language, or shared facts change.

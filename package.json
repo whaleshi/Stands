@@ -16,12 +16,14 @@
     "indexer:once": "tsx indexer/run.ts --once",
     "typecheck:server": "tsc -p tsconfig.server.json",
     "test:integration": "tsx --test checks/integration/*.test.ts",
-    "deploy": "bash scripts/deploy.sh"
+    "deploy": "bash scripts/deploy.sh",
+    "contracts:check": "tsx scripts/check-contracts.ts"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.0.0",
     "@rainbow-me/rainbowkit": "^2.2.11",
     "@tanstack/react-query": "^5.105.3",
+    "bignumber.js": "^11.1.5",
     "dotenv": "^17.4.2",
     "liveline": "0.0.7",
     "lucide-react": "^0.468.0",

@@ -1,3 +1,4 @@
+import { formatBigNumberDown } from "../../../lib/number";
 import { useMemo, useState } from "react";
 import { Stage } from "../../kit/stage";
 import { Count } from "../../kit/motion/Count";
@@ -15,7 +16,7 @@ type State = { step: number; distributed: number; day: number };
 const START: State = { step: 0, distributed: 0, day: 0 };
 const POSTER: State = { step: 3, distributed: 3, day: 8 };
 const POINTER = { at: "endorse-one", style: "arrow" as const, ripple: true };
-const money = (value: number) => value.toFixed(2) + " HYPE";
+const money = (value: number) => formatBigNumberDown(value, 2) + " HYPE";
 // Adapted from Stageshow's payout-flow: retained rows, causal arrivals,
 // staggered amounts and a completed payoff. This script never touches product state.
 async function perform(kind: Kind, a: Act<State>) {

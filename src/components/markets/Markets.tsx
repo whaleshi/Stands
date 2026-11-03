@@ -1,3 +1,4 @@
+import { useHypePrice } from "../../hooks/useHypePrice";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Check, Copy, MoreHorizontal, Search, X } from "lucide-react";
 import { useProduct } from "../../hooks/useProduct";
@@ -36,12 +37,14 @@ function loadFilters(): Filters {
   try { const saved = JSON.parse(sessionStorage.getItem("stands-market-filters") || "null"); return saved && ["1", "6", "24"].includes(saved.window) && ["all", ...MARKET_SOURCES].includes(saved.source) && ["volume", "change", "liquidity", "new", "valuation"].includes(saved.sort) ? { ...blank, ...saved } : blank; } catch { return blank; }
 }
 export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAsset) => void; notify: (message: string) => void }) {
-  const { store, online } = useProduct(), { t, n, relative } = useI18n();
-  const [filters, setFilters] = useState(loadFilters), assets = useMemo(() => catalog(store.tokens), [store.tokens]);
+  const { hypeUsd } = useHypePrice();
+  const { store, online, summaries, live } = useProduct(), { t, n, relative } = useI18n();
+  const [filters, setFilters] = useState(loadFilters), assets = useMemo(() => catalog(live?summaries??[]:store.tokens, hypeUsd), [store.tokens, summaries, live, hypeUsd]);
   useEffect(() => { try { sessionStorage.setItem("stands-market-filters", JSON.stringify(filters)); } catch {} }, [filters]);
   const set = (value: Partial<typeof filters>) => setFilters((current: typeof filters) => ({ ...current, ...value }));
   const list = selectMarkets(assets, filters.search, filters.source, filters.window, filters.sort), totals = marketTotals(list, filters.window);
   const period = filters.window + "h";
+  const changeLabel = (value: number) => Number.isFinite(value) ? (value > 0 ? "+" : "") + n(value, 2) + "%" : "—";
   const [copiedId, setCopiedId] = useState("");
   useEffect(() => { if (!copiedId) return; const timer = setTimeout(() => setCopiedId(""), 1800); return () => clearTimeout(timer); }, [copiedId]);
   async function copyContract(asset: MarketAsset) {
@@ -58,12 +61,12 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
       {list.length ? list.map(asset => <div className="market-row" data-market={asset.id} key={asset.id}><button type="button" className="market-row-open" aria-label={t("查看 ", "View ") + asset.name + " · " + asset.source} onClick={() => onAsset(asset)}/>
         <span className="market-mobile-card">
           <span className="market-mobile-identity"><Artwork kind={asset.art} color={asset.color} image={asset.image}/><span><b title={asset.name}>{asset.symbol}</b><small className="market-launch-badge">{asset.source}</small></span></span>
-          <span className="market-mobile-quote"><b>{usdPrice(asset.priceUsd)}</b><span className={asset.windows[filters.window].change >= 0 ? "positive" : "negative"}><small>{period}</small>{asset.windows[filters.window].change > 0 ? "+" : ""}{asset.windows[filters.window].change}%</span></span>
+          <span className="market-mobile-quote"><b>{usdPrice(asset.priceUsd)}</b><span className={asset.windows[filters.window].change >= 0 ? "positive" : "negative"}><small>{period}</small>{changeLabel(asset.windows[filters.window].change)}</span></span>
           <span className="market-mobile-metrics"><span><small>{asset.valuation === "MC" ? t("市值", "MC") : "FDV"}</small><b>{usdCompact(assetValuation(asset))}</b></span><span><small>{period} {t("成交额", "volume")}</small><b>{usdCompact(asset.windows[filters.window].volumeUsd)}</b></span></span>
         </span>
         <span className="market-row-token"><Artwork kind={asset.art} color={asset.color} image={asset.image}/><span><b>{asset.name}<small>{asset.symbol}</small></b><span className="market-source-line">{asset.source}<i>·</i><span title={asset.address}>{short(asset.address)}</span><button type="button" className="market-contract-copy" aria-label={t("复制合约地址 ", "Copy contract address ") + asset.symbol} title={copiedId === asset.id ? t("已复制", "Copied") : t("复制合约地址", "Copy contract address")} onClick={() => copyContract(asset)}>{copiedId === asset.id ? <Check size={12}/> : <Copy size={12}/>}</button>{asset.venues.length > 1 && <em>{asset.venues.length} {t("池", "pools")}</em>}</span></span></span>
         <span className="market-price"><b>{usdPrice(asset.priceUsd)}</b><small title={asset.valuation === "MC" ? t("按流通供应量计算", "Based on circulating supply") : t("按总供应量计算", "Based on total supply")}>{asset.valuation} {usdCompact(assetValuation(asset))}</small></span>
-        <span className={"market-change " + (asset.windows[filters.window].change >= 0 ? "positive" : "negative")}><small className="mobile-metric-label">{period}</small>{asset.windows[filters.window].change > 0 ? "+" : ""}{asset.windows[filters.window].change}%</span>
+        <span className={"market-change " + (asset.windows[filters.window].change >= 0 ? "positive" : "negative")}><small className="mobile-metric-label">{period}</small>{changeLabel(asset.windows[filters.window].change)}</span>
         <span className="market-volume"><small className="mobile-metric-label">{period} {t("成交额", "volume")}</small><b>{usdCompact(asset.windows[filters.window].volumeUsd)}</b></span>
         <span className="market-liquidity"><small className="mobile-metric-label">{t("双侧流动性", "Liquidity")}</small><b>{usdCompact(asset.liquidityUsd)}</b><small>{n(asset.hypeReserve, 2)} HYPE</small></span>
         <span className="market-counts"><b><i className="positive">{n(asset.windows[filters.window].buys, 0)}</i><small>/</small><i className="negative">{n(asset.windows[filters.window].sells, 0)}</i></b><small>{t("买入 / 卖出", "Buys / sells")}</small></span>

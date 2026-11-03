@@ -1,6 +1,10 @@
+import type {TokenSummary} from './token-api-types';
+import {hypePerToken,poolVolumeHype,poolChange} from './token-market';
+import {lockedPoolAmounts} from './token-market';
+import { bn, sum, type BigNumber } from "./number";
 import { runtime } from "../config/runtime";
 import { poolHype, price, SUPPLY, type Token } from "./domain";
-import { HYPE_USD, ordinaryHolders } from "./market";
+import { HYPE_USD, ordinaryHolders, tokenVolumeHype, tokenChange } from "./market";
 export type MarketSource = "Stands" | "Boxa" | "ElysPump" | "Kleos";
 export type MarketWindow = "1" | "6" | "24";
 export type TradingState = "available" | "pending" | "restricted" | "paused";
@@ -23,7 +27,7 @@ function windows(volume: number, change: number, count: number): Record<MarketWi
   const result = {} as Record<MarketWindow, WindowStats>;
   for (const [key, share] of [["1", .08], ["6", .36], ["24", 1]] as const) {
     const trades = Math.round(count * share), buys = Math.round(trades * .59);
-    result[key] = { volumeUsd: Math.round(volume * share * 100) / 100, change: Math.round(change * (key === "1" ? .18 : key === "6" ? .62 : 1) * 100) / 100, buys, sells: trades - buys };
+    result[key] = { volumeUsd: bn(volume).times(share).decimalPlaces(2).toNumber(), change: bn(change).times(key === "1" ? .18 : key === "6" ? .62 : 1).decimalPlaces(2).toNumber(), buys, sells: trades - buys };
   }
   return result;
 }
@@ -39,7 +43,7 @@ export const externalAssets: MarketAsset[] = definitions.map((d, i) => {
   const [name, symbol, source, priceUsd, totalSupply, circulatingSupply, volume, change, liquidityUsd, holders, art, color, state, age] = d;
   const contract = address(0xbed100 + i);
   return { id: assetKey(contract), network: "Elysium", address: contract, name, symbol, source, priceUsd, totalSupply, circulatingSupply,
-    valuation: circulatingSupply == null ? "FDV" : "MC", liquidityUsd, hypeReserve: liquidityUsd / HYPE_USD / 2, holders, top10: [18.4, 24.8, 14.6, 31.2, 22.1, 16.9][i],
+    valuation: circulatingSupply == null ? "FDV" : "MC", liquidityUsd, hypeReserve: bn(liquidityUsd).div(HYPE_USD).div(2).toNumber(), holders, top10: [18.4, 24.8, 14.6, 31.2, 22.1, 16.9][i],
     art: "brand", color: "#eee", state, createdAt: SNAPSHOT_AT - age * 3600000, updatedAt: SNAPSHOT_AT,
     windows: windows(volume, change, Math.round(volume / (74 + i * 11))),
     venues: [{ id: "primary-" + i, name: source + " · HYPE", pool: address(0xfae100 + i), protocol: source, state, hasSnapshot: true },
@@ -48,30 +52,38 @@ export const externalAssets: MarketAsset[] = definitions.map((d, i) => {
   };
 });
 export const externalWalletPositions: Record<string, number> = { [externalAssets[0].id]: 12_500, [externalAssets[1].id]: 86_000 };
-export function standsMarketAsset(token: Token): MarketAsset {
+export function standsMarketAsset(token: Token, hypeUsd: BigNumber.Value = HYPE_USD): MarketAsset {
   const stats = ordinaryHolders(token);
   const lastTrade = Math.max(token.createdAt, ...token.trades.map(trade => trade.at));
   return { id: assetKey(token.address), network: "Elysium", address: token.address, tokenId: token.id, name: token.name, symbol: token.symbol,
-    source: "Stands", art: token.art, color: token.color, image: token.image, priceUsd: price(token) * HYPE_USD, totalSupply: SUPPLY, circulatingSupply: SUPPLY, valuation: "MC",
-    liquidityUsd: (poolHype(token) + (SUPPLY - token.sold) * price(token)) * HYPE_USD, hypeReserve: poolHype(token), holders: stats.length,
-    top10: stats.slice(0, 10).reduce((sum, holder) => sum + holder.amount, 0) / SUPPLY * 100,
+    source: "Stands", art: token.art, color: token.color, image: token.image, priceUsd: bn(price(token)).times(hypeUsd).toNumber(), totalSupply: SUPPLY, circulatingSupply: SUPPLY, valuation: "MC",
+    liquidityUsd: bn(poolHype(token)).plus((token.onchain?lockedPoolAmounts(token.onchain.market).tokens:bn(SUPPLY).minus(token.sold)).times(price(token))).times(hypeUsd).toNumber(), hypeReserve: poolHype(token), holders: stats.length,
+    top10: sum(stats.slice(0, 10).map(holder => holder.amount)).div(SUPPLY).times(100).toNumber(),
     createdAt: token.createdAt, updatedAt: lastTrade, state: "available",
     venues: [{ id: "stands-" + token.id, name: "Stands · V4", protocol: "Stands V4", pool: "", state: "available", hasSnapshot: token.totalVolume > 0 }],
-    windows: windows(token.volume * HYPE_USD, token.change, Math.max(token.trades.length, Math.round(token.volume / 1.4))),
+    windows: token.onchain ? Object.fromEntries((["1","6","24"] as const).map(key => {
+      const market=token.onchain?.market;
+      const swaps=market?.swaps.filter(swap=>swap.at>market.asOf-Number(key)*3600000&&swap.at<=market.asOf)||[];
+      return [key,{volumeUsd:tokenVolumeHype(token,Number(key)).times(hypeUsd).toNumber(),change:tokenChange(token,Number(key)),buys:swaps.filter(swap=>bn(swap.amount0).lt(0)).length,sells:swaps.filter(swap=>bn(swap.amount0).gt(0)).length}];
+    })) as Record<MarketWindow,WindowStats> : windows(tokenVolumeHype(token).times(hypeUsd).toNumber(), tokenChange(token), Math.max(token.trades.length, Math.round(token.volume / 1.4))),
     description: [token.description, token.descriptionEn || token.description], xUrl: token.xUrl, telegramUrl: token.telegramUrl, websiteUrl: token.websiteUrl };
 }
-export function catalog(tokens: Token[]): MarketAsset[] {
-  // A token is one network+contract entry, even with multiple venues or names.
-  return [...new Map([...tokens.map(standsMarketAsset), ...(runtime.mode === "live" ? [] : externalAssets)].map(asset => [asset.id, asset])).values()];
+export function summaryMarketAsset(token:TokenSummary,hypeUsd:BigNumber.Value):MarketAsset{
+ const market=token.market,unit=market?hypePerToken(market.sqrtPriceX96):bn(NaN),locked=lockedPoolAmounts(market);
+ return {id:assetKey(token.address),network:'Elysium',address:token.address,tokenId:token.id,name:token.name,symbol:token.symbol,source:'Stands',art:token.art,color:token.color,image:token.image,priceUsd:unit.times(hypeUsd).toNumber(),totalSupply:SUPPLY,circulatingSupply:SUPPLY,valuation:'MC',liquidityUsd:locked.hype.plus(locked.tokens.times(unit)).times(hypeUsd).toNumber(),hypeReserve:locked.hype.toNumber(),holders:token.holderCount??NaN,top10:Number(token.top10??NaN),createdAt:token.createdAt,updatedAt:market?.asOf??token.createdAt,state:'available',venues:[{id:'stands-'+token.id,name:'Stands · V4',protocol:'Stands V4',pool:'',state:'available',hasSnapshot:!!market}],windows:Object.fromEntries(['1','6','24'].map(key=>[key,{volumeUsd:poolVolumeHype(market,Number(key)).times(hypeUsd).toNumber(),change:poolChange(market,Number(key)),buys:market?.windows?.[key]?.buys??0,sells:market?.windows?.[key]?.sells??0}])) as Record<MarketWindow,WindowStats>,description:['','']};
 }
-export const assetValuation = (asset: MarketAsset) => asset.priceUsd * (asset.valuation === "MC" ? asset.circulatingSupply! : asset.totalSupply);
+export function catalog(tokens: (Token|TokenSummary)[], hypeUsd: BigNumber.Value = HYPE_USD): MarketAsset[] {
+  // A token is one network+contract entry, even with multiple venues or names.
+  return [...new Map([...tokens.map(token => 'sold' in token?standsMarketAsset(token,hypeUsd):summaryMarketAsset(token,hypeUsd)), ...(runtime.mode === "live" ? [] : externalAssets)].map(asset => [asset.id, asset])).values()];
+}
+export const assetValuation = (asset: MarketAsset) => bn(asset.priceUsd).times(asset.valuation === "MC" ? asset.circulatingSupply! : asset.totalSupply).toNumber();
 export function selectMarkets(assets: MarketAsset[], query: string, source: string, window: MarketWindow, sort: string) {
   const search = query.trim().toLowerCase(), exact = /^0x[0-9a-f]{40}$/.test(search);
   return assets.filter(asset => (source === "all" || asset.source === source) && (!search || (exact ? asset.address.toLowerCase() === search : [asset.name, asset.symbol, asset.address].some(value => value.toLowerCase().includes(search)))))
     .sort((a, b) => (sort === "change" ? b.windows[window].change - a.windows[window].change : sort === "liquidity" ? b.liquidityUsd - a.liquidityUsd : sort === "new" ? b.createdAt - a.createdAt : sort === "valuation" ? assetValuation(b) - assetValuation(a) : b.windows[window].volumeUsd - a.windows[window].volumeUsd) || a.id.localeCompare(b.id));
 }
 export function marketTotals(assets: MarketAsset[], window: MarketWindow) {
-  return assets.reduce((sum, asset) => ({ count: sum.count + 1, volumeUsd: Math.round((sum.volumeUsd + asset.windows[window].volumeUsd) * 100) / 100, trades: sum.trades + asset.windows[window].buys + asset.windows[window].sells }), { count: 0, volumeUsd: 0, trades: 0 });
+  return assets.reduce((sum, asset) => ({ count: sum.count + 1, volumeUsd: bn(sum.volumeUsd).plus(asset.windows[window].volumeUsd).decimalPlaces(2).toNumber(), trades: sum.trades + asset.windows[window].buys + asset.windows[window].sells }), { count: 0, volumeUsd: 0, trades: 0 });
 }
 export function referenceHistory(asset: MarketAsset) {
   const latest = asset.updatedAt / 1000, change = asset.windows["24"].change / 100, opening = asset.priceUsd / (1 + change);
@@ -88,5 +100,5 @@ export function referenceVolumes(asset: MarketAsset) {
 }
 export function externalHolders(asset: MarketAsset) {
   const shares = [4.4,3.2,2.7,2.1,1.8,1.6,1.4,1.2,1.1,.9], total = shares.reduce((a,b) => a+b,0);
-  return shares.map((share, i) => ({ address: address(0xcce100 + externalAssets.indexOf(asset) * 30 + i), percent: share / total * asset.top10 }));
+  return shares.map((share, i) => ({ address: address(0xcce100 + externalAssets.indexOf(asset) * 30 + i), percent: bn(share).div(total).times(asset.top10).toNumber() }));
 }

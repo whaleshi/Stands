@@ -1,22 +1,25 @@
+import type {TokenSummary} from '../../lib/token-api-types';
+import {marketCapUsd} from '../../lib/market';
+import {bn,sum} from '../../lib/number';
 import { useState } from "react";
 import { Search } from "lucide-react";
 import { useProduct } from "../../hooks/useProduct";
 import { useI18n } from "../../hooks/useI18n";
-import { fdv, status, type Token } from "../../lib/domain";
+import { status, type Token } from "../../lib/domain";
 import { TokenCard } from "./TokenCard";
 import BrandState from "../ui/BrandState";
 import SortMenu from "./SortMenu";
-export default function Discover({ onToken, onCreate, onRules }: { onToken: (t: Token) => void; onCreate: () => void; onRules: () => void }) {
-  const { store, now } = useProduct(), { t } = useI18n();
+export default function Discover({ onToken, onCreate, onRules }: { onToken: (t: Pick<Token,"address">) => void; onCreate: () => void; onRules: () => void }) {
+  const { store, now, summaries, live } = useProduct(), { t } = useI18n();
   const [filter, setFilter] = useState("all"), [search, setSearch] = useState(""), [sort, setSort] = useState("new");
   const filters = [["all", t("全部", "All")], ["self", t("自主发行", "Self-launch")], ["pending", t("待站台", "Pending")], ["endorsed", t("已站台", "Endorsed")]];
-  const isInFilter = (p: Token, kind: string) => kind === "all" || (kind === "pending" ? ["pending", "expired"].includes(status(p, now)) : status(p, now) === kind);
-  const list = store.tokens.filter(p => isInFilter(p, filter)).filter(p =>
+  const tokens:(Token|TokenSummary)[]=live?summaries??[]:store.tokens;
+  const isInFilter = (p: Token|TokenSummary, kind: string) => kind === "all" || (kind === "pending" ? ["pending", "expired"].includes(status(p, now)) : status(p, now) === kind);
+  const list = tokens.filter(p => isInFilter(p, filter)).filter(p =>
     [p.name, p.symbol, p.target?.name || "", p.target?.handle || "", p.creatorName, p.address].join(" ").toLowerCase().includes(search.toLowerCase().trim()))
     .sort((a, b) => sort === "fees" ?
-      (b.ledger.pending + b.ledger.recipient + b.ledger.expired + (b.mode === "self" ? b.ledger.creator : 0)) -
-      (a.ledger.pending + a.ledger.recipient + a.ledger.expired + (a.mode === "self" ? a.ledger.creator : 0)) :
-      sort === "fdv" ? fdv(b) - fdv(a) : filter === "endorsed" ? (b.endorsedAt || 0) - (a.endorsedAt || 0) : b.createdAt - a.createdAt);
+      sum([b.ledger.pending,b.ledger.recipient,b.ledger.expired,b.mode==='self'?b.ledger.creator:0]).comparedTo(sum([a.ledger.pending,a.ledger.recipient,a.ledger.expired,a.mode==='self'?a.ledger.creator:0]))! :
+      sort === "fdv" ? bn(marketCapUsd(b,1)).comparedTo(marketCapUsd(a,1))||0 : filter === "endorsed" ? (b.endorsedAt || 0) - (a.endorsedAt || 0) : b.createdAt - a.createdAt);
   return <div className="discover-page">
     <h1 className="sr-only">{t("发现站台", "Discover Stands")}</h1>
     <section className="brand-banner" aria-label="Stand for something">
@@ -27,7 +30,7 @@ export default function Discover({ onToken, onCreate, onRules }: { onToken: (t: 
     </section>
     <div className="discovery-tools">
       <div className="segmented discovery-filters" aria-label={t("代币分类", "Token categories")}>
-        {filters.map(([key, label]) => <button key={key} aria-pressed={filter === key} className={filter === key ? "active" : ""} onClick={() => { setFilter(key); setSort("new"); }}>{label}<span>{store.tokens.filter(p => isInFilter(p, key)).length}</span></button>)}
+        {filters.map(([key, label]) => <button key={key} aria-pressed={filter === key} className={filter === key ? "active" : ""} onClick={() => { setFilter(key); setSort("new"); }}>{label}<span>{tokens.filter(p => isInFilter(p, key)).length}</span></button>)}
       </div>
       <div className="search-sort"><label className="search"><Search size={18}/><input aria-label={t("搜索代币或 X 账号", "Search tokens or X accounts")} placeholder={t("搜索代币 / X 账号", "Search tokens / X accounts")} value={search} onChange={e => setSearch(e.target.value)}/>{search && <button aria-label={t("清空搜索", "Clear search")} onClick={() => setSearch("")}>×</button>}</label>
         <SortMenu value={sort} onChange={setSort} options={[

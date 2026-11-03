@@ -1,3 +1,4 @@
+import { bn } from "../../lib/number";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { ArrowRight, ArrowUpRight, ChevronDown, Copy } from "lucide-react";
 import { useI18n } from "../../hooks/useI18n";
@@ -69,7 +70,7 @@ export default function Platform({ open, theme, onBridge }: { open: OpenSheet; t
     <section className="panel platform-summary" aria-label={t("回购与销毁摘要", "Buyback and burn summary")}>{[
       [t("当前待回购", "Pending buyback"), amount(funding.pending), "HYPE"],
       [t("累计实际回购", "HYPE spent on buybacks"), amount(data.spent), "HYPE"],
-      [t("累计实际销毁", "Tokens burned"), amount(data.burned, 0), known && data.burned !== null ? n(data.burned / SUPPLY * 100, 2) + "%" : "—"],
+      [t("累计实际销毁", "Tokens burned"), amount(data.burned, 0), known && data.burned !== null ? n(bn(data.burned).div(SUPPLY).times(100).toNumber(), 2) + "%" : "—"],
       [t("近 7 天新增资金", "New funds · 7d"), amount(funding.recent), "HYPE"],
     ].map(([label, value, unit]) => <button key={label} onClick={() => details("buybacks")}><span>{label}</span><strong>{value}<small>{unit}</small></strong></button>)}<div className="platform-summary-foot"><span>{t("更新时间", "Updated")} —</span><button className="text-button" onClick={() => details("buybacks")}>{t("查看明细", "View details")}<ArrowRight size={13}/></button></div></section>
     <PlatformFunding/>

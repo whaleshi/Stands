@@ -1,11 +1,12 @@
+import { bn, formatBigNumberDown, formatCompactNumber, type BigNumber } from "../lib/number";
 import { useContext } from "react";
 import { I18nContext as Context } from "../stores/i18n-context";
 export function useI18n() {
   const ctx = useContext(Context);
   const locale = ctx.language === "zh" ? "zh-CN" : "en-US";
   return { ...ctx,
-    n: (value: number, decimals = 2) => value.toLocaleString(locale, { maximumFractionDigits: decimals, minimumFractionDigits: decimals }),
-    compact: (value: number) => Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 2 }).format(value),
+    n: (value: BigNumber.Value, decimals = 2) => !bn(value).isFinite() ? "—" : formatBigNumberDown(value, decimals),
+    compact: (value: BigNumber.Value) => !bn(value).isFinite() ? "—" : formatCompactNumber(value),
     date: (at: number) => new Date(at).toLocaleString(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }),
     relative: (at: number, now = Date.now()) => {
       const mins = Math.max(0, Math.floor((now - at) / 60000));
@@ -21,6 +22,12 @@ export function useI18n() {
     },
     error: (code: string) => {
       const messages: Record<string, [string, string]> = {
+        invalidImage: ["请选择有效的 JPG、PNG、WebP 或 GIF 图片。", "Choose a valid JPG, PNG, WebP or GIF image."],
+        imageTooLarge: ["图片不能超过 5 MB。", "Images must not exceed 5 MB."],
+        ipfsCredentials: ["Pinata 凭据或上传权限异常，请检查服务端配置。", "Check the server Pinata credentials and upload permissions."],
+        ipfsNotConfigured: ["IPFS 上传服务尚未配置。", "IPFS uploads are not configured."],
+        ipfsUploadFailed: ["IPFS 上传失败，请稍后重试。", "IPFS upload failed. Please try again."],
+        invalidOrigin: ["请从项目页面上传图片。", "Upload images from the application."],
         amount: ["请输入有效金额。", "Enter a valid amount."],
         slippage: ["滑点范围为 0.1%–50%。", "Slippage must be between 0.1% and 50%."],
         balance: ["HYPE 余额不足，请预留 Gas。", "Insufficient HYPE. Leave enough for gas."],
@@ -71,6 +78,16 @@ export function useI18n() {
         xAlreadyBound: ["此 X 账号已绑定其他钱包，请先通过原绑定钱包管理账号。", "This X account is linked to another wallet. Manage it through that wallet first."],
         walletAlreadyBound: ["当前钱包已绑定另一个 X 账号，请先解除原关联。", "This wallet is linked to another X account. Unlink it first."],
         rateLimited: ["操作过于频繁，请稍后重试。", "Too many requests. Try again shortly."],
+        rpcRelayRestricted: ["钱包当前 RPC 拒绝转发 Stands 交易，请检查钱包网络配置。", "Your wallet RPC refuses Stands transactions. Check your wallet network settings."],
+        chainMismatch: ["钱包或 RPC 网络不匹配，请切换至 Elysium（99901）。", "Wallet or RPC network mismatch. Switch to Elysium (99901)."],
+        contractTransactionFailed: ["合约调用未完成，请检查余额、滑点和钱包提示。", "Contract call failed. Check balances, slippage and your wallet."],
+        transactionFailed: ["链上交易执行失败。", "The on-chain transaction reverted."],
+        contractCodeMismatch: ["合约字节码与交付部署不匹配。", "Contract code does not match the verified deployment."],
+        endorsementSignerNotConfigured: ["站台凭证签名服务尚未配置。", "The endorsement signer is not configured."],
+        endorsementSignerMismatch: ["站台签名者与合约配置不匹配，或签名已暂停。", "The endorsement signer does not match the contract, or signing is disabled."],
+        endorsementUnavailable: ["暂时无法签发站台凭证，请稍后重试。", "Endorsement authorization is temporarily unavailable."],
+        xBindingRequired: ["请先授权绑定本人 X 账号。", "Authorize and link your X account first."],
+        invalidCreator: ["只有链上创建者可以保存代币资料。", "Only the on-chain creator can save token metadata."],
         unexpected: ["操作未完成，请重试。", "The action did not complete. Try again."],
       };
       return ctx.t(...(messages[code] || messages.unexpected));

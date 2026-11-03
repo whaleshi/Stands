@@ -1,3 +1,4 @@
+import { metadataSchema } from './projection';
 import { xUsersSchema } from './x-users';
 import { authSchema } from './auth';
 import pg from 'pg';
@@ -10,7 +11,7 @@ export function createPool() {
   pool.on('error', () => console.error('PostgreSQL connection unavailable'));
   return pool;
 }
-export const schema = authSchema + xUsersSchema + `
+export const schema = authSchema + xUsersSchema + metadataSchema + `
 CREATE TABLE IF NOT EXISTS stands_deployments (
  deployment_id text PRIMARY KEY, chain_id bigint NOT NULL, fingerprint text NOT NULL
 );

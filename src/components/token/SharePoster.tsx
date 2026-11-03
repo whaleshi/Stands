@@ -1,3 +1,4 @@
+import { resolveIpfsUri } from '../../lib/ipfs';
 import { useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { Artwork } from '../ui/icons';
@@ -31,7 +32,7 @@ export default function SharePoster({ content }: { content: ShareContent }) {
         }
         return logo;
       }
-      const [image, avatar] = await Promise.all([artwork(content.image, art.current, content.art), content.kind === 'endorsement' ? artwork(content.target?.avatarUrl, person.current, content.target?.art) : Promise.resolve(logo)]);
+      const [image, avatar] = await Promise.all([artwork(resolveIpfsUri(content.image), art.current, content.art), content.kind === 'endorsement' ? artwork(content.target?.avatarUrl, person.current, content.target?.art) : Promise.resolve(logo)]);
       if (stopped || !canvas.current) return;
       const ctx = canvas.current.getContext('2d'); if (!ctx) throw new Error('Canvas unavailable');
       ctx.clearRect(0, 0, 1200, 630); ctx.save();

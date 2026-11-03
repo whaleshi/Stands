@@ -1,3 +1,5 @@
+import {useQuery,useQueryClient} from '@tanstack/react-query';
+import { ipfsImageUri } from "../../lib/ipfs";
 import { useEffect, useState, useRef, useCallback, type FormEvent } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { useI18n } from "../../hooks/useI18n";
@@ -20,7 +22,7 @@ function loadDraft(): Fields {
     if (!data || typeof data.name !== "string") return blank;
     // Migrate an untouched old default; keep intentional choices and existing work.
     const hasWork = ["name", "symbol", "description", "image", "handle", "first", "x", "telegram", "website"].some(key => !!data[key]) || (data.buyTax != null && data.buyTax !== 1) || (data.sellTax != null && data.sellTax !== 1);
-    return { ...blank, ...data, handle: typeof data.handle === "string" ? data.handle.trim().replace(/^@+/, "") : "", mode: data.mode === "self" && (hasWork || data.modeChosen) ? "self" : "invite" };
+    return { ...blank, ...data, image: ipfsImageUri(data.image), handle: typeof data.handle === "string" ? data.handle.trim().replace(/^@+/, "") : "", mode: data.mode === "self" && (hasWork || data.modeChosen) ? "self" : "invite" };
   } catch { return blank; }
 }
 export default function Create({ open, onBridge }: { open: OpenSheet; onBridge: () => void }) {
@@ -29,22 +31,26 @@ export default function Create({ open, onBridge }: { open: OpenSheet; onBridge: 
   const [imageBusy, setImageBusy] = useState(false), [issue, setIssue] = useState(""), [lookupIssue, setLookupIssue] = useState(""), [lookupBusy, setLookupBusy] = useState(false), [consent, setConsent] = useState(false);
   useEffect(() => { try { sessionStorage.setItem("stands-create-draft", JSON.stringify(fields)); } catch {} }, [fields]);
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => { setFields(f => ({ ...f, [key]: value })); setIssue(""); };
+  const queryClient=useQueryClient();
+  const [lookupHandle,setLookupHandle]=useState('');
+  const identityQuery=useQuery({queryKey:['x-user',lookupHandle],queryFn:({signal})=>api.xUser(lookupHandle,signal),enabled:live&&fields.mode==='invite'&&!!lookupHandle});
+  useEffect(()=>{if(!live||!lookupHandle)return;if(identityQuery.data)setTarget(identityQuery.data);if(identityQuery.error)setLookupIssue(identityQuery.error instanceof ApiError?identityQuery.error.code:'xLookupUnavailable');setLookupBusy(identityQuery.isPending);},[identityQuery.data,identityQuery.error,identityQuery.isPending,lookupHandle,live]);
   const lookupTimer = useRef<number | undefined>(undefined);
   const lookupRequest = useRef<AbortController | null>(null);
   const resolve = useCallback(async (handle: string) => {
     window.clearTimeout(lookupTimer.current);
     lookupRequest.current?.abort();
     const controller = new AbortController(); lookupRequest.current = controller;
-    setLookupBusy(true); setLookupIssue(""); setTarget(undefined);
+    setLookupHandle(handle.trim().replace(/^@/, "").toLowerCase()); setLookupBusy(true); setLookupIssue(""); setTarget(undefined);
     try {
-      const identity = live ? await api.xUser(handle.trim().replace(/^@/, ""), controller.signal) : resolveIdentity(handle);
+      const identity = live ? await queryClient.fetchQuery({queryKey:['x-user',handle.trim().replace(/^@/, '').toLowerCase()],queryFn:({signal})=>api.xUser(handle.trim().replace(/^@/, ''),signal)}) : resolveIdentity(handle);
       if (!controller.signal.aborted) { setTarget(identity); if (!identity) setLookupIssue("xUserNotFound"); }
     } catch (cause) {
       if (!controller.signal.aborted) setLookupIssue(cause instanceof ApiError ? cause.code : "xLookupUnavailable");
     } finally { if (!controller.signal.aborted) setLookupBusy(false); }
   }, [live]);
   useEffect(() => {
-    lookupRequest.current?.abort(); setTarget(undefined); setLookupIssue(""); setLookupBusy(false);
+    lookupRequest.current?.abort(); setLookupHandle(""); setTarget(undefined); setLookupIssue(""); setLookupBusy(false);
     if (fields.mode !== "invite" || !fields.handle.trim()) return;
     if (!/^@?[a-zA-Z0-9_]{1,15}$/.test(fields.handle.trim())) { setLookupIssue("invalidXUsername"); return; }
     lookupTimer.current = window.setTimeout(() => void resolve(fields.handle), 600);
@@ -52,7 +58,7 @@ export default function Create({ open, onBridge }: { open: OpenSheet; onBridge: 
   }, [fields.handle, fields.mode, resolve]);
   const initial = Math.max(0, Number(fields.first) || 0);
   let initialQuote: Quote | undefined;
-  try { if (initial) initialQuote = quote({ sold: 0, buyTax: fields.buyTax, sellTax: fields.sellTax } as Token, "buy", initial, 1); } catch {}
+  try { if (initial && !live) initialQuote = quote({ sold: 0, buyTax: fields.buyTax, sellTax: fields.sellTax } as Token, "buy", initial, 1); } catch {}
   function submit(e: FormEvent) {
     e.preventDefault(); setIssue("");
     if (!fields.name.trim() || !/^[A-Z0-9]{1,12}$/.test(fields.symbol)) { setIssue("fields"); return; }
@@ -65,9 +71,9 @@ export default function Create({ open, onBridge }: { open: OpenSheet; onBridge: 
       try { links[key] = normalizeProjectLink(fields[key], key); }
       catch { setIssue(key === "x" ? "projectX" : key === "telegram" ? "projectTelegram" : "projectWebsite"); return; }
     }
-    if (initial > 0 && !initialQuote) { setIssue("liquidity"); return; }
+    if (!live && initial > 0 && !initialQuote) { setIssue("liquidity"); return; }
     const draft: CreateDraft = { name: fields.name, symbol: fields.symbol, description: fields.description, image: fields.image,
-      mode: fields.mode, target: identity, buyTax: fields.buyTax, sellTax: fields.sellTax, initialBuy: initial,
+      mode: fields.mode, target: identity, buyTax: fields.buyTax, sellTax: fields.sellTax, initialBuy: initial, initialBuyText: fields.first || "0",
       xUrl: links.x, telegramUrl: links.telegram, websiteUrl: links.website };
     open({ type: "create", draft });
   }
@@ -85,7 +91,7 @@ export default function Create({ open, onBridge }: { open: OpenSheet; onBridge: 
         <TokenImageUpload value={fields.image} onChange={value => set("image", value)} onBusyChange={setImageBusy}/>
         <label className="description-field"><span className="field-caption">{t("简介", "Description")}<span className="optional">{t("选填", "Optional")}</span></span><textarea rows={3} maxLength={280} value={fields.description} onChange={e => set("description", e.target.value)} placeholder={t("介绍一下这个代币", "What is this token about?")}/><small className="counter">{fields.description.length}/280</small></label>
         {fields.mode === "invite" && <fieldset><legend>{t("站台对象", "Endorser")}</legend>
-          <div className="resolve-input"><label className="x-handle-input"><span aria-hidden="true">@</span><input aria-label={t("站台对象 X 账号", "Endorser X account")} autoComplete="off" value={fields.handle} placeholder="kai_builds" required onChange={e => { set("handle", e.target.value.trim().replace(/^@+/, "")); lookupRequest.current?.abort(); setTarget(undefined); setLookupIssue(""); }}/></label><button type="button" className="secondary" disabled={lookupBusy || !fields.handle.trim()} onClick={() => void resolve(fields.handle)}>{lookupBusy ? t("查询中…", "Looking up…") : t("核对账号", "Look up")}</button></div>
+          <div className="resolve-input"><label className="x-handle-input"><span aria-hidden="true">@</span><input aria-label={t("站台对象 X 账号", "Endorser X account")} autoComplete="off" value={fields.handle} placeholder="kai_builds" required onChange={e => { set("handle", e.target.value.trim().replace(/^@+/, "")); lookupRequest.current?.abort(); setLookupHandle(""); setTarget(undefined); setLookupIssue(""); }}/></label><button type="button" className="secondary" disabled={lookupBusy || !fields.handle.trim()} onClick={() => void resolve(fields.handle)}>{lookupBusy ? t("查询中…", "Looking up…") : t("核对账号", "Look up")}</button></div>
           {!live && <div className="account-suggestions">{["kai_builds", "mira_studio", "boz"].map(handle => <button type="button" key={handle} onClick={() => { set("handle", handle);  }}>@{handle}</button>)}</div>}
           {target ? <div className="resolved-person"><Artwork kind={target.art} color={target.color} image={target.avatarUrl}/><span><b>{target.name}</b><small>@{target.handle}</small></span><Check size={17}/></div> : lookupIssue && <p className="field-error" role="alert">{error(lookupIssue)}</p>}
           <small>{t("按 X 用户 ID 绑定；项目 X 链接单独填写。", "Bound to the X user ID. The project X link is separate.")}</small>
@@ -106,7 +112,7 @@ export default function Create({ open, onBridge }: { open: OpenSheet; onBridge: 
       </form>
       <aside className="create-preview"><section className="panel launch-preview">
         <Artwork kind="brand" color="#eee" image={fields.image}/><h2>{fields.name || t("你的代币", "Your token")}</h2><p className="muted">{"$" + (fields.symbol || "TOKEN")}</p>
-        <dl className="facts"><Fact label={t("网络", "Network")}>Elysium</Fact><Fact label={t("总供应量", "Total supply")}>1,000,000,000</Fact><Fact label={t("首买前 FDV", "Pre-buy FDV")}>60 HYPE</Fact><Fact label={t("开盘单价", "Opening price")}>0.00000006 HYPE</Fact><Fact label={t("创建费", "Creation fee")}>0 HYPE</Fact><Fact label={t("首买 + 预计 Gas", "Initial buy + est. gas")}>{n(initial + .00012, 5)} HYPE</Fact><Fact label={t("钱包余额", "Wallet balance")}>{wallet ? n(store.balance, 4) + " HYPE" : "—"}</Fact></dl>
+        <dl className="facts"><Fact label={t("网络", "Network")}>Elysium</Fact><Fact label={t("总供应量", "Total supply")}>1,000,000,000</Fact><Fact label={t("首买前 FDV", "Pre-buy FDV")}>{live?"≈60.225574 HYPE":"60 HYPE"}</Fact><Fact label={t("开盘单价", "Opening price")}>0.00000006 HYPE</Fact><Fact label={t("创建费", "Creation fee")}>0 HYPE</Fact><Fact label={t("首买 + 预计 Gas", "Initial buy + est. gas")}>{n(initial + .00012, 5)} HYPE</Fact><Fact label={t("钱包余额", "Wallet balance")}>{wallet ? n(store.balance, 4) + " HYPE" : "—"}</Fact></dl>
         <button type="button" className="bridge-entry" onClick={onBridge}>{t("充值 HYPE", "Deposit HYPE")}<ArrowRight size={14}/></button>
         <h3>{t("手续费分配", "Fee distribution")}</h3><Distribution mode={fields.mode}/>
         <p className="micro">{t("单边代币流动性 · V4 官方池 · LP 锁定", "Token-only initial liquidity · Official V4 pool · Locked LP")}</p>

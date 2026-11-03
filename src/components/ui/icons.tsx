@@ -1,3 +1,4 @@
+import { resolveIpfsUri } from "../../lib/ipfs";
 import { useState, useEffect, useId } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { useI18n } from "../../hooks/useI18n";
@@ -118,7 +119,7 @@ export function Artwork({
       >
         <g opacity={loaded ? 0 : 1}>{fallback}</g>
         <image
-          href={image}
+          href={resolveIpfsUri(image)}
           width="120"
           height="120"
           preserveAspectRatio="xMidYMid slice"

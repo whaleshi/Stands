@@ -10,5 +10,7 @@ export const authApi = {
   verify: (message: string, signature: string) => post<WalletSession>('/api/auth/verify', { message, signature }),
   logout: (csrfToken: string) => post<null>('/api/auth/logout', {}, csrfToken),
   startX: (csrfToken: string) => post<{ url: string }>('/api/auth/x/start', { popup: true }, csrfToken),
+  metadata: (data: {launchId:string;description:string;image?:string;x?:string;telegram?:string;website?:string}, csrfToken:string) => post<{saved:boolean}>('/api/auth/launch-metadata', data, csrfToken),
+  endorsement: (launchId: string, csrfToken: string) => post<{ payload: Record<string, string>; signature: `0x${string}` }>('/api/auth/endorsement', { launchId }, csrfToken),
   unlinkX: (csrfToken: string) => post<WalletSession>('/api/auth/x/unlink', {}, csrfToken),
 };

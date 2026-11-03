@@ -4,6 +4,6 @@ qa/
 *.tsbuildinfo
 .env*
 !.env.example
-!.env.server.example
 .deploy.env
 *.log
+.DS_Store

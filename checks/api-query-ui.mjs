@@ -1,0 +1,30 @@
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+const browser=await chromium.launch({channel:'chrome',headless:true});
+try{
+ const page=await browser.newPage();const errors=[],requests=[];let priceCalls=0;
+ page.on('pageerror',error=>errors.push(error.message));
+ page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/api/'))requests.push({url:r.url(),at:Date.now()});});
+ await page.route('https://api.binance.com/**',r=>{priceCalls++;return r.fulfill({json:{price:'42'}});});
+ await page.goto('http://localhost:5173/');
+ await page.locator('.token-card').first().waitFor({timeout:30000});
+ assert((await page.locator('.token-card').count())>0);
+ assert(!requests.some(r=>r.url.includes('/snapshot')));
+ assert(!requests.some(r=>/\/tokens\/0x/.test(r.url)));
+ await page.locator('.token-card').first().click();
+ await page.waitForURL(/\/token\/0x/);
+ await page.locator('.detail-page').waitFor({timeout:30000});
+ await page.waitForResponse(r=>/\/chart$/.test(r.url())&&r.ok(),{timeout:30000});
+ await page.getByRole('button',{name:'成交',exact:true}).click();
+ await page.locator('.trade-pagination').waitFor({timeout:30000});
+ assert((await page.locator('.trade-record:not(.header)').count())<=10);
+ const beginning=requests.length;
+ await page.waitForTimeout(7000);
+ const latest=requests.slice(beginning);
+ assert(latest.filter(r=>r.url.includes('/chart')).length>=2);
+ assert(latest.filter(r=>r.url.includes('/trades')).length>=2);
+ assert(!latest.some(r=>/\/api\/tokens\?/.test(r.url)));
+ assert.equal(priceCalls,1);
+ assert.deepEqual(errors,[]);
+ console.log('PASS browser: list-only home; address-scoped detail/chart/trades; paginated records; independent polling and one Binance request');
+}finally{await browser.close();}

@@ -1,3 +1,7 @@
+import {tokenSummary,tokenDetail,platformStats} from './token-resources';
+import type {Store} from '../src/lib/domain';
+import { createIpfsHandler, IpfsError } from './ipfs';
+import { createOnchainProjection } from './projection';
 import { createXLookup, XLookupError } from './x-users';
 import { existsSync } from 'node:fs';
 import { authHandler, AuthError, loadAuthConfig, type AuthConfig } from './auth';
@@ -10,7 +14,7 @@ import type { Pool } from 'pg';
 import { loadDeployment, integer, type Deployment } from './config';
 import { createPool } from './db';
 export type Projection = {
-  snapshot: (input: { pool: Pool; deployment: Deployment; address?: string }) => Promise<unknown>;
+  snapshot: (input: { pool: Pool; deployment: Deployment; address?: string; minimumBlock?: bigint;tokenAddress?:string;purpose?:string }) => Promise<unknown>;
 };
 const send = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -18,10 +22,21 @@ const send = (res: ServerResponse, status: number, body: unknown) => {
 };
 export function createApi(pool: Pool, deployment?: Deployment, projection?: Projection, authConfig = loadAuthConfig(), lookupX = createXLookup(pool)) {
   const handleAuth = authHandler(pool, authConfig);
+  const handleIpfs = createIpfsHandler(pool, authConfig?.origin);
+  const projections=new Map<string,{at:number;pending:Promise<unknown>}>();
+  const project=(input:Parameters<Projection['snapshot']>[0])=>{
+    const key=JSON.stringify([input.tokenAddress?.toLowerCase(),input.address?.toLowerCase(),input.purpose,input.minimumBlock?.toString()]);
+    const cached=projections.get(key);
+    if(cached&&Date.now()-cached.at<1000)return cached.pending;
+    if(projections.size>1000)for(const [key,value] of projections)if(Date.now()-value.at>1000)projections.delete(key);
+    const entry={at:Infinity,pending:Promise.resolve(undefined) as Promise<unknown>};
+    entry.pending=projection!.snapshot(input).then(value=>{entry.at=Date.now();return value;}).catch(error=>{projections.delete(key);throw error;});projections.set(key,entry);return entry.pending;
+  };
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     try {
       const url = new URL(req.url || '/', 'http://localhost');
       if (await handleAuth(req, res, url)) return;
+      if (await handleIpfs(req, res, url)) return;
       if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); send(res, 405, { success: false, error: { code: 'methodNotAllowed' } }); return; }
       if (url.pathname === '/api/x/users') {
         const data = await lookupX(url.searchParams.get('username') || '');
@@ -54,39 +69,38 @@ export function createApi(pool: Pool, deployment?: Deployment, projection?: Proj
         const items = rows.slice(0, limit), last = items.at(-1);
         send(res, 200, { success: true, data: { items, nextCursor: rows.length > limit && last ? `${last.blockNumber}:${last.logIndex}` : null } }); return;
       }
-      // A protocol-specific projection is needed before exposing accounting, holdings or synthetic history.
-      const launchRoute = url.pathname.match(/^\/api\/launches\/(\d+)(?:\/(0x[a-fA-F0-9]{40})(?:\/(events|holders))?)?$/);
-      const walletRoute = url.pathname.match(/^\/api\/wallets\/(\d+)\/(0x[a-fA-F0-9]{40})\/(launches|fees|positions)$/);
-      if (url.pathname === '/api/snapshot' || launchRoute || walletRoute) {
-        const routeChain = launchRoute?.[1] ?? walletRoute?.[1];
-        if (routeChain && Number(routeChain) !== deployment.chainId) { send(res, 404, { success: false, error: { code: 'unsupportedChain' } }); return; }
-        if (!projection) { send(res, 503, { success: false, error: { code: 'protocolNotConfigured' } }); return; }
-        const snapshot = await projection.snapshot({ pool, deployment, address: walletRoute?.[2] ?? address }) as { tokens: Array<{ address: string; creator: string; trades: unknown[] }>; withdrawals: unknown[]; holdings: unknown };
-        if (url.pathname === '/api/snapshot') { send(res, 200, { success: true, data: snapshot }); return; }
-        if (walletRoute) {
-          const type = walletRoute[3];
-          const data = type === 'launches' ? { items: snapshot.tokens.filter(t => t.creator.toLowerCase() === walletRoute[2].toLowerCase()) }
-            : type === 'fees' ? { claims: snapshot.withdrawals } : { holdings: snapshot.holdings };
-          send(res, 200, { success: true, data }); return;
+      const tokenRoute=url.pathname.match(/^\/api\/tokens\/(0x[0-9a-fA-F]{40})(?:\/(chart|trades|holders))?$/);
+      if(url.pathname==='/api/tokens'||url.pathname==='/api/portfolio'||url.pathname==='/api/platform'||tokenRoute){
+        if(!projection){send(res,503,{success:false,error:{code:'protocolNotConfigured'}});return;}
+        const rawBlock=url.searchParams.get('minBlock');
+        if(rawBlock!==null&&!/^\d{1,20}$/.test(rawBlock)){send(res,400,{success:false,error:{code:'invalidBlock'}});return;}
+        const rawPage=url.searchParams.get('page')||'1';
+        if(tokenRoute?.[2]==='trades'&&(!/^[1-9]\d{0,6}$/.test(rawPage))){send(res,400,{success:false,error:{code:'invalidPagination'}});return;}
+        const purpose=tokenRoute?(tokenRoute[2]?'history':'detail'):url.pathname==='/api/tokens'?'list':url.pathname==='/api/portfolio'?'portfolio':'platform';
+        if(purpose==='portfolio'&&!address){send(res,400,{success:false,error:{code:'invalidAddress'}});return;}
+        const snapshot=await project({pool,deployment,address,minimumBlock:rawBlock===null?undefined:BigInt(rawBlock),tokenAddress:tokenRoute?.[1],purpose}) as Store;
+        if(url.pathname==='/api/tokens'){send(res,200,{success:true,data:{items:snapshot.tokens.map(token=>tokenSummary(token,url.searchParams.get('view')==='markets')),revision:snapshot.revision}});return;}
+        if(url.pathname==='/api/portfolio'){send(res,200,{success:true,data:{...snapshot,tokens:snapshot.tokens.map(tokenDetail)}});return;}
+        if(url.pathname==='/api/platform'){send(res,200,{success:true,data:platformStats(snapshot)});return;}
+        const token=snapshot.tokens.find(t=>t.address.toLowerCase()===tokenRoute?.[1].toLowerCase());
+        if(!token){send(res,404,{success:false,error:{code:'tokenNotFound'}});return;}
+        const market=token.onchain?.market;
+        if(tokenRoute?.[2]==='chart'){send(res,200,{success:true,data:{market:market?{initialSqrtPriceX96:market.initialSqrtPriceX96,sqrtPriceX96:market.sqrtPriceX96,asOf:market.asOf,swaps:market.swaps.map(({amount0,sqrtPriceX96,at})=>({amount0,sqrtPriceX96,at}))}:undefined,createdAt:token.createdAt,revision:snapshot.revision}});return;}
+        if(tokenRoute?.[2]==='holders'){send(res,200,{success:true,data:{items:token.onchain?.holders??[],revision:snapshot.revision}});return;}
+        if(tokenRoute?.[2]==='trades'){
+          const all=[...(market?.swaps??[])].reverse();
+          const anchor=url.searchParams.get('anchor');
+          if(anchor!==null&&!/^0x[0-9a-fA-F]{64}:\d+$/.test(anchor)){send(res,400,{success:false,error:{code:'invalidPagination'}});return;}
+          const start=anchor?all.findIndex(row=>row.txHash+':'+row.logIndex===anchor):0;
+          const rows=start<0?[]:all.slice(start);
+          const page=Number(rawPage),pageSize=10;
+          send(res,200,{success:true,data:{items:rows.slice((page-1)*pageSize,page*pageSize),revision:snapshot.revision,anchor:anchor??(all[0]?all[0].txHash+':'+all[0].logIndex:null),pagination:{page,pageSize,total:rows.length,totalPages:Math.ceil(rows.length/pageSize)}}});return;
         }
-        if (launchRoute?.[2]) {
-          const token = snapshot.tokens.find(t => t.address.toLowerCase() === launchRoute[2].toLowerCase());
-          if (!token) { send(res, 404, { success: false, error: { code: 'tokenNotFound' } }); return; }
-          if (launchRoute[3] === 'holders') { send(res, 503, { success: false, error: { code: 'holdersNotConfigured' } }); return; }
-          send(res, 200, { success: true, data: launchRoute[3] === 'events' ? { events: token.trades, nextCursor: null } : token }); return;
-        }
-        const page = Number(url.searchParams.get('page') || 1), limit = Number(url.searchParams.get('limit') || 20);
-        if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
-          send(res, 400, { success: false, error: { code: 'invalidPagination' } }); return;
-        }
-        const query = (url.searchParams.get('query') || '').toLowerCase();
-        const tokens = snapshot.tokens.filter(t => JSON.stringify(t).toLowerCase().includes(query));
-        send(res, 200, { success: true, data: { items: tokens.slice((page - 1) * limit, page * limit), nextCursor: null,
-          pagination: { page, pageSize: limit, total: tokens.length, totalPages: Math.ceil(tokens.length / limit) } } }); return;
+        send(res,200,{success:true,data:{token:tokenDetail(token),revision:snapshot.revision}});return;
       }
       send(res, 404, { success: false, error: { code: 'notFound' } });
     } catch (error) {
-      if (error instanceof AuthError || error instanceof XLookupError) { send(res, error.status, { success: false, error: { code: error.code } }); return; }
+      if (error instanceof AuthError || error instanceof XLookupError || error instanceof IpfsError) { send(res, error.status, { success: false, error: { code: error.code } }); return; }
       // Do not expose connection strings, RPC credentials or internal SQL to browsers.
       send(res, 503, { success: false, error: { code: 'serviceUnavailable' } });
     }
@@ -101,6 +115,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     projection = await import(pathToFileURL(resolve(process.env.STANDS_PROJECTION_MODULE)).href);
     if (typeof projection?.snapshot !== 'function') throw new Error('Projection module must export snapshot');
   }
+  if (!projection && deployment?.deploymentId === 'stands-elysium-v1') projection = createOnchainProjection(undefined, integer(process.env.INDEXER_CONFIRMATIONS,2,1));
   const server = createApi(pool, deployment, projection);
   server.listen(integer(process.env.API_PORT, 3001, 1), process.env.API_HOST || '127.0.0.1', () => console.log('Stands API listening'));
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { server.close(() => { void pool.end(); }); });

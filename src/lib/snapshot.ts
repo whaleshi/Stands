@@ -11,6 +11,14 @@ export function validLiveSnapshot(raw: unknown): raw is Store {
   return raw.tokens.every(t => {
     if (!object(t) || typeof t.id !== 'string' || !t.id || ids.has(t.id)) return false;
     ids.add(t.id);
+    if(t.onchain!==undefined&&(!object(t.onchain)||typeof t.onchain.launchId!=='string'||!/^\d+$/.test(t.onchain.launchId)||(t.onchain.claimable!==undefined&&(typeof t.onchain.claimable!=='string'||!/^\d+$/.test(t.onchain.claimable)))||typeof t.onchain.blockNumber!=='string'||!/^\d+$/.test(t.onchain.blockNumber)||typeof t.onchain.metadataReady!=='boolean'))return false;
+
+    if(object(t.onchain)&&t.onchain.market!==undefined){
+      const market=t.onchain.market;
+      const sqrt=(v:unknown)=>typeof v==='string'&&/^[1-9]\d{0,48}$/.test(v);
+      if(object(market)&&market.position!==undefined&&(!object(market.position)||typeof market.position.liquidity!=='string'||!/^\d+$/.test(market.position.liquidity)||!Number.isInteger(market.position.lowerTick)||Number(market.position.lowerTick)<-887272||Number(market.position.lowerTick)>887272))return false;
+      if(!object(market)||!sqrt(market.sqrtPriceX96)||!sqrt(market.initialSqrtPriceX96)||!nonnegative(market.asOf)||!Array.isArray(market.swaps)||!market.swaps.every(swap=>object(swap)&&typeof swap.amount0==='string'&&/^-?\d{1,40}$/.test(swap.amount0)&&sqrt(swap.sqrtPriceX96)&&nonnegative(swap.at)))return false;
+    }
     return typeof t.name === 'string' && typeof t.symbol === 'string' && typeof t.description === 'string' &&
       typeof t.art === 'string' && typeof t.color === 'string' && typeof t.creatorName === 'string' && address(t.address) && address(t.creator) &&
       ['self', 'invite'].includes(String(t.mode)) && (t.mode !== 'invite' || (object(t.target) && ['id', 'handle', 'name', 'art', 'color'].every(k => typeof t.target === 'object' && t.target !== null && typeof (t.target as Record<string, unknown>)[k] === 'string'))) &&

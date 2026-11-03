@@ -1,0 +1,21 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {continuousChartLine} from '../../src/lib/chart-line';
+test('sparse chart segments reach the viewport edge and short histories extend their first price without changing source data',()=>{
+ const source=[{time:0,value:10},{time:1000,value:20},{time:3600,value:20}];
+ const result=continuousChartLine(source,1800);
+ assert(Math.abs(result[0].time-1620)<1e-9);
+ assert.equal(result[0].value,20);
+ assert.deepEqual(result.at(-1),source.at(-1));
+ assert(result.some(p=>p.time>=1800&&p.time<1801));
+ for(let i=1;i<result.length;i++)assert(result[i].time-result[i-1].time<=1800/2048+0.000001);
+ const rising=continuousChartLine(source.slice(0,2),1800);
+ assert(Math.abs(rising[0].time-(1000-1800*1.1))<1e-9);
+ assert.equal(rising[0].value,10);
+ assert(rising.every(p=>p.value>=10&&p.value<=20));
+ assert(rising.filter(p=>p.time<0).every(p=>p.value===10));
+ const single=continuousChartLine([{time:1000,value:15}],1800);
+ assert(single.length>1&&single.every(p=>p.value===15));
+ assert.deepEqual(source,[{time:0,value:10},{time:1000,value:20},{time:3600,value:20}]);
+ assert.deepEqual(continuousChartLine([],1800),[]);
+});

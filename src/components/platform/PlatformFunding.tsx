@@ -1,3 +1,7 @@
+import {useQuery} from '@tanstack/react-query';
+import {api} from '../../lib/api';
+import {runtime} from '../../config/runtime';
+import { bn, sum } from "../../lib/number";
 import { useState } from "react";
 import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
 import { useI18n } from "../../hooks/useI18n";
@@ -10,10 +14,11 @@ import { useFeeAmount } from "../markets/ExternalExecution";
 import { Fact } from "../ui/Fact";
 import BrandState from "../ui/BrandState";
 export function useFunding(period = "all") {
-  const { t } = useI18n(), { store, now, online, storageError, live, serviceError } = useProduct(), { fees } = useExternalTrading();
-  const native = platformTotals(store.tokens, now), from = period === "24h" ? now - 86400000 : period === "7d" ? now - 7 * 86400000 : 0;
+  const { t } = useI18n(), { store, now, online, storageError, live } = useProduct(), { fees } = useExternalTrading();
+  const stats=useQuery({queryKey:['platform',runtime.chainId],queryFn:({signal})=>api.platform(signal),enabled:live&&online});
+  const native = live?(stats.data?.native??platformTotals([])):platformTotals(store.tokens, now), from = period === "24h" ? now - 86400000 : period === "7d" ? now - 7 * 86400000 : 0;
   const external = externalFeeTotals(fees, from), allExternal = externalFeeTotals(fees), nativeRows = fees?.nativeFunding?.collections;
-  const nativeValue = (source: "self" | "invite" | "expired") => nativeRows ? nativeRows.filter(row => row.source === source && row.at >= from).reduce((sum, row) => sum + row.hype, 0) : period === "all" ? native[source] : null;
+  const nativeValue = (source: "self" | "invite" | "expired") => nativeRows ? sum(nativeRows.filter(row => row.source === source && row.at >= from).map(row => row.hype)).toNumber() : period === "all" ? native[source] : null;
   const legacy = store.tokens.some(row => row.mode === "self" && row.rulesVersion !== RULES_VERSION);
   const sources = [
     { key: "self", label: legacy ? t("自主发行 · 按发行规则", "Self-launch · Rules at launch") : t("自主发行 · 60%", "Self-launch · 60%"), value: nativeValue("self") },
@@ -21,15 +26,15 @@ export function useFunding(period = "all") {
     { key: "expired", label: t("超时站台份额 · 45%", "Expired endorser share · 45%"), value: nativeValue("expired") },
     { key: "external", label: t("外部交易服务费 · 回购份额 20%", "External service fees · 20% buyback share"), value: external?.buybackHype ?? null },
   ];
-  const allNativeCollected = nativeRows ? nativeRows.reduce((sum, row) => sum + row.hype, 0) : native.collected;
+  const allNativeCollected = nativeRows ? sum(nativeRows.map(row => row.hype)).toNumber() : native.collected;
   const collected = addKnown(allNativeCollected, allExternal?.buybackHype), spent = allExternal?.spentHype ?? null;
-  const recentNative = nativeRows ? nativeRows.filter(row => row.at >= now - 7 * 86400000).reduce((sum, row) => sum + row.hype, 0) : null;
+  const recentNative = nativeRows ? sum(nativeRows.filter(row => row.at >= now - 7 * 86400000).map(row => row.hype)).toNumber() : null;
   const recent = addKnown(recentNative, externalFeeTotals(fees, now - 7 * 86400000)?.buybackHype);
   const nativeRevenue = fees?.nativeFunding?.platformIncomeHype ?? native.platform;
-  return { known: online && !storageError && (!live || !serviceError), sources, external, allExternal, native, fees, collected, spent, recent,
-    pending: collected !== null && spent !== null ? Math.max(0, collected - spent) : null,
+  return { known: online && !storageError && (!live || (!stats.isError && !!stats.data?.ready)), sources, external, allExternal, native, fees, collected, spent, recent,
+    pending: collected !== null && spent !== null ? Math.max(0, bn(collected).minus(spent).toNumber()) : null,
     burned: allExternal?.burned ?? null, nativeRevenue, platformRevenue: addKnown(nativeRevenue, allExternal?.platformIncomeHype),
-    protocolFees: fees?.nativeFunding?.protocolFeesHype ?? store.tokens.reduce((sum, row) => sum + row.ledger.creator + row.ledger.recipient + row.ledger.pending + row.ledger.platform + row.ledger.buyback, 0) };
+    protocolFees: fees?.nativeFunding?.protocolFeesHype ?? (live?stats.data?.protocolFees??NaN:store.tokens.reduce((sum, row) => sum + row.ledger.creator + row.ledger.recipient + row.ledger.pending + row.ledger.platform + row.ledger.buyback, 0)) };
 }
 export default function PlatformFunding() {
   const { t } = useI18n(), [period, setPeriod] = useState("all"), data = useFunding(period), amount = useFeeAmount();

@@ -31,11 +31,12 @@ function getTheme(): "light" | "dark" {
   try { return JSON.parse(localStorage.getItem("stands-theme") || '"light"') === "dark" ? "dark" : "light"; } catch { return "light"; }
 }
 export default function App() {
-  const { t, n, language, setLanguage, error } = useI18n(), { store, wallet, online, storageError, update, live, balanceReady, walletError, connect } = useProduct();
+  const { t, n, language, setLanguage, error } = useI18n(), { store, wallet, online, storageError, update, live, balanceReady, walletError, connect, serviceError } = useProduct();
   const [theme, setTheme] = useState(getTheme), [current, setCurrent] = useState(route), [sheet, setSheet] = useState<ActionSheet | null>(null), [toast, setToast] = useState("");
+  useEffect(()=>{window.dispatchEvent(new Event("stands:navigate"));},[current.page,current.id]);
   const [profileKey, setProfileKey] = useState(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined), visited = useRef("");
-  const token = store.tokens.find(p => p.id === current.id), externalAsset = !live ? externalAssets.find(asset => asset.id === current.id) : undefined;
+  const token = store.tokens.find(p => p.address.toLowerCase() === current.id), externalAsset = !live ? externalAssets.find(asset => asset.address.toLowerCase() === current.id) : undefined;
   const detailFrom = new URLSearchParams(location.search).get("from");
   const activePage = current.page === "detail" ? detailFrom === "assets" ? "profile" : externalAsset || detailFrom === "markets" ? "markets" : "discover" : current.page;
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem("stands-theme", JSON.stringify(theme)); } catch {} }, [theme]);
@@ -45,14 +46,14 @@ export default function App() {
     visited.current = current.id;
     try {
       update(s => {
-        const previous = s.events.find(e => e.name === "view" && e.tokenId === current.id);
+        const previous = s.events.find(e => e.name === "view" && e.tokenId === token.id);
         const at = Date.now(), source = new URLSearchParams(location.search).get("ref") || undefined;
-        const events = [...s.events, { id: crypto.randomUUID(), name: "view" as const, tokenId: current.id!, source, at }];
-        if (previous && at - previous.at >= 86400000 && at - previous.at <= 7 * 86400000) events.push({ id: crypto.randomUUID(), name: "revisit" as "view", tokenId: current.id!, source, at });
+        const events = [...s.events, { id: crypto.randomUUID(), name: "view" as const, tokenId: token.id, source, at }];
+        if (previous && at - previous.at >= 86400000 && at - previous.at <= 7 * 86400000) events.push({ id: crypto.randomUUID(), name: "revisit" as "view", tokenId: token.id, source, at });
         return { ...s, events: events.slice(-500) };
       });
     } catch {}
-  }, [current.id, current.page, online, storageError]);
+  }, [current.id, current.page, token?.id, online, storageError]);
   function notify(value: string) { setToast(value); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(""), 2800); }
   useEffect(() => {
     const params = new URLSearchParams(location.search), result = params.get("xResult");
@@ -70,15 +71,15 @@ export default function App() {
     }
     setSheet(next);
   }
-  function go(page: Page, selected?: Token) {
+  function go(page: Page, selected?: Pick<Token,"address">) {
     const params = new URLSearchParams();
-    if (page === "detail" && selected && current.id === selected.id) {
+    if (page === "detail" && selected && current.id === selected.address.toLowerCase()) {
       const ref = new URLSearchParams(location.search).get("ref");
       if (ref) params.set("ref", ref);
     }
-    const next = routePath(page, selected?.id, params);
+    const next = routePath(page, selected?.address.toLowerCase(), params);
     if (next !== location.pathname + location.search) history.pushState({}, "", next);
-    setCurrent({ page, id: selected?.id || null }); setSheet(null); window.scrollTo({ top: 0, behavior: "instant" });
+    setCurrent({ page, id: selected?.address.toLowerCase() || null }); setSheet(null); window.scrollTo({ top: 0, behavior: "instant" });
   }
   function goRules() {
     if (current.page === "rules") { window.scrollTo({ top: 0, behavior: "instant" }); return; }
@@ -92,13 +93,13 @@ export default function App() {
   }
   function goMarketAsset(asset: MarketAsset, sell = false) {
     const from = current.page === "profile" ? "assets" : "markets";
-    const params = new URLSearchParams({ [asset.tokenId ? "token" : "asset"]: asset.tokenId || asset.id, from });
+    const params = new URLSearchParams({ from });
     if (sell) {
       if (asset.tokenId) { try { const saved = JSON.parse(sessionStorage.getItem("stands-trade-draft:" + asset.tokenId) || "{}"); sessionStorage.setItem("stands-trade-draft:" + asset.tokenId, JSON.stringify({ ...saved, side: "sell", amount: "", slippage: saved.slippage || "1" })); } catch {} }
       else { params.set("side", "sell"); try { const key = "stands-external-trade:" + asset.id, saved = JSON.parse(sessionStorage.getItem(key) || "{}"); sessionStorage.setItem(key, JSON.stringify({ ...saved, side: "sell", amount: "", slippage: saved.slippage || "1", route: saved.route || "auto" })); } catch {} }
     }
-    history.pushState({}, "", routePath("detail", asset.tokenId || asset.id, params));
-    setCurrent({ page: "detail", id: asset.tokenId || asset.id }); setSheet(null); window.scrollTo({ top: 0, behavior: "instant" });
+    history.pushState({}, "", routePath("detail", asset.address, params));
+    setCurrent({ page: "detail", id: asset.address.toLowerCase() }); setSheet(null); window.scrollTo({ top: 0, behavior: "instant" });
   }
   function goAssets() {
     setProfileKey(value => value + 1);
@@ -107,13 +108,13 @@ export default function App() {
   function goBridge(origin: "create" | "platform" | "wallet" | "assets" | Token | MarketAsset, direction: "deposit" | "withdraw" = "deposit") {
     const kind = typeof origin === "string" ? origin : "tokenId" in origin || origin.id.startsWith("elysium:") ? "external" : "trade";
     const params = new URLSearchParams({ from: kind, direction });
-    if (typeof origin !== "string") params.set(kind === "external" ? "returnAsset" : "returnToken", origin.id);
+    if (typeof origin !== "string") params.set(kind === "external" ? "returnAsset" : "returnToken", origin.address.toLowerCase());
     params.set("returnTo", origin === "wallet" ? "/profile?tab=assets" : location.pathname + location.search);
     history.pushState({}, "", routePath("bridge", null, params));
     setCurrent({ page: "bridge", id: null }); setSheet(null); window.scrollTo({ top: 0, behavior: "instant" });
   }
-  const bridgeParams = new URLSearchParams(location.search), bridgeToken = bridgeParams.get("from") === "trade" ? store.tokens.find(p => p.id === bridgeParams.get("returnToken")) : undefined;
-  const bridgeAsset = externalAssets.find(asset => asset.id === bridgeParams.get("returnAsset"));
+  const bridgeParams = new URLSearchParams(location.search), bridgeToken = bridgeParams.get("from") === "trade" ? store.tokens.find(p => p.address.toLowerCase() === bridgeParams.get("returnToken")) : undefined;
+  const bridgeAsset = externalAssets.find(asset => asset.address.toLowerCase() === bridgeParams.get("returnAsset"));
   const bridgeReturnLabel = bridgeParams.get("from") === "create" ? t("返回创建", "Back to create") : bridgeParams.get("from") === "platform" ? t("返回平台币", "Back to platform token") : bridgeToken || bridgeAsset ? t("返回买卖", "Back to trade") : bridgeParams.has("from") ? t("返回资产", "Back to assets") : undefined;
   function returnFromBridge() {
     const to = bridgeParams.get("returnTo");
@@ -148,7 +149,7 @@ export default function App() {
       {current.page === "markets" && <Suspense fallback={<BrandState kind="loading" title={t("正在加载行情", "Loading markets")}/>}><Markets onAsset={goMarketAsset} notify={notify}/></Suspense>}
       {current.page === "bridge" && <Bridge open={openSheet} returnLabel={bridgeReturnLabel} onReturn={returnFromBridge} initialDirection={bridgeParams.get("direction") === "withdraw" ? "withdraw" : bridgeParams.get("direction") === "deposit" ? "deposit" : undefined}/>}
       {current.page === "create" && <Create open={openSheet} onBridge={() => goBridge("create")}/>}
-      {current.page === "detail" && (live ? <BrandState title={token?.name || t("代币详情接入中", "Token details pending")} description={t("链上报价、持仓与成交将在 Stands 业务事件映射接入后显示。", "Quotes, holdings and trades require the Stands protocol projection.")}/> : token ? <Detail key={token.id} token={token} open={openSheet} onBack={() => detailFrom === "markets" ? go("markets") : detailFrom === "assets" ? goAssets() : go("discover")} backLabel={detailFrom === "markets" ? t("行情", "Markets") : detailFrom === "assets" ? t("我的资产", "My assets") : undefined} onBridge={() => goBridge(token)} theme={theme} notify={notify}/> : externalAsset ? <Suspense fallback={<BrandState kind="loading" title={t("正在加载行情", "Loading markets")}/>}><ExternalDetail key={externalAsset.id} asset={externalAsset} theme={theme} open={openSheet} notify={notify} backLabel={detailFrom === "assets" ? t("我的资产", "My assets") : t("行情", "Markets")} onBack={() => detailFrom === "assets" ? goAssets() : go("markets")} onBridge={() => goBridge(externalAsset)}/></Suspense> : <BrandState kind="error" title={t("未找到代币", "Token not found")} description={t("请检查链接，或返回发现页面。", "Check the link or return to Discover.")} actionLabel={t("返回发现", "Back to Discover")} onAction={() => go("discover")}/>)}
+      {current.page === "detail" && (token ? <Detail key={token.id} token={token} open={openSheet} onBack={() => detailFrom === "markets" ? go("markets") : detailFrom === "assets" ? goAssets() : go("discover")} backLabel={detailFrom === "markets" ? t("行情", "Markets") : detailFrom === "assets" ? t("我的资产", "My assets") : undefined} onBridge={() => goBridge(token)} theme={theme} notify={notify}/> : externalAsset ? <Suspense fallback={<BrandState kind="loading" title={t("正在加载行情", "Loading markets")}/>}><ExternalDetail key={externalAsset.id} asset={externalAsset} theme={theme} open={openSheet} notify={notify} backLabel={detailFrom === "assets" ? t("我的资产", "My assets") : t("行情", "Markets")} onBack={() => detailFrom === "assets" ? goAssets() : go("markets")} onBridge={() => goBridge(externalAsset)}/></Suspense> : serviceError === "loading" ? <BrandState kind="loading" title={t("正在加载", "Loading")}/> : <BrandState kind="error" title={t("未找到代币", "Token not found")} description={t("请检查链接，或返回发现页面。", "Check the link or return to Discover.")} actionLabel={t("返回发现", "Back to Discover")} onAction={() => go("discover")}/>)}
       {current.page === "profile" && <Profile key={profileKey} open={openSheet} onToken={p => go("detail", p)} onAsset={goMarketAsset} onBridge={direction => goBridge("assets", direction)}/>}
       {current.page === "platform" && <Platform open={openSheet} theme={theme} onBridge={() => goBridge("platform")}/>}
     </main>

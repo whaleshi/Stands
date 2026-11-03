@@ -1,5 +1,6 @@
+import { formatCompactNumber, formatBigNumberDown, type BigNumber } from "./number";
 import { deadline, status, type Identity, type Token } from './domain';
-import { marketCapUsd, usdCompact } from './market';
+import { HYPE_USD, marketCapUsd, tokenChange, usdCompact } from './market';
 import { assetValuation, type MarketAsset } from './market-catalog';
 export type ShareIntent = 'market' | 'endorsement';
 export type ShareContent = {
@@ -9,13 +10,13 @@ export type ShareContent = {
   target?: Identity; reward: number | null; deadline: number | null;
 };
 const nonnegative = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
-export function tokenShareContent(token: Token, now: number, intent: ShareIntent = 'market', known = true, marketKnown = true): ShareContent {
+export function tokenShareContent(token: Token, now: number, intent: ShareIntent = 'market', known = true, marketKnown = true, hypeUsd: BigNumber.Value = HYPE_USD): ShareContent {
   const state = status(token, now);
   const kind = intent === 'endorsement' && token.mode === 'invite' && token.target ? 'endorsement' : 'market';
   return { id: token.id, name: token.name, symbol: token.symbol, source: 'Stands', art: token.art, color: token.color, image: token.image,
     kind, state, verified: token.mode === 'invite' && state === 'endorsed', target: token.target,
-    valuation: 'MC', valuationUsd: marketKnown ? nonnegative(marketCapUsd(token)) : null,
-    change24h: marketKnown && Number.isFinite(token.change) ? token.change : null,
+    valuation: 'MC', valuationUsd: marketKnown ? nonnegative(marketCapUsd(token, hypeUsd)) : null,
+    change24h: marketKnown && Number.isFinite(tokenChange(token)) ? tokenChange(token) : null,
     // recipient is cumulative earned income; withdrawals do NOT reduce it.
     reward: !known ? null : state === 'endorsed' ? nonnegative(token.ledger.recipient) : state === 'pending' ? nonnegative(token.ledger.pending) : null,
     deadline: Number.isFinite(deadline(token)) ? deadline(token) : null };
@@ -28,8 +29,8 @@ export function assetShareContent(asset: MarketAsset, known = true): ShareConten
     reward: null, deadline: null };
 }
 export const shareValue = (value: number | null) => value === null ? '—' : usdCompact(value);
-export const shareChange = (value: number | null) => value === null ? '—' : (value > 0 ? '+' : '') + new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value) + '%';
-export const shareReward = (value: number | null, language: 'zh' | 'en') => value === null ? '—' : new Intl.NumberFormat(language === 'zh' ? 'zh-CN' : 'en-US', { maximumFractionDigits: 4 }).format(value);
+export const shareChange = (value: number | null) => value === null ? '—' : (value > 0 ? '+' : '') + formatBigNumberDown(value, 2) + '%';
+export const shareReward = (value: number | null, language: 'zh' | 'en') => value === null ? '—' : formatCompactNumber(value);
 export const shareDeadline = (value: number | null, language: 'zh' | 'en') => value === null ? '—' : new Intl.DateTimeFormat(language === 'zh' ? 'zh-CN' : 'en-US', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(value) + ' UTC+8';
 export function shareCopy(content: ShareContent, link: string, language: 'zh' | 'en') {
   const zh = language === 'zh', project = content.name + ' $' + content.symbol, tag = '@' + content.target?.handle;

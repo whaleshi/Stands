@@ -1,3 +1,5 @@
+import { bn } from "../../lib/number";
+import OnchainDialog from './OnchainDialog';
 import LiveAccountDialog from "../account/AccountDialog";
 import { readRoute, routePath } from "../../app/routes";
 import { runtime } from "../../config/runtime";
@@ -59,7 +61,7 @@ function WalletDialog({ onConnected, close, onTool }: { onConnected: () => void;
     {wallet ? <><p className="wallet-address">{short(walletAddress)}<CopyButton value={walletAddress}/></p><div className="wallet-balance">{storageError || !balanceReady ? "—" : n(store.balance, 4)}<small>HYPE</small></div><p className="muted">{runtime.chainName}</p>{live && <><p className="muted">{authenticated ? t("已签名登录", "Signed in") : t("钱包已连接，尚未登录", "Wallet connected · Sign in required")}</p>{authError && <ErrorMessage text={error(authError)}/>}<button className="secondary wide" disabled={authBusy} onClick={() => { void login().catch(() => {}); }}>{authBusy ? t("正在登录…", "Signing in…") : authenticated ? t("重新签名验证", "Verify wallet again") : t("签名登录", "Sign in with wallet")}</button></>}{live && wrongChain && <button className="primary wide" onClick={() => { close(); connect(); }}>{t("切换网络", "Switch network")}</button>}<button className="secondary wide" onClick={() => { disconnect(); close(); }}><LogOut size={16}/>{t("断开连接", "Disconnect")}</button></> :
       <><h3>{t("连接钱包", "Connect your wallet")}</h3><div className="wallet-account"><Wallet size={20}/><span><b>{t("钱包账户", "Wallet account")}</b><small>{short(walletAddress)}</small></span><span>Elysium</span></div><ErrorMessage text={a.errorText}/>
         <button className="primary wide" disabled={a.busy || storageError} onClick={() => { if (live) { close(); connect(); return; } void a.run(() => {
-          update(s => ({ ...s, events: [...s.events, { id: crypto.randomUUID(), name: "wallet" as const, tokenId: readRoute(location.pathname).id || undefined, source: new URLSearchParams(location.search).get("ref") || undefined, at: Date.now() }].slice(-500) }));
+          update(s => ({ ...s, events: [...s.events, { id: crypto.randomUUID(), name: "wallet" as const, tokenId: store.tokens.find(token=>token.address.toLowerCase()===readRoute(location.pathname).id)?.id, source: new URLSearchParams(location.search).get("ref") || undefined, at: Date.now() }].slice(-500) }));
           connect(); onConnected();
         }); }}>{a.busy ? t("正在连接…", "Connecting…") : t("连接此钱包", "Connect wallet")}<ArrowRight size={16}/></button></>}
     <div className="wallet-tools"><button type="button" onClick={() => onTool("assets")}><Wallet size={17}/>{t("我的资产", "My assets")}</button><button type="button" onClick={() => onTool("deposit")}><ArrowDownLeft size={17}/>{t("充值 HYPE", "Deposit HYPE")}</button><button type="button" onClick={() => onTool("withdraw")}><ArrowUpRight size={17}/>{t("提现 HYPE", "Withdraw HYPE")}</button></div>
@@ -88,7 +90,7 @@ function AccountDialog({ onConnected, close }: { onConnected: () => void; close:
     {!online && <ErrorMessage text={error("offline")}/>}
   </div></Tray>;
 }
-function CreateDialog({ sheet, close, onCreated }: { sheet: Extract<ActionSheet, { type: "create" }>; close: () => void; onCreated: (token: Token) => void }) {
+function CreateDialog({ sheet, close, onCreated }: { sheet: Extract<ActionSheet, { type: "create" }>; close: () => void; onCreated: (token: Pick<Token,"id"|"address">) => void }) {
   const { t, n, compact, error } = useI18n(), { update, store } = useProduct(), a = useAction(), d = sheet.draft;
   const [created, setCreated] = useState<Token>();
   const q = d.initialBuy > 0 ? quote({ sold: 0, buyTax: d.buyTax, sellTax: d.sellTax } as Token, "buy", d.initialBuy, 1) : undefined;
@@ -100,7 +102,7 @@ function CreateDialog({ sheet, close, onCreated }: { sheet: Extract<ActionSheet,
         <Fact label={t("总供应量", "Supply")}>1,000,000,000</Fact><Fact label={t("首买前 FDV", "Pre-buy FDV")}>60 HYPE</Fact>
         <Fact label={t("买入 / 卖出费", "Buy / sell fee")}>{d.buyTax}% / {d.sellTax}%</Fact>
         <Fact label={t("首买金额", "Initial buy")}>{n(d.initialBuy, 4)} HYPE</Fact>
-        {q && <><Fact label={t("首买数量 / 占比", "Initial tokens / share")}>{compact(q.quantity)} · {n(q.quantity / SUPPLY * 100)}%</Fact><Fact label={t("首买手续费", "Initial buy fee")}>{n(q.fee, 6)} HYPE</Fact><Fact label={t("首买后 FDV", "Post-buy FDV")}>{n(fdv({ sold: q.nextSold }))} HYPE</Fact><Fact label={t("首买价格影响", "Initial price impact")}>{n(q.impact)}%</Fact><Fact label={t("首买滑点容忍度", "Initial buy slippage")}>1%</Fact><Fact label={t("最低收到", "Minimum received")}>{compact(q.minReceived)} {d.symbol}</Fact></>}
+        {q && <><Fact label={t("首买数量 / 占比", "Initial tokens / share")}>{compact(q.quantity)} · {n(bn(q.quantity).div(SUPPLY).times(100).toNumber())}%</Fact><Fact label={t("首买手续费", "Initial buy fee")}>{n(q.fee, 6)} HYPE</Fact><Fact label={t("首买后 FDV", "Post-buy FDV")}>{n(fdv({ sold: q.nextSold }))} HYPE</Fact><Fact label={t("首买价格影响", "Initial price impact")}>{n(q.impact)}%</Fact><Fact label={t("首买滑点容忍度", "Initial buy slippage")}>1%</Fact><Fact label={t("最低收到", "Minimum received")}>{compact(q.minReceived)} {d.symbol}</Fact></>}
         <Fact label={t("平台创建费", "Platform creation fee")}>0 HYPE</Fact><Fact label={t("预计 Gas", "Est. gas")}>{n(GAS, 5)} HYPE</Fact><Fact label={t("合计支付", "Total payment")}>{n(d.initialBuy + GAS, 5)} HYPE</Fact>
       </dl><Distribution mode={d.mode}/>
       {d.mode === "invite" && <p className="action-note">{t("从开池起 7 天内完成确认，可获得暂存的 45%；到期未确认则全部转入回购，之后确认只获得未来份额。", "Endorse within 7 days of pool creation to receive held rewards. At expiry, all unclaimed endorser shares go to buyback. Later endorsement earns future fees only.")}</p>}
@@ -139,7 +141,7 @@ function ClaimDialog({ token, close, open }: { token: Token; close: () => void; 
   return <Tray title={t("确认站台", "Endorse token")} onClose={close}>{a.done ?
     <Success title={t("你已为这个代币站台", "You endorsed this token")} color={token.color} onDone={() => open({ type: "share", tokenId: token.id, sourceRole: "endorser", intent: "endorsement" })} doneLabel={t("分享我的站台", "Share my endorsement")}><p>{token.endorsedAt! >= deadline(token) ? t("未来交易手续费的 45% 将归你所有。", "You will earn 45% of future trading fees.") : t("暂存奖励已归属，未来继续获得 45% 份额。", "Held rewards are yours. You will earn 45% of future trading fees.")}</p></Success> : <>
       <TokenSummary token={token}/><div className="claim-amount"><span>{expired ? t("确认后未来手续费份额", "Future fee share after endorsement") : t("确认后归属你的奖励", "Reward earned on endorsement")}</span><strong>{expired ? "45%" : n(token.ledger.pending, 4)}{!expired && <small>HYPE</small>}</strong></div>
-      <dl className="facts claim-review"><Fact label={t("合约地址", "Contract address")}><span title={token.address}>{short(token.address)} <CopyButton value={token.address}/></span></Fact><Fact label={t("创建者", "Creator")}>{token.creatorName} · {short(token.creator)}</Fact><Fact label={t("首买金额 / 占比", "Initial buy / share")}>{n(token.firstBuy.hype, 4)} HYPE · {n(token.firstBuy.quantity / SUPPLY * 100)}%</Fact><Fact label={t("买入 / 卖出费", "Buy / sell fee")}>{token.buyTax}% / {token.sellTax}%</Fact><Fact label={t("当前 FDV", "Current FDV")}>{n(fdv(token))} HYPE</Fact><Fact label={t("截止时间", "Reward deadline")}>{date(deadline(token))}</Fact><Fact label={t("收款钱包", "Payout wallet")}>{short(WALLET)}</Fact></dl>
+      <dl className="facts claim-review"><Fact label={t("合约地址", "Contract address")}><span title={token.address}>{short(token.address)} <CopyButton value={token.address}/></span></Fact><Fact label={t("创建者", "Creator")}>{token.creatorName} · {short(token.creator)}</Fact><Fact label={t("首买金额 / 占比", "Initial buy / share")}>{n(token.firstBuy.hype, 4)} HYPE · {n(bn(token.firstBuy.quantity).div(SUPPLY).times(100).toNumber())}%</Fact><Fact label={t("买入 / 卖出费", "Buy / sell fee")}>{token.buyTax}% / {token.sellTax}%</Fact><Fact label={t("当前 FDV", "Current FDV")}>{n(fdv(token))} HYPE</Fact><Fact label={t("截止时间", "Reward deadline")}>{date(deadline(token))}</Fact><Fact label={t("收款钱包", "Payout wallet")}>{short(WALLET)}</Fact></dl>
       <DeadlineNote token={token} now={now}/>
       <button className={"verify-button " + (match ? "verified" : "")} onClick={() => open({ type: "account", resume: { type: "claim", tokenId: token.id } })}><XMark size={17}/><span>@{store.identity?.handle || token.target?.handle}</span>{match ? <Check size={16}/> : t("切换账号", "Switch account")}</button>
       {!match && <ErrorMessage text={t("请使用 @" + token.target?.handle + " 对应的 X 身份。", "Use the X identity associated with @" + token.target?.handle + ".")}/>}
@@ -184,10 +186,15 @@ function PayoutDialog({ close }: { close: () => void }) {
       {!verified && !a.issue && <p className="micro">{t("需由原 X 身份和新钱包共同确认。", "Requires the original X identity and confirmation from the new wallet.")}</p>}
     </>}</Tray>;
 }
-export default function Dialogs({ sheet, close, open, onCreated, onWalletTool }: { sheet: ActionSheet; close: () => void; open: OpenSheet; onCreated: (token: Token) => void; onWalletTool: (tool: "assets" | "deposit" | "withdraw") => void }) {
+export default function Dialogs({ sheet, close, open, onCreated, onWalletTool }: { sheet: ActionSheet; close: () => void; open: OpenSheet; onCreated: (token: Pick<Token,"id"|"address">) => void; onWalletTool: (tool: "assets" | "deposit" | "withdraw") => void }) {
   const { store, wallet, live } = useProduct(), { t } = useI18n();
   if (live && sheet.type === 'account') return <LiveAccountDialog close={close}/>;
   if (live && sheet.type === 'wallet') return <WalletDialog close={close} onConnected={close} onTool={onWalletTool}/>;
+  if (live && ['create','claim','withdraw','onchain-trade'].includes(sheet.type)) {
+    if (!wallet) return <WalletDialog close={close} onConnected={()=>{}} onTool={onWalletTool}/>;
+    if (sheet.type==='claim' && !store.identity) return <LiveAccountDialog close={close}/>;
+    return <OnchainDialog key={sheet.type+('tokenId'in sheet?sheet.tokenId:'')} sheet={sheet as Extract<ActionSheet,{type:'create'|'claim'|'withdraw'|'onchain-trade'}>} close={close} open={open} onCreated={onCreated}/>;
+  }
   if (live && !['external-share', 'external-trade', 'share', 'rules'].includes(sheet.type)) return <Tray title={t('功能接入中', 'Integration pending')} onClose={close}><BrandState title={t('等待 Stands 合约接入', 'Waiting for Stands contracts')} description={t('钱包已接入真实账户；发行、交易和认领将在合约接入后开放。', 'Wallets use real accounts. Launching, trading and claiming require configured contracts.')}/></Tray>;
   const requiresWallet = ["create", "trade", "external-trade", "claim", "withdraw", "payout"].includes(sheet.type);
   const requiresX = sheet.type === "claim" || sheet.type === "payout" || (sheet.type === "withdraw" && sheet.role === "recipient");

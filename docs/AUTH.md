@@ -24,7 +24,7 @@ http://localhost:5173/api/auth/x/callback
 
 生产环境更换为自己的 HTTPS 域名及对应回调。`AUTH_APP_ORIGIN` 不带末尾斜杠。SDK/后端不会读取前端传来的用户名作为身份。OAuth 仅申请 `tweet.read users.read`，用于读取已授权用户身份，不申请发帖权限；不保留 X access token 或 refresh token。
 
-服务端加载顺序为进程环境、`.env.server.local`、`.env`，已有变量优先。若两份 env 都定义了 X 配置，请避免高优先级文件中的空值遮盖 `.env`。修改后重启 `npm run api:dev`；Vite 的 `API_PROXY_TARGET` 指向本地 API 端口。服务端密钥不要使用 `VITE_` 前缀。
+前后端统一使用 `.env`。服务端优先保留进程环境变量，再从 `.env` 补充；不再读取 `.env.server.local`。修改后重启 `npm run api:dev`；Vite 的 `API_PROXY_TARGET` 指向本地 API 端口。服务端密钥不要使用 `VITE_` 前缀。
 
 ```sh
 npm run indexer:migrate
@@ -68,7 +68,7 @@ API 的钱包登录与 X 绑定可在没有合约部署文件时独立运行；�
 
 ## 领取边界
 
-此接入完成身份认证与数据库绑定。尚未实现合约领取授权签名，也不提供能直接转移资金的后端接口。奖励应留在合约金库，待真实 Stands ABI 接入后，由合约验证包含收款钱包、代币、额度、nonce、期限与链/合约域的领取授权，防止重放或重复领取。不能把数据库绑定本身视为链上提款凭证。
+钱包签名登录和 X OAuth 绑定已接到站台凭证接口。服务端读取链上目标 X ID，并签发绑定 launchId、X ID、钱包、nonce、deadline、signerEpoch 及链/合约域的 EIP-712 凭证；合约首次确认后永久锁定钱包。后续领取只由该钱包调用合约，不需要再次 OAuth。签名密钥默认空，配置方法和当前边界见 [合约接入](CONTRACTS.md)。数据库绑定本身不是链上提款凭证。
 
 模拟数据只用于界面预览，不伪造真实钱包资产或成功的链上回执。
 

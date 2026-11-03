@@ -1,3 +1,4 @@
+import { bn, formatCompactNumber } from '../../lib/number';
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { useI18n } from "../../hooks/useI18n";
@@ -12,8 +13,7 @@ import type { ExternalExecution, ExternalQuote } from "../../lib/external-fees";
 import { useExternalTrading } from "../../providers/ExternalTradingProvider";
 import type { MarketAsset } from "../../lib/market-catalog";
 export function useFeeAmount() {
-  const { language } = useI18n();
-  return (value: number | null | undefined) => value == null ? "—" : value.toLocaleString(language === "zh" ? "zh-CN" : "en-US", { maximumSignificantDigits: 12 });
+  return (value: number | null | undefined) => value == null || !bn(value).isFinite() ? "—" : formatCompactNumber(value);
 }
 export function ExternalReceipt({ record, symbol }: { record: ExternalExecution; symbol: string }) {
   const { t, date } = useI18n(), money = useFeeAmount(), { recover, adapter } = useExternalTrading();

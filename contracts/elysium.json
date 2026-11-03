@@ -1,0 +1,116 @@
+{
+  "network": "elysium",
+  "chainId": 99901,
+  "rpcUrl": "https://rpc.eleos.fun",
+  "genesisHash": "0x14cd46a8e7cfd201c7a79d307c320213f984e7a2b3297cd4e2c4b514538db600",
+  "deploymentBlock": 290193,
+  "addresses": {
+    "manager": "0x349aA7dd9D3cF3CFf2eEB0993eA84ae1740d38E3",
+    "access": "0x7d2a2c054ABda9E1a8a43095f59bF6d6fB6fA38D",
+    "revenue": "0x8a591546D2b19EA3a94CfdAab0495CEFf2144054",
+    "create2": "0xb168ac702424389B31e966469bc463Faa2104199",
+    "router": "0x97FcA20F3F8ebd9FFe762B764271625F412ADBF8",
+    "factory": "0xa7bC0b0a69cC487715aB44EF55Cc728f4b6996D3",
+    "buyback": "0xf0c59a3a84808aAd5Dd35f734103B3150Cd5f2C8",
+    "hook": "0xa54d7D3f98F55BD5856cb2b4a0bEFC1365f7Eaec"
+  },
+  "administrator": "0xECE1ee20b0c1f0E1478De59d82515D79c327f8e6",
+  "platformWallet": "0x603e133112e14449c68AC425C982b3De089AE9c2",
+  "keeperAddress": "0xf400d3797510ef25975a5b9880cF993bb9491B75",
+  "identitySigner": "0xECE1ee20b0c1f0E1478De59d82515D79c327f8e6",
+  "hookSalt": "0x00000000000000000000000000000000000000000000000000000000000040a0",
+  "artifactHash": "c19465158cfc3532ac1e456bb32b0ff2b161dfc94452ee6f068521a1c31df4c0",
+  "codeHashes": {
+    "manager": "0x991f5f91ed87885d78a07f8dcd6855b6e086795537a79adbaac48f9043883902",
+    "access": "0xaee45b778693b82bfa3542f0f54c3d553b8eb76d42238b93b5bf62200f22d8bb",
+    "revenue": "0x73a1b819353797407975e2b7eb480910da6c96ed9882174616a069fecb37a0b1",
+    "create2": "0xf0318aa75b7e7bf4874596f100b6b9db08bebca56fbab1f8bf14af2da1790da9",
+    "hook": "0x77654d59ac4bfb0cc4122583d867853e13e908329267ff801278b8daf2a19fdb",
+    "router": "0x2cd4477830722c44254923a61138478ebb978fbeef4ebfa6c7fb217350d5caee",
+    "factory": "0x69c2dec97b03d781c20036f58a1439247bbe5ad902e25d46e646b903043154fe",
+    "buyback": "0xa14f87c057a0fef489ffd1205b922627652930e892c5e8be86ac0d06f094a506"
+  },
+  "transactions": [
+    {
+      "name": "manager",
+      "nonce": 1,
+      "hash": "0x6e8c4d8204085d584450bf0f1f6cadb0a94439b470d0245459710e00319be074",
+      "status": "confirmed",
+      "blockNumber": 290193,
+      "blockHash": "0x6a8e74e8b480f03046420c38306a92f8da21fd2a3ca134cb0acf0043dec6db30",
+      "gasUsed": "3767137"
+    },
+    {
+      "name": "access",
+      "nonce": 2,
+      "hash": "0xe8ddb33d7a651c506b44627d34056f4e3e8d9c9c6a9a4dd5cb4aea19b43f4e2b",
+      "status": "confirmed",
+      "blockNumber": 290325,
+      "blockHash": "0x2d3a78e87cf2f6dd74387ddd6456adf636c5eaedfea7fe4309168db6dec2db57",
+      "gasUsed": "875769"
+    },
+    {
+      "name": "revenue",
+      "nonce": 3,
+      "hash": "0x7d65bc1060ccf83abcad11a7ab8782cd7bc3759c1c30b20999d62312d2350eab",
+      "status": "confirmed",
+      "blockNumber": 290380,
+      "blockHash": "0xce061283b83df46d66a428e01e8e9cdbc099aead3ab954ffc520e7dcb43ecdb4",
+      "gasUsed": "2967930"
+    },
+    {
+      "name": "create2",
+      "nonce": 4,
+      "hash": "0x8101c93e0f18e8fe80338728045acd3f644ffe05579e877b91e16fd060004001",
+      "status": "confirmed",
+      "blockNumber": 290422,
+      "blockHash": "0x76ca287b4fa63b99a61c61e031fe9454fa281ba85343368644134274cd63823d",
+      "gasUsed": "126931"
+    },
+    {
+      "name": "hook",
+      "nonce": 5,
+      "hash": "0x372c44e11f71c095d6fdd83267731689d29925281513d078df39dd7d61ac86c6",
+      "status": "confirmed",
+      "blockNumber": 290459,
+      "blockHash": "0x3db238f750ac7d696f6808aa62847c63c79c7cae081106a4fe1f444fc91b858e",
+      "gasUsed": "1564734"
+    },
+    {
+      "name": "router",
+      "nonce": 6,
+      "hash": "0xee668fca493b10b8679e3ca7d5c1bc3251bb6e52b1de28014f58c57dc346cd37",
+      "status": "confirmed",
+      "blockNumber": 290523,
+      "blockHash": "0x34a1258330543bfa9cd82c321530f67ea0eac027adf4d4e641123bc726afc2fd",
+      "gasUsed": "1614320"
+    },
+    {
+      "name": "factory",
+      "nonce": 7,
+      "hash": "0xc756665cda3e66a05857fcb1cf2419507bcee363397c9b0690e9df11f28eab37",
+      "status": "confirmed",
+      "blockNumber": 290700,
+      "blockHash": "0x53ad3f8c182a4d8c4183f9cc6f921d24cfd16b814f1f9398157270172b9164fe",
+      "gasUsed": "3251053"
+    },
+    {
+      "name": "buyback",
+      "nonce": 8,
+      "hash": "0x01349efd28d8ac1c3c4b639f1b803e0ff339eeb4edddaa177fa1bafb6cdb7571",
+      "status": "confirmed",
+      "blockNumber": 290728,
+      "blockHash": "0x9e102d6c8a1b1737081a9b8918a0358f46fb4486868cd54525f05c5850b919bf",
+      "gasUsed": "2998492"
+    },
+    {
+      "name": "bindCore",
+      "nonce": 9,
+      "hash": "0x047998955f36ac12c52302a9519c45c8c4bb00eeca14b2ca5302b09cfba6d05e",
+      "status": "confirmed",
+      "blockNumber": 290756,
+      "blockHash": "0x7e4667c1bedb49e4c88d3142ec8fcaab75e83cf7fd952007ca6456c35dc123db",
+      "gasUsed": "151964"
+    }
+  ]
+}

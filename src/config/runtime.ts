@@ -1,6 +1,6 @@
 export type RuntimeConfig = {
   mode: 'demo' | 'live'; apiUrl: string; chainId: number; chainName: string;
-  rpcUrls: string[]; explorerUrl: string; walletConnectProjectId: string;
+  rpcUrls: string[]; walletRpcUrl: string; explorerUrl: string; walletConnectProjectId: string;
 };
 export function readConfig(env: Record<string, string | undefined>): RuntimeConfig {
   const mode = env.VITE_DATA_MODE || 'demo';
@@ -11,7 +11,9 @@ export function readConfig(env: Record<string, string | undefined>): RuntimeConf
     throw new Error('Live mode requires VITE_CHAIN_ID and VITE_RPC_URLS');
   }
   for (const raw of rpcUrls) if (!['http:', 'https:'].includes(new URL(raw).protocol)) throw new Error('Invalid RPC URL');
-  return { mode, apiUrl: env.VITE_API_URL || '/api', chainId,
+  const walletRpcUrl = env.VITE_WALLET_RPC_URL || 'https://rpc.eleos.fun';
+  if (!['http:', 'https:'].includes(new URL(walletRpcUrl).protocol)) throw new Error('Invalid wallet RPC URL');
+  return { mode, walletRpcUrl, apiUrl: env.VITE_API_URL || '/api', chainId,
     chainName: env.VITE_CHAIN_NAME || 'Elysium', rpcUrls, explorerUrl: env.VITE_EXPLORER_URL || '',
     walletConnectProjectId: env.VITE_WALLETCONNECT_PROJECT_ID || '' };
 }

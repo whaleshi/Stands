@@ -21,7 +21,7 @@ RELEASE="$(date -u +%Y%m%d%H%M%S)-$$"
 DEST="$DEPLOY_PATH/releases/$RELEASE"
 ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p '$DEST' '$DEPLOY_PATH/shared'"
 # Explicit allowlist: no env files, credentials, local account state or ayoo sources.
-tar -czf - package.json package-lock.json tsconfig.server.json src server indexer scripts ecosystem.config.cjs contracts/deployment.json dist |
+tar -czf - package.json package-lock.json tsconfig.server.json src server indexer scripts ecosystem.config.cjs contracts/deployment.json contracts/elysium.json contracts/abi contracts/abi-manifest.json dist |
   ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "tar -xzf - -C '$DEST'"
 ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "bash -s -- '$DEPLOY_PATH' '$RELEASE' '$TARGET'" <<'REMOTE'
 set -euo pipefail
@@ -29,8 +29,8 @@ BASE="$1"; RELEASE="$2"; TARGET="$3"
 cd "$BASE/releases/$RELEASE"
 exec 9>"$BASE/shared/deploy.lock"
 flock -n 9 || { echo 'A deployment is already running'; exit 1; }
-test -f "$BASE/shared/.env.server.local"
-ln -s "$BASE/shared/.env.server.local" .env.server.local
+test -f "$BASE/shared/.env"
+ln -s "$BASE/shared/.env" .env
 npm ci --no-audit --no-fund
 npm run typecheck:server
 node_modules/.bin/tsx scripts/validate-server.ts

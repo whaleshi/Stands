@@ -58,6 +58,10 @@ test('Wallet login and X OAuth integration with real SQL and signatures', { skip
     assert.equal((await post('/api/auth/nonce', { address: account.address }, '', '', 'https://attacker.example')).status, 403);
     assert.equal((await post('/api/auth/logout', {}, user.cookie)).status, 403);
     assert.equal((await post('/api/auth/x/start', {})).status, 401);
+    assert.equal((await post('/api/auth/endorsement', {launchId:'1',xId:'123'})).status,401);
+    assert.equal((await post('/api/auth/endorsement', {launchId:'1'},user.cookie)).status,403);
+    const unbound=await post('/api/auth/endorsement',{launchId:'1',xId:'123'},user.cookie,user.data.csrfToken);
+    assert.equal(unbound.status,403);assert.equal((await unbound.json()).error.code,'xBindingRequired');
     const me = (await (await get('/api/auth/session', user.cookie)).json()).data;
     assert.equal(me.address, account.address.toLowerCase()); assert.equal(me.authenticated, true); assert.equal(me.identity, undefined);
     const stored = (await pool.query('SELECT token_hash FROM stands_auth_sessions')).rows[0].token_hash;
@@ -77,6 +81,9 @@ test('Wallet login and X OAuth integration with real SQL and signatures', { skip
     assert.match(outsider.headers.get('location')!, /loginRequired/); assert.equal(xCalls, 0);
     const success = await callback(state); assert.equal(success.status, 303); assert.match(success.headers.get('location')!, /xResult=linked/);
     const me = (await (await get('/api/auth/session', user.cookie)).json()).data;
+    const savedKey=process.env.STANDS_IDENTITY_SIGNER_KEY;process.env.STANDS_IDENTITY_SIGNER_KEY='';
+    try { const credential=await post('/api/auth/endorsement',{launchId:'1',xId:'attacker-supplied'},user.cookie,user.data.csrfToken);assert.equal(credential.status,503);assert.equal((await credential.json()).error.code,'endorsementSignerNotConfigured'); }
+    finally { if(savedKey===undefined)delete process.env.STANDS_IDENTITY_SIGNER_KEY;else process.env.STANDS_IDENTITY_SIGNER_KEY=savedKey; }
     assert.equal(me.identity.avatarUrl, 'https://pbs.twimg.com/profile_images/123/avatar_400x400.jpg'); assert.equal(me.identity.id, xId); assert.equal(me.identity.handle, 'real_x_user');
     const replay = await callback(state); assert.match(replay.headers.get('location')!, /invalidOAuthState/); assert.equal(xCalls, 2);
     assert.equal((await pool.query('SELECT count(*) FROM stands_x_binding_events')).rows[0].count, '1');

@@ -1,4 +1,8 @@
+import {QueryClientProvider} from '@tanstack/react-query';
+import {queryClient} from './lib/query-client';
 import React from "react";
+import { useHypePrice } from "./hooks/useHypePrice";
+function GlobalPrice() { useHypePrice(true); return null; }
 import ReactDOM from "react-dom/client";
 import "@fontsource-variable/manrope";
 import App from "./app/App";
@@ -11,6 +15,6 @@ import { externalAdapter } from "./lib/external-adapter";
 import "./styles/markets.css";
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <I18nProvider><ProductProvider><ExternalTradingProvider adapter={externalAdapter}><App /></ExternalTradingProvider></ProductProvider></I18nProvider>
+    <QueryClientProvider client={queryClient}><I18nProvider><GlobalPrice/><ProductProvider><ExternalTradingProvider adapter={externalAdapter}><App /></ExternalTradingProvider></ProductProvider></I18nProvider></QueryClientProvider>
   </React.StrictMode>,
 );

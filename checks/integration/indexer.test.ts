@@ -1,3 +1,4 @@
+import { abis, stands } from '../../src/lib/contracts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -7,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import pg from 'pg';
-import { encodeEventTopics, parseAbi, type Hash } from 'viem';
+import { encodeEventTopics, encodeAbiParameters, zeroAddress, parseAbi, type Hash } from 'viem';
 import { indexOnce } from '../../indexer/engine';
 import { schema } from '../../server/db';
 import { createApi } from '../../server/api';
@@ -54,6 +55,25 @@ test('PostgreSQL indexing: atomic batches, idempotence, reorg rollback, locking,
   await lock.query('SELECT pg_advisory_lock(hashtext($1))', ['stands:' + d.deploymentId]);
   try { await assert.rejects(indexOnce(pool, d, 1, 100, rpc), /Another indexer/); }
   finally { await lock.query('SELECT pg_advisory_unlock(hashtext($1))', ['stands:' + d.deploymentId]); lock.release(); }
+  await t.test('range indexing discovers tokens and indexes mint logs emitted before LaunchCreated', async()=>{
+    const token='0x1111111111111111111111111111111111111111',vault='0x2222222222222222222222222222222222222222';
+    const dynamic:Deployment={...d,deploymentId:'dynamic-test',factoryAddress:stands.addresses.factory,addresses:[stands.addresses.factory],abi:[...abis.factory,...abis.token]};
+    const coreLog={address:stands.addresses.factory,blockNumber:10n,blockHash:hash(10),transactionHash:hash(123),logIndex:1,
+      topics:encodeEventTopics({abi:abis.factory,eventName:'LaunchCreated',args:{launchId:1n,token,dev:token}}),
+      data:encodeAbiParameters([{type:'address'},{type:'bytes32'},{type:'uint256'},{type:'uint8'},{type:'uint16'},{type:'uint16'},{type:'uint64'}],[vault,hash(5),1234567890123456789n,1,100,100,1n])};
+    const mint={address:token,blockNumber:10n,blockHash:hash(10),transactionHash:hash(123),logIndex:0,
+      topics:encodeEventTopics({abi:abis.token,eventName:'Transfer',args:{from:zeroAddress,to:vault}}),data:encodeAbiParameters([{type:'uint256'}],[10n**27n])};
+    let mismatch=false;
+    const rangeRpc={getChainId:async()=>123,getBlockNumber:async()=>11n,
+      getBlock:async({blockNumber}:{blockNumber:bigint})=>({number:blockNumber,hash:hash(Number(blockNumber)),parentHash:hash(Number(blockNumber)-1)}),
+      getLogs:async({address}:{address:string[]})=>address.includes(stands.addresses.factory)?[{...coreLog,blockHash:mismatch?hash(999):hash(10)}]:[mint],
+    } as unknown as Parameters<typeof indexOnce>[4];
+    mismatch=true;await assert.rejects(indexOnce(pool,dynamic,1,100,rangeRpc),/pinned block chain/);
+    assert.equal((await pool.query('SELECT count(*) FROM stands_events WHERE deployment_id=$1',[dynamic.deploymentId])).rows[0].count,'0');
+    mismatch=false;await indexOnce(pool,dynamic,1,100,rangeRpc);
+    const logs=await pool.query('SELECT event_name,args FROM stands_events WHERE deployment_id=$1 ORDER BY log_index',[dynamic.deploymentId]);
+    assert.deepEqual(logs.rows.map(v=>v.event_name),['Transfer','LaunchCreated']);assert.equal(logs.rows[1].args.targetXId,'1234567890123456789');
+  });
   const server = createApi(pool, d); server.listen(0, '127.0.0.1'); await once(server, 'listening'); t.after(() => server.close());
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const first = await fetch(base + '/api/events?limit=2').then(r => r.json());

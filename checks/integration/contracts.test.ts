@@ -1,0 +1,70 @@
+import { launchHistory } from '../../server/launch-history';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { encodeAbiParameters, encodeEventTopics, hashTypedData, parseEther, verifyTypedData, zeroAddress, type PublicClient, type WalletClient, type Hex } from 'viem';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { abis, endorsementTypedData, stands } from '../../src/lib/contracts';
+import { claimStandsFees, createStandsToken, quoteStands, slippageMinimum, swapStands, type Launch } from '../../src/lib/stands-client';
+import { issueEndorsement } from '../../server/endorsement';
+const walletAccount = privateKeyToAccount(generatePrivateKey());
+const launch: Launch = {token:'0x1111111111111111111111111111111111111111',dev:walletAccount.address,vault:'0x2222222222222222222222222222222222222222',poolId:('0x'+'a'.repeat(64)) as Hex,createdAt:1n,targetXId:2107509187345575936n,buyBps:100,sellBps:200,mode:1};
+const key={currency0:zeroAddress,currency1:launch.token,fee:0,tickSpacing:60,hooks:stands.addresses.hook};
+const tx=('0x'+'b'.repeat(64)) as Hex;
+const launchTopics=encodeEventTopics({abi:abis.factory,eventName:'LaunchCreated',args:{launchId:1n,token:launch.token,dev:launch.dev}});
+const launchData=encodeAbiParameters([{type:'address'},{type:'bytes32'},{type:'uint256'},{type:'uint8'},{type:'uint16'},{type:'uint16'},{type:'uint64'}],[launch.vault,launch.poolId,launch.targetXId,1,100,200,1n]);
+function fixture() {
+ const requests:Record<string,unknown>[]=[],writes:Record<string,unknown>[]=[],reads:string[]=[];
+ const receipt={status:'success',transactionHash:tx,logs:[{address:stands.addresses.factory,data:launchData,topics:launchTopics}]};
+ const client={getChainId:async()=>99901,getBlock:async()=>({hash:stands.genesisHash,number:20n,timestamp:BigInt(Math.floor(Date.now()/1000))}),readContract:async(p:{functionName:string})=>{reads.push(p.functionName);return p.functionName==='poolKey'?key:0n},
+ simulateContract:async(p:Record<string,unknown>)=>{requests.push(p);return{request:p,result:p.functionName==='quoteExactInput'?[1000n,100n,123n]:1n}},waitForTransactionReceipt:async(p:{confirmations:number;pollingInterval:number})=>{assert.equal(p.confirmations,1);assert.equal(p.pollingInterval,1000);return receipt}} as unknown as PublicClient;
+ const wallet={account:walletAccount,chain:{id:99901},getChainId:async()=>99901,getAddresses:async()=>[walletAccount.address],writeContract:async(p:Record<string,unknown>)=>{writes.push(p);return tx}} as unknown as WalletClient;
+ return{client,wallet,requests,writes,reads,receipt};
+}
+test('creation uses exact X ID and basis points; launch ID comes from a confirmed factory event',async()=>{
+ const f=fixture();const result=await createStandsToken(f.client,f.wallet,{name:'Real launch',symbol:'REAL',targetXId:launch.targetXId.toString(),buyPercent:1,sellPercent:2,initialBuy:'0',firstBuyMinOut:0n});
+ assert.equal(result.launchId,1n);assert.equal(result.token,launch.token);
+ const p=f.requests[0];assert.equal(p.address,stands.addresses.factory);assert.deepEqual(p.args,['Real launch','REAL',launch.targetXId,100,200,0n,(p.args as unknown[])[6]]);assert.equal(p.value,0n);
+ await createStandsToken(f.client,f.wallet,{name:'Initial buy',symbol:'BUY',targetXId:'0',buyPercent:1,sellPercent:1,initialBuy:'0.001'});
+ assert.equal(f.requests[1].value,parseEther('0.001'));assert.equal((f.requests[1].args as unknown[])[5],1n);
+ await assert.rejects(createStandsToken(f.client,f.wallet,{name:'x',symbol:'X',targetXId:'0',buyPercent:1,sellPercent:1,initialBuy:'0.001',firstBuyMinOut:0n}),/amount/);
+});
+test('router quotes are eth_call simulations; sell approvals use exact amount and Router spender',async()=>{
+ const f=fixture();const q=await quoteStands(f.client,walletAccount.address,1n,true,100n);
+ assert.equal(f.writes.length,0);assert.equal(q.output,1000n);assert.equal(slippageMinimum(q.output,100),990n);
+ await swapStands(f.client,f.wallet,1n,false,parseEther('1'),1n,BigInt(Math.floor(Date.now()/1000)+300));
+ assert.equal(f.writes[0].address,launch.token);assert.equal(f.writes[0].functionName,'approve');assert.deepEqual(f.writes[0].args,[stands.addresses.router,parseEther('1')]);
+ assert.equal(f.writes[1].address,stands.addresses.router);assert.equal(f.writes[1].value,0n);
+ assert.throws(()=>slippageMinimum(1n,100),/amount/);
+});
+test('chain mismatch and reverted receipts cannot produce a successful claim',async()=>{
+ const f=fixture();(f.wallet as unknown as {getChainId:()=>Promise<number>}).getChainId=async()=>1;
+ await assert.rejects(claimStandsFees(f.client,f.wallet,1n),/chainMismatch/);assert.equal(f.writes.length,0);
+ const g=fixture();g.receipt.status='reverted';await assert.rejects(claimStandsFees(g.client,g.wallet,1n),/transactionFailed/);
+});
+test('endorsement signing binds verified X identity, wallet, launch, chain, nonce and signer epoch',async()=>{
+ const signerKey=generatePrivateKey(),signer=privateKeyToAccount(signerKey),f=fixture();
+ const read=async({functionName}:{functionName:string})=>({getLaunch:launch,identitySigner:signer.address,identitySigningEnabled:true,signerEpoch:4n,launchState:[launch.dev,launch.targetXId,zeroAddress,1n,0n,0n,false]}[functionName]);
+ (f.client as unknown as {readContract:typeof read}).readContract=read;
+ const input={launchId:'1',wallet:walletAccount.address,verifiedXId:launch.targetXId.toString()};
+ const a=await issueEndorsement(input,{client:f.client,key:signerKey}),b=await issueEndorsement(input,{client:f.client,key:signerKey});
+ assert.notEqual(a.payload.nonce,b.payload.nonce);assert.equal(a.payload.targetXId,input.verifiedXId);assert.equal(a.payload.recipientWallet,walletAccount.address);
+ const p=a.payload;const typed=endorsementTypedData({launchId:BigInt(p.launchId),targetXId:BigInt(p.targetXId),recipientWallet:p.recipientWallet as Hex,nonce:BigInt(p.nonce),deadline:BigInt(p.deadline),signerEpoch:BigInt(p.signerEpoch)});
+ assert.equal(await verifyTypedData({...typed,address:signer.address,signature:a.signature}),true);
+ assert.equal(typed.domain.verifyingContract,stands.addresses.revenue);assert.equal(typed.domain.chainId,99901);assert.ok(hashTypedData(typed));
+ await assert.rejects(issueEndorsement({...input,verifiedXId:'99'},{client:f.client,key:signerKey}),{code:'identity'});
+ await assert.rejects(issueEndorsement(input,{client:f.client,key:generatePrivateKey()}),{code:'endorsementSignerMismatch'});
+ await assert.rejects(issueEndorsement(input,{client:f.client,key:''}),{code:'endorsementSignerNotConfigured'});
+});
+
+test('indexed token holders and buyback routing use real events without synthetic balances',()=>{
+ const events=[
+  {address:launch.token,event_name:'Transfer',args:{from:zeroAddress,to:launch.vault,value:parseEther('100').toString()}},
+  {address:launch.token,event_name:'Transfer',args:{from:launch.vault,to:launch.dev,value:parseEther('2').toString()}},
+  {address:stands.addresses.revenue,event_name:'FeeCredited',args:{launchId:'1',fee:parseEther('10').toString(),platform:parseEther('3').toString()}},
+  {address:stands.addresses.revenue,event_name:'BuybackRouted',args:{launchId:'1',amount:parseEther('2').toString(),toBudget:false}},
+  {address:stands.addresses.revenue,event_name:'BuybackRouted',args:{launchId:'1',amount:parseEther('4.5').toString(),toBudget:true}},
+ ];
+ const history=launchHistory(events,launch.token,launch.dev,launch.vault,stands.addresses.manager,'1');
+ assert.equal(history.holders.length,1);assert.equal(history.holders[0].amount,2);assert.equal(history.holders[0].creator,true);
+ assert.equal(history.fees,10);assert.equal(history.platform,5);assert.equal(history.buyback,4.5);
+});

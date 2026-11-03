@@ -1,22 +1,25 @@
+import { useHypePrice } from "../../hooks/useHypePrice";
+import { bn, sum } from "../../lib/number";
 import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useI18n } from "../../hooks/useI18n";
 import { useProduct } from "../../hooks/useProduct";
-import { HYPE_USD, usdCompact } from "../../lib/market";
+import { usdCompact } from "../../lib/market";
 import { MorphIcon } from "../ui/icons";
 import { useExternalTrading } from "../../providers/ExternalTradingProvider";
 import { externalFeeTotals } from "../../lib/external-fees";
 import { useFeeAmount } from "./ExternalExecution";
 import { useFunding } from "../platform/PlatformFunding";
 export default function MarketAccounting({ marketVolume }: { marketVolume: number }) {
+  const { hypeUsd } = useHypePrice();
   const { t, n } = useI18n(), { store, address: WALLET } = useProduct(), [expanded, setExpanded] = useState(false), reduced = useReducedMotion();
-  const funding = useFunding(), walletVolume = store.tokens.reduce((sum, token) => sum + token.trades.filter(trade => trade.wallet.toLowerCase() === WALLET.toLowerCase()).reduce((value, trade) => value + trade.hype, 0), 0);
+  const funding = useFunding(), walletVolume = sum(store.tokens.flatMap(token => token.trades.filter(trade => trade.wallet.toLowerCase() === WALLET.toLowerCase()).map(trade => trade.hype))).toNumber();
   const { fees, records } = useExternalTrading(), external = externalFeeTotals(fees), amount = useFeeAmount();
   const show = (value: number | null | undefined) => (funding.known ? amount(value) : "—") + " HYPE";
-  const userVolume = records === null ? null : walletVolume + records.filter(row => row.status === "confirmed").reduce((sum, row) => sum + (row.actual?.feeBaseHype || 0), 0);
+  const userVolume = records === null ? null : sum([walletVolume, ...records.filter(row => row.status === "confirmed").map(row => row.actual?.feeBaseHype || 0)]).toNumber();
   const rows = [
     [t("当前筛选的市场成交额", "Market volume · Current filter"), usdCompact(marketVolume), t("已收录池的区间快照", "Selected-window snapshot of listed pools")],
-    [t("当前钱包 · Stands 入口成交", "This wallet · Trades via Stands"), userVolume === null ? "—" : usdCompact(userVolume * HYPE_USD), t("按用户成交记录统计，兑换步骤不重复计数", "User executions, without counting swap legs twice")],
+    [t("当前钱包 · Stands 入口成交", "This wallet · Trades via Stands"), userVolume === null ? "—" : usdCompact(bn(userVolume).times(hypeUsd)), t("按用户成交记录统计，兑换步骤不重复计数", "User executions, without counting swap legs twice")],
     [t("Stands 发行协议手续费", "Stands issuance-protocol fees"), show(funding.protocolFees), t("Stands 业务币官方池，不含外部协议费", "Official Stands business-token pools only")],
     [t("外部交易服务费 · 1%", "External trading service fees · 1%"), show(external?.serviceFeeHype), t("仅统计通过 Stands 成功执行、实际收取的费用", "Only fees actually collected on successful Stands executions")],
     [t("外部服务费回购份额 · 20%", "External fee buyback share · 20%"), show(external?.buybackHype), t("以实际服务费为分母；归集与实际销毁分开", "20% of actual service fees; collection is separate from burns")],

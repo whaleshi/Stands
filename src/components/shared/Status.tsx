@@ -2,7 +2,7 @@ import { useI18n } from "../../hooks/useI18n";
 import type { Token } from "../../lib/domain";
 import { status } from "../../lib/domain";
 import VerifiedMark from "../ui/VerifiedMark";
-export function Status({ token, now, compact = false }: { token: Token; now?: number; compact?: boolean }) {
+export function Status({ token, now, compact = false }: { token: Pick<Token,"createdAt"|"mode"|"endorsedAt">; now?: number; compact?: boolean }) {
   const { t } = useI18n(), state = status(token, now);
   const label = { self: t("自主发行", "Self-launch"), pending: t("待本人站台", "Awaiting endorsement"), expired: t("奖励窗口已结束", "Window closed"), endorsed: t("本人已站台", "Endorsed") }[state];
   if (state === "endorsed") return <VerifiedMark label={label} size={compact ? 18 : 20}/>;

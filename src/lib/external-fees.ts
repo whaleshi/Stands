@@ -1,17 +1,15 @@
+import { bn, sum, BigNumber } from './number';
 // External service fees are independent from Stands launch-pool fees and vaults.
 export const EXTERNAL_FEE = { rate: 0.01, buybackShare: 0.2, incomeShare: 0.8 } as const;
 const amount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
-const close = (a: number, b: number) => Math.abs(a - b) <= Math.max(5e-19, Math.abs(b) * 1e-10);
-function wei(value: number) {
-  const [coefficient, exponent = "0"] = value.toString().toLowerCase().split("e"), [whole, fraction = ""] = coefficient.split(".");
-  const units = BigInt(whole + fraction), places = 18 + Number(exponent) - fraction.length;
-  return places >= 0 ? units * 10n ** BigInt(places) : units / 10n ** BigInt(-places);
-}
-const sumAmounts = (values: number[]) => Number(values.reduce((sum, value) => sum + wei(value), 0n)) / 1e18;
+const close = (a: number, b: number) => bn(a).minus(b).abs().lte(BigNumber.maximum('5e-19', bn(b).abs().times('1e-10')));
+const wei = (value: number) => bn(value).shiftedBy(18).integerValue(BigNumber.ROUND_DOWN);
+const sumAmounts = (values: number[]) => sum(values.map(value => wei(value))).shiftedBy(-18).toNumber();
 export function externalFeeAllocation(feeBaseHype: number) {
   if (!amount(feeBaseHype)) throw new Error("Invalid external fee basis");
-  const service = wei(feeBaseHype) / 100n, buyback = service / 5n;
-  return { serviceFeeHype: Number(service) / 1e18, buybackHype: Number(buyback) / 1e18, platformIncomeHype: Number(service - buyback) / 1e18 };
+  const service = wei(feeBaseHype).div(100).integerValue(BigNumber.ROUND_DOWN);
+  const buyback = service.div(5).integerValue(BigNumber.ROUND_DOWN);
+  return { serviceFeeHype: service.shiftedBy(-18).toNumber(), buybackHype: buyback.shiftedBy(-18).toNumber(), platformIncomeHype: service.minus(buyback).shiftedBy(-18).toNumber() };
 }
 export type ExternalQuoteRequest = { assetId: string; wallet: string; side: "buy" | "sell"; input: number; slippage: number; venueId: string };
 export type ExternalQuote = ExternalQuoteRequest & {
@@ -38,7 +36,7 @@ export function validExternalQuote(q: ExternalQuote, request?: ExternalQuoteRequ
   const fee = externalFeeAllocation(q.feeBaseHype);
   if (!close(q.serviceFeeHype, fee.serviceFeeHype) || !close(q.buybackHype, fee.buybackHype) || !close(q.platformIncomeHype, fee.platformIncomeHype)) return false;
   if (q.side === "buy" && q.feeBaseHype > q.input && !close(q.feeBaseHype, q.input)) return false;
-  if (q.side === "sell" && !close(q.expectedReceived, q.feeBaseHype - q.serviceFeeHype)) return false;
+  if (q.side === "sell" && !close(q.expectedReceived, bn(q.feeBaseHype).minus(q.serviceFeeHype).toNumber())) return false;
   if (!Array.isArray(q.protocolFees) || !q.protocolFees.every(f => f && typeof f.label === "string" && typeof f.symbol === "string" && amount(f.amount))) return false;
   return !request || ["assetId", "wallet", "side", "input", "slippage", "venueId"].every(key => q[key as keyof ExternalQuoteRequest] === request[key as keyof ExternalQuoteRequest]);
 }
@@ -49,7 +47,7 @@ export function validExternalExecution(r: ExternalExecution): boolean {
   if (r.status !== "confirmed") return !r.actual;
   if (!r.actual || ![r.actual.feeBaseHype,r.actual.serviceFeeHype,r.actual.buybackHype,r.actual.platformIncomeHype,r.actual.netReceived].every(amount) || r.actual.collectedAt !== null && !amount(r.actual.collectedAt)) return false;
   const a = r.actual, fee = externalFeeAllocation(a.feeBaseHype);
-  if (r.side === "buy" && a.feeBaseHype > r.input && !close(a.feeBaseHype,r.input) || r.side === "sell" && !close(a.netReceived, a.feeBaseHype - a.serviceFeeHype)) return false;
+  if (r.side === "buy" && a.feeBaseHype > r.input && !close(a.feeBaseHype,r.input) || r.side === "sell" && !close(a.netReceived, bn(a.feeBaseHype).minus(a.serviceFeeHype).toNumber())) return false;
   if (r.minReceived !== undefined && a.netReceived < r.minReceived && !close(a.netReceived, r.minReceived)) return false;
   return close(a.serviceFeeHype, fee.serviceFeeHype) && close(a.buybackHype, fee.buybackHype) && close(a.platformIncomeHype, fee.platformIncomeHype);
 }

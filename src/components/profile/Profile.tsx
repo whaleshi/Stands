@@ -1,3 +1,4 @@
+import { sum } from "../../lib/number";
 import { useEffect, useState } from "react";
 import { ArrowRight, ArrowUpRight, Check, Copy } from "lucide-react";
 import { useProduct } from "../../hooks/useProduct";
@@ -35,22 +36,22 @@ export default function Profile({ open, onToken, onAsset, onBridge }: { open: Op
   const [tab, setTab] = useState(new URLSearchParams(location.search).get("tab") || "assets");
   const me = store.identity;
   const myInvites = store.tokens.filter(p => p.mode === "invite" && p.target?.id === me?.id && p.endorsedAt === undefined);
-  const myEndorsements = store.tokens.filter(p => p.target?.id === me?.id && p.endorsedAt !== undefined);
+  const myEndorsements = store.tokens.filter(p => (live ? wallet && p.recipientWallet?.toLowerCase() === WALLET.toLowerCase() : p.target?.id === me?.id) && p.endorsedAt !== undefined);
   const created = wallet ? store.tokens.filter(p => p.creator.toLowerCase() === WALLET.toLowerCase()) : [];
   const incomes: { token: Token; role: IncomeRole }[] = [
     ...created.map(token => ({ token, role: "creator" as const })),
     ...myEndorsements.map(token => ({ token, role: "recipient" as const })),
   ];
-  const total = incomes.reduce((v, entry) => v + available(entry.token, entry.role), 0);
-  const earned = incomes.reduce((v, entry) => v + entry.token.ledger[entry.role], 0);
+  const total = sum(incomes.map(entry => available(entry.token, entry.role))).toNumber();
+  const earned = sum(incomes.map(entry => entry.token.ledger[entry.role])).toNumber();
   const withdrawn = earned - total;
   const rows = tab === "invites" ? myInvites : tab === "endorsed" ? myEndorsements : created;
-  const needsX = !me && ["invites", "endorsed"].includes(tab);
+  const needsX = !me && (tab === "invites" || (!live && tab === "endorsed"));
   const needsWallet = !wallet && tab === "created";
-  const history = store.withdrawals.filter(record => record.role === "creator" ? wallet : store.tokens.find(p => p.id === record.tokenId)?.target?.id === me?.id);
+  const history = store.withdrawals.filter(record => live ? wallet && record.wallet.toLowerCase() === WALLET.toLowerCase() : record.role === "creator" ? wallet : store.tokens.find(p => p.id === record.tokenId)?.target?.id === me?.id);
   const ownIds = new Set([...created, ...myEndorsements].map(p => p.id));
   const ownEvents = store.events.filter(event => event.tokenId && ownIds.has(event.tokenId));
-  return <div className="profile-page"><div className="page-heading"><h1>{t("个人中心", "Profile")}</h1>{me && <button className="text-button" onClick={() => open({ type: "payout" })}>{t("收款钱包", "Payout wallet")}<ArrowUpRight size={15}/></button>}</div>
+  return <div className="profile-page"><div className="page-heading"><h1>{t("个人中心", "Profile")}</h1>{me && !live && <button className="text-button" onClick={() => open({ type: "payout" })}>{t("收款钱包", "Payout wallet")}<ArrowUpRight size={15}/></button>}</div>
     <div className="profile-overview"><section className="profile-id panel">
       <div className="profile-identity-main"><Artwork kind={me?.art || "brand"} color={me?.color || "#eee"} image={me?.avatarUrl}/><div><h2>{me?.name || t("关联 X 账号", "Link X account")}</h2><p>{me ? "@" + me.handle : t("查看属于你的站台邀请", "Find your endorsement invitations")}</p>{wallet && <WalletAddress key={WALLET} address={WALLET}/>}</div></div>
       <button className="profile-x-link" onClick={() => open({ type: "account" })}><XMark size={15}/>{me ? t("管理账号", "Manage account") : t("关联 X 账号", "Link X")}<ArrowUpRight size={13}/></button>

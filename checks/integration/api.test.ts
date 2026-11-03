@@ -51,7 +51,7 @@ test('API exposes readiness, validates routes and fails closed without protocol 
   const get = (path: string, method = 'GET') => fetch(base + path, { method });
   const health = await get('/api/health');
   assert.equal((await health.json()).data.projectionReady, false);
-  for (const path of ['/api/snapshot', '/api/launches/123', '/api/wallets/123/0x0000000000000000000000000000000000000001/fees']) {
+  for (const path of ['/api/tokens', '/api/tokens/0x0000000000000000000000000000000000000001', '/api/platform']) {
     const response = await get(path); assert.equal(response.status, 503); assert.equal((await response.json()).error.code, 'protocolNotConfigured');
   }
   assert.equal((await get('/api/launches/124')).status, 404);
