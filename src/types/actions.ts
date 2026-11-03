@@ -1,6 +1,9 @@
 import type { CreateDraft, IncomeRole, Quote } from "../lib/domain";
+import type { ExternalQuote } from "../lib/external-fees";
 export type ActionSheet =
   | { type: "rules" }
+  | { type: "external-trade"; assetId: string; quote: ExternalQuote }
+  | { type: "external-share"; assetId: string }
   | { type: "wallet"; resume?: ActionSheet }
   | { type: "account"; resume?: ActionSheet }
   | { type: "create"; draft: CreateDraft }

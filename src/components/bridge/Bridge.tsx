@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowDown, ArrowLeft, ChevronDown, Wallet } from "lucide-react";
 import { useI18n } from "../../hooks/useI18n";
 import { useProduct } from "../../hooks/useProduct";
+import { WALLET } from "../../lib/domain";
 import { Fact } from "../ui/Fact";
 import BrandState, { EmptyState } from "../ui/BrandState";
 import type { OpenSheet } from "../../types/actions";
@@ -18,9 +19,10 @@ function loadDraft(): BridgeDraft {
 
 // No bridge provider or chain-query adapter is configured. Never substitute the
 // product fixture balance for a queried source-chain balance or invent receipts.
-export default function Bridge({ open, onReturn, returnLabel }: { open: OpenSheet; onReturn: () => void; returnLabel?: string }) {
-  const { t } = useI18n(), { wallet, online, address: WALLET } = useProduct();
-  const [draft, setDraft] = useState(loadDraft);
+export default function Bridge({ open, onReturn, returnLabel, initialDirection }: { open: OpenSheet; onReturn: () => void; returnLabel?: string; initialDirection?: Direction }) {
+  const { t } = useI18n(), { wallet, online } = useProduct();
+  const [draft, setDraft] = useState(() => ({ ...loadDraft(), ...(initialDirection ? { direction: initialDirection } : {}) }));
+  useEffect(() => { if (initialDirection) setDraft(d => ({ ...d, direction: initialDirection })); }, [initialDirection]);
   useEffect(() => { try { sessionStorage.setItem("stands-bridge-draft", JSON.stringify(draft)); } catch {} }, [draft]);
   const deposit = draft.direction === "deposit", source = deposit ? "HyperEVM" : "Elysium", destination = deposit ? "Elysium" : "HyperEVM";
   const [helpOpen, setHelpOpen] = useState(false);
@@ -28,7 +30,7 @@ export default function Bridge({ open, onReturn, returnLabel }: { open: OpenShee
   return <div className="bridge-page">
     <div className="bridge-heading"><h1>{t("跨链", "Bridge")}</h1>{returnLabel && <button type="button" className="back" onClick={onReturn}><ArrowLeft size={14}/>{returnLabel}</button>}</div>
     <section className="panel bridge-transfer" aria-label={t("HYPE 跨链", "HYPE bridge")}>
-      <div className="segmented bridge-switch" aria-label={t("跨链方向", "Transfer direction")}>{(["deposit", "withdraw"] as const).map(direction => <button type="button" key={direction} className={draft.direction === direction ? "active" : ""} aria-pressed={draft.direction === direction} onClick={() => setDraft(value => ({ ...value, direction }))}>{direction === "deposit" ? t("充值", "Deposit") : t("提现", "Withdraw")}</button>)}</div>
+      <div className="segmented bridge-switch" aria-label={t("跨链方向", "Transfer direction")}>{(["deposit", "withdraw"] as const).map(direction => <button type="button" key={direction} className={draft.direction === direction ? "active" : ""} aria-pressed={draft.direction === direction} onClick={() => { setDraft(value => ({ ...value, direction })); const params = new URLSearchParams(location.search); params.set("direction", direction); history.replaceState(history.state, "", location.pathname + "?" + params.toString()); }}>{direction === "deposit" ? t("充值", "Deposit") : t("提现", "Withdraw")}</button>)}</div>
       <p className="bridge-availability" id="bridge-availability"><i aria-hidden="true"/>{unavailable}</p>
       <div className="bridge-network-block">
         <div className="bridge-network-top"><span>{t("转出", "From")}</span><b>{source}</b></div>

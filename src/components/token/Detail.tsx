@@ -79,7 +79,7 @@ function FeeLedger({ token }: { token: Token }) {
     {l.expired > 0 && <Fact label={t("其中：超时转入", "Of which: expired rewards")}>{n(l.expired, 4)} HYPE</Fact>}
   </dl><p className="section-note">{t("按每笔实际手续费分账。已归属收入不因未领取而过期。", "Each fee is allocated when collected. Earned income does not expire.")}</p></>;
 }
-export default function Detail({ token, open, onBack, onBridge, theme, notify }: { token: Token; open: OpenSheet; onBack: () => void; onBridge: () => void; theme: "light" | "dark"; notify: (s: string) => void }) {
+export default function Detail({ token, open, onBack, onBridge, theme, notify, backLabel }: { token: Token; open: OpenSheet; onBack: () => void; onBridge: () => void; theme: "light" | "dark"; notify: (s: string) => void; backLabel?: string }) {
   const { t, n, date, relative, remaining, language } = useI18n(), { now, store } = useProduct();
   const [tab, setTab] = useState("trades"), [copied, setCopied] = useState(false);
   const sidebar = useRef<HTMLElement>(null), [pinned, setPinned] = useState(false);
@@ -97,7 +97,7 @@ export default function Detail({ token, open, onBack, onBridge, theme, notify }:
 
   const state = status(token, now), metrics = tokenMarketStats(token, store.holdings[token.id] || 0);
   async function copy() { try { await navigator.clipboard.writeText(token.address); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { notify(t("复制失败，请长按地址复制。", "Copy failed. Select the address to copy it.")); } }
-  return <div className="detail-page"><button className="back" onClick={onBack}><ArrowLeft size={16}/>{t("发现", "Discover")}</button>
+  return <div className="detail-page"><button className="back" onClick={onBack}><ArrowLeft size={16}/>{backLabel || t("发现", "Discover")}</button>
     <div className="detail-heading"><div className="token-identity"><Artwork kind={token.art} color={token.color} image={token.image}/><div><h1>{token.name}<span>{"$" + token.symbol}</span></h1>
       <div className="detail-person">{token.target ? <a href={"https://x.com/" + token.target.handle} target="_blank" rel="noopener noreferrer">@{token.target.handle}<ArrowUpRight size={12}/></a> : <span>{t("创建者", "By")} {token.creatorName}</span>}<Status token={token} now={now}/></div></div></div>
       <button className="secondary" onClick={() => open({ type: "share", tokenId: token.id })} aria-label={t("分享代币", "Share token")}><Share2 size={16}/>{t("分享", "Share")}</button></div>

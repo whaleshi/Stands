@@ -76,3 +76,4 @@
 
 /* The invitations and timing comparison are flat lists in one shared surface. */
 .rule-story .rs .rs-confirm .rs-row,.rule-story .rs .rs-deadline .rs-row{background:transparent}
+.rule-story .rs .rs-fee-status{font-size:12px;line-height:1.7;color:var(--muted);margin-top:8px}

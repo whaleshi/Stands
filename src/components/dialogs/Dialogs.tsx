@@ -3,7 +3,7 @@ import { readRoute, routePath } from "../../app/routes";
 import { runtime } from "../../config/runtime";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion, useReducedMotion, useIsPresent } from "motion/react";
-import { ArrowRight, Check, Copy, LogOut, Wallet } from "lucide-react";
+import { ArrowRight, ArrowDownLeft, ArrowUpRight, Check, Copy, LogOut, Wallet } from "lucide-react";
 import { useI18n } from "../../hooks/useI18n";
 import { useProduct } from "../../hooks/useProduct";
 import { resolveIdentity } from "../../lib/demo-data";
@@ -19,6 +19,8 @@ import { Tray } from "../ui/Tray";
 import { XMark } from "../ui/XMark";
 import BrandState from "../ui/BrandState";
 import SharePoster from "../token/SharePoster";
+import ExternalTradeDialog from "../markets/ExternalExecution";
+import { externalAssets, type MarketAsset } from "../../lib/market-catalog";
 import type { ActionSheet, OpenSheet } from "../../types/actions";
 function useAction() {
   const { online } = useProduct(), { error } = useI18n();
@@ -51,7 +53,7 @@ function Success({ title, children, color = "#b6d8fd", onDone, doneLabel }: { ti
 function TokenSummary({ token }: { token: Pick<Token, "name" | "symbol" | "art" | "color" | "image"> }) {
   return <div className="claim-object"><Artwork kind={token.art} color={token.color} image={token.image}/><div><h3>{token.name}</h3><span>{"$" + token.symbol} · Elysium</span></div></div>;
 }
-function WalletDialog({ onConnected, close }: { onConnected: () => void; close: () => void }) {
+function WalletDialog({ onConnected, close, onTool }: { onConnected: () => void; close: () => void; onTool: (tool: "assets" | "deposit" | "withdraw") => void }) {
   const { t, n, error } = useI18n(), { store, wallet, connect, disconnect, update, storageError, balanceReady, address: walletAddress, live, wrongChain, authenticated, authBusy, authError, login } = useProduct(), a = useAction();
   return <Tray title={t("钱包", "Wallet")} onClose={close}><div className="wallet-content"><div className="wallet-art"><Wallet size={32}/></div>
     {wallet ? <><p className="wallet-address">{short(walletAddress)}<CopyButton value={walletAddress}/></p><div className="wallet-balance">{storageError || !balanceReady ? "—" : n(store.balance, 4)}<small>HYPE</small></div><p className="muted">{runtime.chainName}</p>{live && <><p className="muted">{authenticated ? t("已签名登录", "Signed in") : t("钱包已连接，尚未登录", "Wallet connected · Sign in required")}</p>{authError && <ErrorMessage text={error(authError)}/>}<button className="secondary wide" disabled={authBusy} onClick={() => { void login().catch(() => {}); }}>{authBusy ? t("正在登录…", "Signing in…") : authenticated ? t("重新签名验证", "Verify wallet again") : t("签名登录", "Sign in with wallet")}</button></>}{live && wrongChain && <button className="primary wide" onClick={() => { close(); connect(); }}>{t("切换网络", "Switch network")}</button>}<button className="secondary wide" onClick={() => { disconnect(); close(); }}><LogOut size={16}/>{t("断开连接", "Disconnect")}</button></> :
@@ -60,6 +62,7 @@ function WalletDialog({ onConnected, close }: { onConnected: () => void; close: 
           update(s => ({ ...s, events: [...s.events, { id: crypto.randomUUID(), name: "wallet" as const, tokenId: readRoute(location.pathname).id || undefined, source: new URLSearchParams(location.search).get("ref") || undefined, at: Date.now() }].slice(-500) }));
           connect(); onConnected();
         }); }}>{a.busy ? t("正在连接…", "Connecting…") : t("连接此钱包", "Connect wallet")}<ArrowRight size={16}/></button></>}
+    <div className="wallet-tools"><button type="button" onClick={() => onTool("assets")}><Wallet size={17}/>{t("我的资产", "My assets")}</button><button type="button" onClick={() => onTool("deposit")}><ArrowDownLeft size={17}/>{t("充值 HYPE", "Deposit HYPE")}</button><button type="button" onClick={() => onTool("withdraw")}><ArrowUpRight size={17}/>{t("提现 HYPE", "Withdraw HYPE")}</button></div>
   </div></Tray>;
 }
 function CopyButton({ value }: { value: string }) {
@@ -205,18 +208,36 @@ function ShareDialog({ token, close, sourceRole }: { token: Token; close: () => 
     {copyFailed && <p className="field-error" role="alert">{t("请长按下方链接复制。", "Select the link below to copy it.")}</p>}<input className="share-url" aria-label={t("分享链接", "Share link")} readOnly value={link} onFocus={e => e.currentTarget.select()}/>
   </Tray>;
 }
-export default function Dialogs({ sheet, close, open, onCreated }: { sheet: ActionSheet; close: () => void; open: OpenSheet; onCreated: (token: Token) => void }) {
+function ExternalShareDialog({ asset, close }: { asset: MarketAsset; close: () => void }) {
+  const { t, language } = useI18n();
+  const url = new URL("/", location.origin);
+  url.searchParams.set("asset", asset.id); url.searchParams.set("from", "markets");
+  const link = url.href;
+  const makeDraft = () => asset.name + " $" + asset.symbol + " · " + asset.source + "\n" + t("在 Stands 查看行情。", "Track it on Stands.") + "\n" + link;
+  const [draft, setDraft] = useState(makeDraft), [edited, setEdited] = useState(false), [copied, setCopied] = useState(false), [failed, setFailed] = useState(false);
+  useEffect(() => { if (!edited) setDraft(makeDraft()); }, [language]);
+  useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(timer); }, [copied]);
+  return <Tray title={t("分享代币", "Share token")} onClose={close}>
+    <SharePoster asset={asset}/>
+    <label className="dialog-label share-editor">{t("分享文案", "Post draft")}<textarea rows={5} value={draft} onChange={e => { setDraft(e.target.value); setEdited(true); }}/></label>
+    <div className="share-actions"><button type="button" className="secondary" onClick={async () => { try { await navigator.clipboard.writeText(link); setCopied(true); setFailed(false); } catch { setFailed(true); } }}>{copied ? <Check size={15}/> : <Copy size={15}/>} {copied ? t("已复制", "Copied") : t("复制链接", "Copy link")}</button><a className="primary" href={"https://x.com/intent/tweet?text=" + encodeURIComponent(draft)} target="_blank" rel="noopener noreferrer"><XMark size={16}/>{t("发布到 X", "Post on X")}</a></div>
+    {failed && <p className="field-error" role="alert">{t("请长按下方链接复制。", "Select the link below to copy it.")}</p>}<input className="share-url" aria-label={t("分享链接", "Share link")} readOnly value={link} onFocus={e => e.currentTarget.select()}/>
+  </Tray>;
+}
+export default function Dialogs({ sheet, close, open, onCreated, onWalletTool }: { sheet: ActionSheet; close: () => void; open: OpenSheet; onCreated: (token: Token) => void; onWalletTool: (tool: "assets" | "deposit" | "withdraw") => void }) {
   const { store, wallet, live } = useProduct(), { t } = useI18n();
   if (live && sheet.type === 'account') return <LiveAccountDialog close={close}/>;
-  if (live && sheet.type === 'wallet') return <WalletDialog close={close} onConnected={close}/>;
-  if (live) return <Tray title={t('功能接入中', 'Integration pending')} onClose={close}><BrandState title={t('等待 Stands 合约接入', 'Waiting for Stands contracts')} description={t('钱包已接入真实账户；发行、交易和认领将在合约接入后开放。', 'Wallets use real accounts. Launching, trading and claiming require configured contracts.')}/></Tray>;
-  const requiresWallet = ["create", "trade", "claim", "withdraw", "payout"].includes(sheet.type);
+  if (live && sheet.type === 'wallet') return <WalletDialog close={close} onConnected={close} onTool={onWalletTool}/>;
+  if (live && !['external-share', 'external-trade', 'share', 'rules'].includes(sheet.type)) return <Tray title={t('功能接入中', 'Integration pending')} onClose={close}><BrandState title={t('等待 Stands 合约接入', 'Waiting for Stands contracts')} description={t('钱包已接入真实账户；发行、交易和认领将在合约接入后开放。', 'Wallets use real accounts. Launching, trading and claiming require configured contracts.')}/></Tray>;
+  const requiresWallet = ["create", "trade", "external-trade", "claim", "withdraw", "payout"].includes(sheet.type);
   const requiresX = sheet.type === "claim" || sheet.type === "payout" || (sheet.type === "withdraw" && sheet.role === "recipient");
-  if (sheet.type === "wallet" || (requiresWallet && !wallet)) return <WalletDialog key="wallet" close={close} onConnected={() => { if (sheet.type === "wallet") sheet.resume ? open(sheet.resume) : close(); }}/>;
+  if (sheet.type === "wallet" || (requiresWallet && !wallet)) return <WalletDialog key="wallet" close={close} onTool={onWalletTool} onConnected={() => { if (sheet.type === "wallet") sheet.resume ? open(sheet.resume) : close(); }}/>;
   if (sheet.type === "account" || (requiresX && !store.identity)) return <AccountDialog key="account" close={close} onConnected={() => { if (sheet.type === "account") sheet.resume ? open(sheet.resume) : close(); }}/>;
   if (sheet.type === "rules") return null;
   if (sheet.type === "create") return <CreateDialog sheet={sheet} close={close} onCreated={onCreated}/>;
   if (sheet.type === "payout") return <PayoutDialog close={close}/>;
+  if (sheet.type === "external-trade") { const asset = externalAssets.find(row => row.id === sheet.assetId); return asset ? <ExternalTradeDialog quote={sheet.quote} asset={asset} close={close}/> : null; }
+  if (sheet.type === "external-share") { const asset = externalAssets.find(row => row.id === sheet.assetId); return asset ? <ExternalShareDialog asset={asset} close={close}/> : null; }
   const token = "tokenId" in sheet ? store.tokens.find(p => p.id === sheet.tokenId) : undefined;
   if (!token) return <Tray title={t("未找到代币", "Token not found")} onClose={close}><BrandState kind="error" title={t("代币暂不可用", "Token unavailable")} actionLabel={t("返回", "Go back")} onAction={close}/></Tray>;
   if (sheet.type === "trade") return <TradeDialog sheet={sheet} token={token} close={close}/>;

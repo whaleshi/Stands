@@ -33,13 +33,7 @@ export default function BrandState({
       <div className="brand-state-art" aria-hidden="true">
         <span className="brand-state-plate" />
         <img src="/assets/logo.png" alt="" />
-        {kind === "loading" ? (
-          <span className="brand-state-dots">
-            <i />
-            <i />
-            <i />
-          </span>
-        ) : kind === "error" ? (
+        {kind === "error" ? (
           <span className="brand-state-badge">!</span>
         ) : kind === "offline" ? (
           <span className="brand-state-disconnected" />
