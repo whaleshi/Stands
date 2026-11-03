@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-await build({entryPoints:["src/domain.ts"],bundle:true,platform:"node",format:"esm",outfile:"qa/domain.mjs"});
+await build({entryPoints:["src/lib/domain.ts"],bundle:true,platform:"node",format:"esm",outfile:"qa/domain.mjs"});
 const d=await import("../qa/domain.mjs?at="+Date.now());
 let count=0;
 const test=(name,fn)=>{fn();count++;console.log("PASS "+name);};
@@ -33,7 +33,7 @@ test("opening cap ends exactly at 60 seconds",()=>{const {token,store}=launch();
 test("buy and sell direction fees have one HYPE base",()=>{const {token,store}=launch();const q=d.quote(token,"buy",2,1);near(q.fee,.02);let s=d.executeTrade(store,token.id,"buy",2,1,d.WALLET,q.minReceived,at+60000);const sell=d.quote(one(s),"sell",s.holdings[token.id],1);near(sell.fee,sell.grossHype*.03);near(sell.received,sell.grossHype*.97);s=d.executeTrade(s,token.id,"sell",sell.input,1,d.WALLET,sell.minReceived,at+60001);near(s.holdings[token.id],0,1e-6);near(d.feesCollected(one(s)),q.fee+sell.fee);});
 test("expired quote, insufficient balances and invalid rates reject without mutation",()=>{const {token,store}=launch();const snapshot=JSON.stringify(store);assert.throws(()=>d.executeTrade(store,token.id,"buy",2000,1,d.WALLET,0,at+60001),/balance/);assert.throws(()=>d.executeTrade(store,token.id,"buy",1,1,d.WALLET,1e15,at+60001),/quoteChanged/);assert.throws(()=>launch({sellTax:11}),/tax/);assert.equal(JSON.stringify(store),snapshot);});
 test("buyback sources reconcile separately from operations",()=>{const s=withFee();const t=d.expire(one(s),at+d.INVITE_WINDOW);const totals=d.platformTotals([t],at+d.INVITE_WINDOW);near(totals.collected,totals.self+totals.invite+totals.expired);near(totals.collected,.65);near(totals.platform,.3);assert.equal(totals.burned,0);assert.equal(totals.spent,0);});
-await build({entryPoints:["src/market.ts"],bundle:true,platform:"node",format:"esm",outfile:"qa/market.mjs"});
+await build({entryPoints:["src/lib/market.ts"],bundle:true,platform:"node",format:"esm",outfile:"qa/market.mjs"});
 const {usdCompact,usdPrice,tokenMarketStats,ordinaryHolders,HYPE_USD}=await import("../qa/market.mjs?at="+Date.now());
 test("USD MC uses K/M/B suffixes and at most two decimal places",()=>{
  for(const [value,label] of [[0,"$0"],[12.345,"$12.35"],[999,"$999"],[1000,"$1K"],[4567.89,"$4.57K"],[999999,"$1M"],[1234567,"$1.23M"],[2500000000,"$2.5B"]]) assert.equal(usdCompact(value),label);

@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import type { Identity } from '../src/domain';
+import type { Identity } from '../src/lib/domain';
 export const xUsersSchema = `
 CREATE TABLE IF NOT EXISTS stands_x_users (
  x_user_id text PRIMARY KEY, username text NOT NULL, name text NOT NULL,

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { build } from "esbuild";
 await fs.mkdir("qa/rules", { recursive: true });
-await build({entryPoints:["src/rules-content.ts"],bundle:true,platform:"node",format:"esm",outfile:"qa/rules-content.mjs"});
+await build({entryPoints:["src/components/rules/content.ts"],bundle:true,platform:"node",format:"esm",outfile:"qa/rules-content.mjs"});
 const {rulesIntro,ruleSections}=await import("../qa/rules-content.mjs?at="+Date.now());
 assert.equal(ruleSections.length,12);
 for(const section of [{blocks:rulesIntro},...ruleSections])for(const b of section.blocks){

@@ -7,7 +7,7 @@ try {
   await context.route('https://x.com/i/oauth2/authorize?*', route => route.fulfill({ contentType: 'text/html', body: '<title>X authorization test</title>' }));
   await page.goto(base + '/create');
   await page.evaluate(async () => {
-    const { openXPopup, authorizeXPopup } = await import('/src/integrations/x-popup.ts');
+    const { openXPopup, authorizeXPopup } = await import('/src/lib/x-popup.ts');
     const button = document.createElement('button'); button.textContent = 'Popup test'; document.body.append(button);
     button.onclick = () => {
       window.testPopup = openXPopup();
@@ -26,7 +26,7 @@ try {
   await page.waitForFunction(() => window.popupResult === 'linked');
   assert.equal(page.url(), base + '/create');
   await page.evaluate(async () => {
-    const { openXPopup } = await import('/src/integrations/x-popup.ts');
+    const { openXPopup } = await import('/src/lib/x-popup.ts');
     const original = window.open; window.open = () => null;
     try { openXPopup(); } catch (error) { window.blockedError = error.message; } finally { window.open = original; }
   });

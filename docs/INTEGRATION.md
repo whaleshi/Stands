@@ -67,7 +67,7 @@ npm run dev
 ```ts
 export async function snapshot({ pool, deployment, address }) {
   // 在同一一致性视图内读取已确认的 stands_events，解析真实发行、交易、分账、领取和账户数据。
-  // 返回 src/domain.ts 中的 Store；钱包数据只包含 address 对应的公开链上资产。
+  // 返回 src/lib/domain.ts 中的 Store；钱包数据只包含 address 对应的公开链上资产。
   // 不使用 createInitialStore()，不在读取时运行 settle() 改写链上账本。
 }
 ```
