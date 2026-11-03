@@ -1,0 +1,28 @@
+Compiling 13 files with Solc 0.8.26
+Solc 0.8.26 finished in 19.63s
+Compiler run successful with warnings:
+Warning (8760): This declaration has the same name as another declaration.
+  --> test/RecipientIndistinguishability.t.sol:33:8:
+   |
+33 |       (bool seed,address recipient,uint amount,bytes memory hookData)=abi.decode(raw,(bool,address,uint,bytes));
+   |        ^^^^^^^^^
+Note: The other declaration is here:
+  --> test/RecipientIndistinguishability.t.sol:29:5:
+   |
+29 |     function seed() external {manager.unlock(abi.encode(true,address(0),uint(0),bytes("")));}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+2026-11-03T12:03:20.157938Z  WARN traces::etherscan: etherscan config not found
+
+Ran 8 tests for test/OriginQuota.t.sol:OriginQuotaTest
+[PASS] testAtSixtySecondsQuotaExpires() (gas: 282191)
+[PASS] testDevContractWalletBehindBundlerDoesNotGetEOADevExemption() (gas: 584076)
+[PASS] testDevEOAAdditionalBuysAreExemptWithoutSignatureOrHookData() (gas: 269134)
+[PASS] testDevOriginExemptionFollowsOriginRatherThanFinalRecipient() (gas: 337153)
+[PASS] testOrdinaryEOAAggregatesAcrossTwoUnmodifiedRouters() (gas: 327710)
+[PASS] testSellAndTransferDoNotReturnOriginQuota() (gas: 348688)
+[PASS] testSeparateEOAsHaveSeparateQuotas() (gas: 332388)
+[PASS] testTwoSmartAccountsBehindOneBundlerShareOriginQuota() (gas: 539914)
+Suite result: ok. 8 passed; 0 failed; 0 skipped; finished in 4.77ms (6.29ms CPU time)
+
+Ran 1 test suite in 128.30ms (4.77ms CPU time): 8 tests passed, 0 failed, 0 skipped (8 total tests)

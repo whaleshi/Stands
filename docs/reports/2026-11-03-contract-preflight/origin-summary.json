@@ -1,0 +1,79 @@
+{
+  "purpose": "Isolated verification of tx.origin as a quota/accounting subject, not a withdrawal or funds authorization",
+  "date": "2026-11-03",
+  "command": "forge test --root /tmp/stands-route-identity-probe-20261103 --match-contract OriginQuotaTest -vv",
+  "environment": {
+    "v4_core": "1.0.2",
+    "v4_periphery": "1.0.3",
+    "solc": "0.8.26",
+    "evm_version": "cancun",
+    "rpc_used": false,
+    "public_chain_transactions": false
+  },
+  "result": {
+    "passed": 8,
+    "failed": 0,
+    "skipped": 0,
+    "tests": [
+      "testAtSixtySecondsQuotaExpires",
+      "testDevContractWalletBehindBundlerDoesNotGetEOADevExemption",
+      "testDevEOAAdditionalBuysAreExemptWithoutSignatureOrHookData",
+      "testDevOriginExemptionFollowsOriginRatherThanFinalRecipient",
+      "testOrdinaryEOAAggregatesAcrossTwoUnmodifiedRouters",
+      "testSellAndTransferDoNotReturnOriginQuota",
+      "testSeparateEOAsHaveSeparateQuotas",
+      "testTwoSmartAccountsBehindOneBundlerShareOriginQuota"
+    ]
+  },
+  "files": {
+    "test": "/tmp/stands-route-identity-probe-20261103/test/OriginQuota.t.sol",
+    "output": "/tmp/stands-route-identity-probe-20261103/origin-forge-output.txt"
+  },
+  "unchanged_routers": [
+    {
+      "name": "BLOB BlobRouter",
+      "source": "/Users/boz/Desktop/Boz-life/Web-Agent/BLOB/chain/contracts/BlobRouter.sol",
+      "isolated_copy": "/tmp/stands-route-identity-probe-20261103/src/BlobRouter.sol",
+      "sha256": "b32ceac0b816806b2e2db9db5cc79b19fb23523ee275890b53e04c367ae18b31",
+      "unchanged_copy_verified": true,
+      "caller_supplies_new_hookData_or_signature": false,
+      "note": "Router internally already encodes payer into hookData; quota hook ignores it."
+    },
+    {
+      "name": "Official v4-core PoolSwapTest",
+      "source": "/Users/boz/Desktop/Boz-life/Web-Agent/BLOB/node_modules/@uniswap/v4-core/src/test/PoolSwapTest.sol",
+      "changed": false,
+      "hookData_used": "empty bytes",
+      "note": "Official test router, not a live UniversalRouter deployment."
+    }
+  ],
+  "quota_model": {
+    "subject": "tx.origin, the originating EOA of the EVM transaction",
+    "dev_exemption": "tx.origin equals configured Dev EOA",
+    "protected_time": "block.timestamp < launchAt + 60",
+    "accounting": "accumulate actual bought token delta; sells and transfers do not subtract",
+    "probe_cap_raw": 1500000000000,
+    "probe_cap_note": "Reduced synthetic raw-unit cap tests identity/accounting mechanics; this is not a simulation of the 10 million token launch economics.",
+    "extra_signatures_required": false,
+    "router_allowlist_required": false
+  },
+  "verified_positive_cases": [
+    "Same ordinary EOA shares one quota across both unchanged routers.",
+    "Separate transaction-origin EOAs have separate quotas.",
+    "Configured Dev EOA can make subsequent buys above ordinary cap through either router.",
+    "Sell and transfer do not restore quota.",
+    "At exactly launchAt+60 the quota stops applying."
+  ],
+  "verified_limits": [
+    "Two distinct smart-account contracts executed by one bundler EOA share the bundler quota.",
+    "Configured Dev contract wallet called by a different originating bundler does not obtain the Dev EOA exemption.",
+    "A transaction originating from Dev can deliver bought tokens to another contract and is still Dev-exempt."
+  ],
+  "conclusion": "Technically viable for per-origin-EOA launch quota without requiring third-party router adaptation. Does not identify final recipient or users behind bundlers/relayers. This is a candidate identity definition requiring explicit user agreement, not an already accepted product change.",
+  "scope_limits": [
+    "No STANDS implementation changed.",
+    "No mainnet, fork or RPC verification.",
+    "Smart-account/bundler case is an EVM call-context simulation with vm.prank(sender, origin), not a full ERC-4337 EntryPoint deployment.",
+    "tx.origin is not used to transfer assets, withdraw fees, prove X ownership or authorize administration."
+  ]
+}

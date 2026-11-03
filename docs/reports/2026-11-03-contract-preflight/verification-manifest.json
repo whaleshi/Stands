@@ -36,6 +36,16 @@
       "source": "/tmp/stands-elysium-readonly-verification-20261103/manifest.json",
       "bytes": 647,
       "sha256": "1e2ca9189fe4f1560b7a813dd1743c99d0f1b1778bdfa9f8aa578cbb72e90165"
+    },
+    "origin-summary.json": {
+      "source": "/tmp/stands-route-identity-probe-20261103/origin-summary.json",
+      "bytes": 4006,
+      "sha256": "578398ee76f868148e11867b918c7d4dd8274607c518f15e7900e71b836c0814"
+    },
+    "origin-forge-output.txt": {
+      "source": "/tmp/stands-route-identity-probe-20261103/origin-forge-output.txt",
+      "bytes": 1573,
+      "sha256": "b3759eb24297c15d26dad6791ad30ff1f5cd505cdf86b603970017716dafdfb2"
     }
   },
   "probeSources": {
@@ -50,6 +60,10 @@
     "/tmp/stands-elysium-readonly-verification-20261103/V4Simulation.sol": {
       "bytes": 4130,
       "sha256": "bb97514b8f88efd16475344579889b3d2ac3ab7fcd4947ae32a10979de460e5a"
+    },
+    "/tmp/stands-route-identity-probe-20261103/test/OriginQuota.t.sol": {
+      "bytes": 7753,
+      "sha256": "ad8ced97d4b49009b355a890396b46d5ed08ebb203c4fa1cfe2669cde0074596"
     }
   }
 }
