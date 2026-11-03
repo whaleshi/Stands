@@ -4,10 +4,10 @@ import { useProduct } from "./product";
 import { useI18n } from "./i18n";
 import { fdv, status, type Token } from "./domain";
 import { TokenCard } from "./ui";
-import BrandState from "./BrandState";
+import { EmptyState } from "./BrandState";
 import SortMenu from "./SortMenu";
 export default function Discover({ onToken, onCreate, onRules }: { onToken: (t: Token) => void; onCreate: () => void; onRules: () => void }) {
-  const { store, now, live, serviceError } = useProduct(), { t } = useI18n();
+  const { store, now } = useProduct(), { t } = useI18n();
   const [filter, setFilter] = useState("all"), [search, setSearch] = useState(""), [sort, setSort] = useState("new");
   const filters = [["all", t("全部", "All")], ["self", t("自主发行", "Self-launch")], ["pending", t("待站台", "Pending")], ["endorsed", t("已站台", "Endorsed")]];
   const isInFilter = (p: Token, kind: string) => kind === "all" || (kind === "pending" ? ["pending", "expired"].includes(status(p, now)) : status(p, now) === kind);
@@ -37,6 +37,6 @@ export default function Discover({ onToken, onCreate, onRules }: { onToken: (t: 
         ]}/></div>
     </div>
     {list.length ? <div className="token-grid">{list.map(p => <TokenCard token={p} key={p.id} now={now} onClick={() => onToken(p)}/>)}</div> :
-      <section className="panel"><BrandState kind="search" title={live && serviceError ? t("等待链上数据", "Waiting for on-chain data") : t("没有找到代币", "No tokens found")} description={t("换个关键词，或创建一个。", "Try another search or create a token.")} actionLabel={t("清除筛选", "Clear filters")} onAction={() => { setFilter("all"); setSearch(""); }}/></section>}
+      <section className="panel"><EmptyState/></section>}
   </div>;
 }

@@ -3,7 +3,7 @@ import { ArrowDown, ArrowLeft, ChevronDown, Wallet } from "lucide-react";
 import { useI18n } from "./i18n";
 import { useProduct } from "./product";
 import { Fact } from "./ui";
-import BrandState from "./BrandState";
+import BrandState, { EmptyState } from "./BrandState";
 import type { OpenSheet } from "./actions";
 
 type Direction = "deposit" | "withdraw";
@@ -55,7 +55,7 @@ export default function Bridge({ open, onReturn, returnLabel }: { open: OpenShee
     </section>
     <section className="panel bridge-records" aria-labelledby="bridge-records-title"><h2 id="bridge-records-title">{t("我的跨链记录", "My bridge history")}</h2>
       <div className="bridge-record-head" aria-hidden="true">{[t("金额", "Amount"), t("方向", "Direction"), t("时间", "Time"), t("进度", "Progress"), t("交易", "Transaction"), t("领取", "Claim")].map(label => <span key={label}>{label}</span>)}</div>
-      <BrandState compact kind={online ? "empty" : "offline"} title={t("记录暂不可查询", "History unavailable")} description={t("跨链服务开放后，可查看此钱包的进度、交易链接及领取状态。", "Once the bridge opens, view this wallet’s progress, transaction links and claim status here.")}/>
+      {online ? <EmptyState compact/> : <BrandState compact kind="offline" title={t("网络已断开", "You’re offline")}/>}
     </section>
     <section className="bridge-guide" aria-labelledby="bridge-guide-title"><h2 id="bridge-guide-title">{t("使用说明", "How to bridge")}</h2>
       <details><summary>{t("充值到 Elysium", "Deposit to Elysium")}<ChevronDown size={16}/></summary><p>{t("从 HyperEVM 转入 HYPE，用于 Stands 发币和交易。以 Elysium 实际到账为准；返回买币或创建后，需要重新确认操作。", "Transfer HYPE from HyperEVM to launch and trade on Stands. A deposit completes when HYPE arrives on Elysium. Review any trade or launch again after returning.")}</p></details>

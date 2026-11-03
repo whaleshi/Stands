@@ -6,7 +6,7 @@ import { available, deadline, fdv, feesCollected, GAS, OPENING_CAP, OPENING_WIND
 import { HYPE_USD, ordinaryHolders, tokenMarketStats, usdCompact, usdPrice } from "./market";
 import { Artwork } from "./icons";
 import { DeadlineNote, Distribution, Fact, Status } from "./ui";
-import BrandState from "./BrandState";
+import BrandState, { EmptyState } from "./BrandState";
 import FeatureBoundary from "./FeatureBoundary";
 import TokenLinks from "./TokenLinks";
 import type { OpenSheet } from "./actions";
@@ -61,7 +61,7 @@ function Holders({ token }: { token: Token }) {
   const { t, n } = useI18n(), { store, wallet } = useProduct();
   const list = ordinaryHolders(token, store.holdings[token.id] || 0).slice(0, 10);
   return <><p className="section-note">{t("前十大普通地址，不含官方池和销毁地址。", "Top 10 ordinary wallets. Pool and burn addresses are excluded.")}</p>
-    {list.length ? <div className="holders-table">{list.map(h => <div className="holder-line" key={h.address}><span>{short(h.address)} {(h.creator || wallet && h.address.toLowerCase() === WALLET.toLowerCase()) && <small>{h.creator ? t("创建者", "Creator") : t("你", "You")}</small>}</span><b>{n(h.amount / SUPPLY * 100)}%</b><span className="holder-bar" style={{ width: Math.min(100, h.amount / SUPPLY * 100) + "%" }}/></div>)}</div> : <BrandState compact title={t("暂无普通持仓", "No ordinary holders yet")}/>}
+    {list.length ? <div className="holders-table">{list.map(h => <div className="holder-line" key={h.address}><span>{short(h.address)} {(h.creator || wallet && h.address.toLowerCase() === WALLET.toLowerCase()) && <small>{h.creator ? t("创建者", "Creator") : t("你", "You")}</small>}</span><b>{n(h.amount / SUPPLY * 100)}%</b><span className="holder-bar" style={{ width: Math.min(100, h.amount / SUPPLY * 100) + "%" }}/></div>)}</div> : <EmptyState compact/>}
     <dl className="facts pool-facts"><Fact label={t("官方池代币", "Tokens in official pool")}>{n(SUPPLY - token.sold, 0)} {token.symbol}</Fact><Fact label={t("池内 HYPE", "HYPE in pool")}>{n(poolHype(token), 4)} HYPE</Fact><Fact label={t("销毁地址", "Burn address")}>0 {token.symbol}</Fact><Fact label="LP"><span className="with-icon"><LockKeyhole size={13}/>{t("已锁定", "Locked")}</span></Fact></dl>
   </>;
 }
@@ -112,7 +112,7 @@ export default function Detail({ token, open, onBack, onBridge, theme, notify }:
         <FeatureBoundary title={t("图表暂不可用", "Chart unavailable")}><Suspense fallback={<BrandState kind="loading" compact title={t("正在加载图表", "Loading chart")}/>}><PriceChart key={token.id} base={price(token) * HYPE_USD} symbol={token.symbol} buyTax={token.buyTax} sellTax={token.sellTax} createdAt={token.createdAt} theme={theme} empty={token.totalVolume === 0}/></Suspense></FeatureBoundary>
       </section>
       <section className="panel activity-panel"><div className="inline-tabs" aria-label={t("代币资料", "Token information")}>{[["trades", t("成交", "Trades")], ["holders", t("持仓", "Holders")], ["fees", t("分账", "Fees")]].map(([key, label]) => <button key={key} className={tab === key ? "active" : ""} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</div>
-        {tab === "trades" && (token.trades.length ? <div className="trade-records"><div className="trade-record header"><span>{t("钱包", "Wallet")}</span><span>{t("方向", "Side")}</span><span>{t("金额 / 数量", "HYPE / tokens")}</span><span>{t("时间", "Time")}</span></div>{token.trades.map(row => <div className="trade-record" key={row.id}><span>{short(row.wallet)}</span><span className={row.side === "buy" ? "positive" : "negative"}>{row.side === "buy" ? t("买入", "Buy") : t("卖出", "Sell")}</span><span><b>{n(row.hype, 4)}</b><small>{n(row.quantity, 0)} {token.symbol}</small></span><span title={date(row.at)}>{relative(row.at, now)}</span></div>)}</div> : <BrandState title={t("还没有成交", "No trades yet")} compact/>)}
+        {tab === "trades" && (token.trades.length ? <div className="trade-records"><div className="trade-record header"><span>{t("钱包", "Wallet")}</span><span>{t("方向", "Side")}</span><span>{t("金额 / 数量", "HYPE / tokens")}</span><span>{t("时间", "Time")}</span></div>{token.trades.map(row => <div className="trade-record" key={row.id}><span>{short(row.wallet)}</span><span className={row.side === "buy" ? "positive" : "negative"}>{row.side === "buy" ? t("买入", "Buy") : t("卖出", "Sell")}</span><span><b>{n(row.hype, 4)}</b><small>{n(row.quantity, 0)} {token.symbol}</small></span><span title={date(row.at)}>{relative(row.at, now)}</span></div>)}</div> : <EmptyState compact/>)}
         {tab === "holders" && <Holders token={token}/>}
         {tab === "fees" && <FeeLedger token={token}/>}
 
@@ -122,7 +122,7 @@ export default function Detail({ token, open, onBack, onBridge, theme, notify }:
       <TradePanel key={token.id} token={token} open={open} onBridge={onBridge}/>
       <section className="panel endorsement"><h2>{state === "self" ? t("自主发行", "Self-launch") : state === "endorsed" ? t("本人已站台", "Endorsed") : t("社区邀请", "Community invitation")}</h2>
         {state === "self" ? <><p className="section-note">{t("无指定站台对象，创建者获得手续费的 ", "No designated endorser. The creator earns ") + split(token, now)[0] + t("%。", "% of trading fees.")}</p><Distribution token={token}/><button className="secondary wide" onClick={() => open({ type: "share", tokenId: token.id })}>{t("分享项目", "Share project")}<ArrowUpRight size={15}/></button></> : <>
-          <div className="endorser-person"><Artwork kind={token.target!.art} color={token.target!.color}/><span><b>{token.target!.name}</b><small>@{token.target!.handle}</small></span></div>
+          <div className="endorser-person"><Artwork kind={token.target!.art} color={token.target!.color} image={token.target!.avatarUrl}/><span><b>{token.target!.name}</b><small>@{token.target!.handle}</small></span></div>
           {state !== "endorsed" && <p className="section-note">{t("社区发起，尚未获得本人认可。", "Community-created. Not yet endorsed by the invitee.")}</p>}
           <div className="endorsement-value"><span>{state === "pending" ? t("待认领奖励", "Unclaimed reward") : state === "expired" ? t("超时转入回购", "Routed to buyback") : t("累计本人收入", "Endorser income")}</span><strong>{n(state === "pending" ? token.ledger.pending : state === "expired" ? token.ledger.expired : token.ledger.recipient)} <small>HYPE</small></strong></div>
           <DeadlineNote token={token} now={now}/>

@@ -1,3 +1,4 @@
+import { readRoute, routePath, type Page } from "./routes";
 import { runtime } from "./integrations/config";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
@@ -19,16 +20,14 @@ import BrandState from "./BrandState";
 
 const RulesPage = lazy(() => import("./RulesPage"));
 
-type Page = "rules" | "discover" | "bridge" | "create" | "profile" | "platform" | "detail";
 function route() {
-  const params = new URLSearchParams(location.search), p = params.get("page");
-  return { page: (params.has("token") ? "detail" : ["rules", "bridge", "create", "profile", "platform"].includes(p || "") ? p : "discover") as Page, id: params.get("token") };
+  return readRoute(location.pathname);
 }
 function getTheme(): "light" | "dark" {
   try { return JSON.parse(localStorage.getItem("stands-theme") || '"light"') === "dark" ? "dark" : "light"; } catch { return "light"; }
 }
 export default function App() {
-  const { t, n, language, setLanguage, error } = useI18n(), { store, wallet, online, storageError, update, live, balanceReady, serviceError, indexerBlock, walletError } = useProduct();
+  const { t, n, language, setLanguage, error } = useI18n(), { store, wallet, online, storageError, update, live, balanceReady, walletError, connect } = useProduct();
   const [theme, setTheme] = useState(getTheme), [current, setCurrent] = useState(route), [sheet, setSheet] = useState<ActionSheet | null>(null), [toast, setToast] = useState("");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined), visited = useRef("");
   const token = store.tokens.find(p => p.id === current.id);
@@ -48,7 +47,15 @@ export default function App() {
     } catch {}
   }, [current.id, current.page, online, storageError]);
   function notify(value: string) { setToast(value); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(""), 2800); }
+  useEffect(() => {
+    const params = new URLSearchParams(location.search), result = params.get("xResult");
+    if (!live || !result) return;
+    params.delete("xResult");
+    history.replaceState(history.state, "", location.pathname + (params.size ? "?" + params : ""));
+    notify(result === "linked" ? t("X 账号已绑定", "X account linked") : error(result));
+  }, []);
   function openSheet(next: ActionSheet) {
+    if (live && !wallet && next.type === "wallet") { connect(); return; }
     if (next.type === "rules") { goRules(); return; }
     if (next.type === "account" && !wallet) {
       notify(t("请先链接钱包", "Please connect your wallet first."));
@@ -58,18 +65,17 @@ export default function App() {
   }
   function go(page: Page, selected?: Token) {
     const params = new URLSearchParams();
-    if (page === "detail" && selected) {
-      params.set("token", selected.id);
-      const existing = new URLSearchParams(location.search);
-      if (existing.get("token") === selected.id && existing.has("ref")) params.set("ref", existing.get("ref")!);
-    } else if (page !== "discover") params.set("page", page);
-    const next = "/" + (params.size ? "?" + params.toString() : "");
+    if (page === "detail" && selected && current.id === selected.id) {
+      const ref = new URLSearchParams(location.search).get("ref");
+      if (ref) params.set("ref", ref);
+    }
+    const next = routePath(page, selected?.id, params);
     if (next !== location.pathname + location.search) history.pushState({}, "", next);
     setCurrent({ page, id: selected?.id || null }); setSheet(null); window.scrollTo({ top: 0, behavior: "instant" });
   }
   function goRules() {
     if (current.page === "rules") { window.scrollTo({ top: 0, behavior: "instant" }); return; }
-    history.pushState({ rulesReturn: location.pathname + location.search }, "", "/?page=rules");
+    history.pushState({ rulesReturn: location.pathname + location.search }, "", "/rules");
     setCurrent({ page: "rules", id: null }); setSheet(null); window.scrollTo({ top: 0, behavior: "instant" });
   }
   function returnFromRules() {
@@ -78,9 +84,9 @@ export default function App() {
     else go("discover");
   }
   function goBridge(origin: "create" | "platform" | Token) {
-    const params = new URLSearchParams({ page: "bridge", from: typeof origin === "string" ? origin : "trade" });
+    const params = new URLSearchParams({ from: typeof origin === "string" ? origin : "trade" });
     if (typeof origin !== "string") params.set("returnToken", origin.id);
-    history.pushState({}, "", "/?" + params.toString());
+    history.pushState({}, "", routePath("bridge", null, params));
     setCurrent({ page: "bridge", id: null }); setSheet(null); window.scrollTo({ top: 0, behavior: "instant" });
   }
   const bridgeParams = new URLSearchParams(location.search), bridgeToken = bridgeParams.get("from") === "trade" ? store.tokens.find(p => p.id === bridgeParams.get("returnToken")) : undefined;
@@ -103,19 +109,16 @@ export default function App() {
       <div className="top-actions"><span className={"network" + (online ? "" : " offline")}><i/>{runtime.chainName}</span><button className="language-toggle" aria-label={language === "zh" ? "Switch to English" : "切换为中文"} title={language === "zh" ? "English" : "中文"} onClick={() => setLanguage(language === "zh" ? "en" : "zh")}>{language === "zh" ? "EN" : "中"}</button>
         <button className="icon-button theme-toggle" aria-label={theme === "light" ? t("切换到暗色", "Switch to dark theme") : t("切换到亮色", "Switch to light theme")} onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={20}/> : <Sun size={20}/>}</button>
         <a className="icon-button x-link" href="https://x.com/standssocial" target="_blank" rel="noopener noreferrer" aria-label={t("Stands 官方 X", "Stands on X")}><XMark size={18}/></a>
-        <button className={"wallet-button " + (wallet ? "connected" : "")} onClick={() => setSheet({ type: "wallet" })}><Wallet size={17}/><span>{wallet ? (online && !storageError && balanceReady ? n(store.balance) : "—") + " HYPE" : t("连接钱包", "Connect wallet")}</span></button></div>
+        <button className={"wallet-button " + (wallet ? "connected" : "")} onClick={() => openSheet({ type: "wallet" })}><Wallet size={17}/><span>{wallet ? (online && !storageError && balanceReady ? n(store.balance) : "—") + " HYPE" : t("连接钱包", "Connect wallet")}</span></button></div>
     </header>
     <main id="main-content">
       {walletError && <div className="connection-state"><BrandState kind="error" compact horizontal title={t("钱包操作未完成", "Wallet action incomplete")} description={t("请检查已安装的钱包、连接授权与目标网络后重试。", "Check your installed wallet, connection approval and target network, then retry.")}/></div>}
-      {live && <div className="connection-state"><BrandState compact horizontal kind={serviceError ? serviceError === 'loading' ? 'loading' : 'offline' : 'empty'}
-        title={serviceError === 'loading' ? t('正在连接索引服务', 'Connecting to the indexer') : serviceError ? t('链上数据暂不可用', 'On-chain data unavailable') : t('已连接索引服务', 'Indexer connected')}
-        description={serviceError === 'protocolNotConfigured' ? t('索引框架已就绪，等待 Stands ABI 与业务事件映射。', 'Indexer infrastructure is ready; Stands ABI and event mapping are pending.') : serviceError ? t('正在重试服务连接。钱包可独立连接；链上操作将在合约接入后开放。', 'Retrying services. Wallets connect independently; on-chain actions await contract integration.') : t('已索引区块：', 'Indexed block: ') + (indexerBlock || '—')}/></div>}
       {!online && <div className="connection-state"><BrandState kind="offline" compact horizontal title={t("网络已断开", "You’re offline")} description={t("当前显示已保存数据，恢复连接后可继续操作。", "Showing saved data. Reconnect to continue.")}/></div>}
       {storageError && <div className="connection-state"><BrandState kind="error" compact horizontal title={t("账户数据未能同步", "Account data unavailable")} description={t("请检查浏览器存储后重新加载。", "Check browser storage and reload.")} actionLabel={t("重新加载", "Reload")} onAction={() => location.reload()}/></div>}
       {current.page === "discover" && <Discover onToken={p => go("detail", p)} onCreate={() => go("create")} onRules={() => openSheet({ type: "rules" })}/>}
       {current.page === "rules" && <Suspense fallback={<BrandState kind="loading" title={t("正在加载规则", "Loading rules")}/>}><RulesPage theme={theme} onBack={returnFromRules}/></Suspense>}
       {current.page === "bridge" && <Bridge open={openSheet} returnLabel={bridgeReturnLabel} onReturn={returnFromBridge}/>}
-      {current.page === "create" && (live ? <BrandState title={t('发行合约接入中', 'Launch contracts pending')} description={t('填写 Stands ABI 和部署地址后开放创建。', 'Launching opens after the Stands ABI and deployment are configured.')}/> : <Create open={openSheet} onBridge={() => goBridge("create")}/>)}
+      {current.page === "create" && <Create open={openSheet} onBridge={() => goBridge("create")}/>}
       {current.page === "detail" && (live ? <BrandState title={token?.name || t("代币详情接入中", "Token details pending")} description={t("链上报价、持仓与成交将在 Stands 业务事件映射接入后显示。", "Quotes, holdings and trades require the Stands protocol projection.")}/> : token ? <Detail key={token.id} token={token} open={openSheet} onBack={() => go("discover")} onBridge={() => goBridge(token)} theme={theme} notify={notify}/> : <BrandState kind="error" title={t("未找到代币", "Token not found")} description={t("请检查链接，或返回发现页面。", "Check the link or return to Discover.")} actionLabel={t("返回发现", "Back to Discover")} onAction={() => go("discover")}/>)}
       {current.page === "profile" && <Profile open={openSheet} onToken={p => go("detail", p)}/>}
       {current.page === "platform" && <Platform open={openSheet} theme={theme} onBridge={() => goBridge("platform")}/>}

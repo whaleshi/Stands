@@ -3,7 +3,7 @@ import { Liveline } from "liveline";
 import { useReducedMotion } from "motion/react";
 import { ChartNoAxesCombined, ChartCandlestick } from "lucide-react";
 import { MorphIcon } from "./icons";
-import BrandState from "./BrandState";
+import { EmptyState } from "./BrandState";
 import { useI18n } from "./i18n";
 import { usdPrice } from "./market";
 export default function PriceChart({
@@ -14,7 +14,6 @@ export default function PriceChart({
   theme,
   createdAt,
   empty = false,
-  emptyTitle,
   defaultLine = true,
 }: {
   base: number;
@@ -24,7 +23,6 @@ export default function PriceChart({
   theme: "light" | "dark";
   createdAt: number;
   empty?: boolean;
-  emptyTitle?: string;
   defaultLine?: boolean;
 }) {
   // Scale tiny USD prices for chart geometry; every visible value converts back to USD.
@@ -155,11 +153,7 @@ export default function PriceChart({
         />}
         {empty && (
           <div className="chart-empty-state">
-            <BrandState
-              title={emptyTitle || t("还没有成交", "No trades yet")}
-
-              compact
-            />
+            <EmptyState compact/>
           </div>
         )}
       </div>

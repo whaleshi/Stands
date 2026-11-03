@@ -9,7 +9,7 @@ for(const [width,language,theme] of [[320,'zh','light'],[390,'en','dark'],[768,'
  await page.setViewportSize({width,height:984});
  await page.goto('http://localhost:4173/',{waitUntil:'networkidle'});
  await page.evaluate(({language,theme})=>{localStorage.setItem('stands-language',language);localStorage.setItem('stands-theme',JSON.stringify(theme));},{language,theme});
- await page.goto('http://localhost:4173/?token=echo',{waitUntil:'networkidle'});await page.waitForTimeout(1400);
+ await page.goto('http://localhost:4173/token/echo',{waitUntil:'networkidle'});await page.waitForTimeout(1400);
  const stats=await page.locator('.detail-market-stats>div').evaluateAll(els=>els.map(el=>{const box=el.getBoundingClientRect();return {left:box.left,right:box.right,top:box.top,bottom:box.bottom,children:[...el.children].map(child=>{const b=child.getBoundingClientRect();return{left:b.left,right:b.right}})};}));
  for(const value of stats)for(const child of value.children)assert.ok(child.left>=value.left-1&&child.right<=value.right+1,`${width}: metric clipped`);
  const badge=await page.locator('.chart-canvas').evaluate(el=>{const panel=el.closest('.price-panel').getBoundingClientRect();const value=[...el.querySelectorAll('div')].find(item=>item.children.length===0&&item.textContent?.startsWith('$'));if(!value)return null;const box=value.getBoundingClientRect();return {right:box.right,panel:panel.right};});

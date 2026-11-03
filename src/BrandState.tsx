@@ -1,3 +1,4 @@
+import { useI18n } from "./i18n";
 import "./brand-state.css";
 export type BrandStateKind =
   "empty" | "search" | "loading" | "offline" | "error";
@@ -55,4 +56,9 @@ export default function BrandState({
       )}
     </div>
   );
+}
+
+export function EmptyState({ compact = false }: { compact?: boolean }) {
+  const { t } = useI18n();
+  return <BrandState title={t("暂无数据", "No data")} compact={compact}/>;
 }

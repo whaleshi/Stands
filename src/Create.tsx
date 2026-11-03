@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, useRef, useCallback, type FormEvent } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { useI18n } from "./i18n";
+import { api, ApiError } from "./integrations/api";
 import { resolveIdentity } from "./data";
 import { quote, type CreateDraft, type Token, type Identity, type Quote } from "./domain";
 import { Artwork } from "./icons";
@@ -18,23 +19,43 @@ function loadDraft(): Fields {
     if (!data || typeof data.name !== "string") return blank;
     // Migrate an untouched old default; keep intentional choices and existing work.
     const hasWork = ["name", "symbol", "description", "image", "handle", "first", "x", "telegram", "website"].some(key => !!data[key]) || (data.buyTax != null && data.buyTax !== 1) || (data.sellTax != null && data.sellTax !== 1);
-    return { ...blank, ...data, mode: data.mode === "self" && (hasWork || data.modeChosen) ? "self" : "invite" };
+    return { ...blank, ...data, handle: typeof data.handle === "string" ? data.handle.trim().replace(/^@+/, "") : "", mode: data.mode === "self" && (hasWork || data.modeChosen) ? "self" : "invite" };
   } catch { return blank; }
 }
 export default function Create({ open, onBridge }: { open: OpenSheet; onBridge: () => void }) {
-  const { t, n, compact, error } = useI18n(), { store, wallet } = useProduct();
-  const [fields, setFields] = useState(loadDraft), [target, setTarget] = useState<Identity | undefined>(() => resolveIdentity(loadDraft().handle));
-  const [imageBusy, setImageBusy] = useState(false), [issue, setIssue] = useState(""), [resolved, setResolved] = useState(false), [consent, setConsent] = useState(false);
+  const { t, n, compact, error } = useI18n(), { store, wallet, live } = useProduct();
+  const [fields, setFields] = useState(loadDraft), [target, setTarget] = useState<Identity | undefined>(undefined);
+  const [imageBusy, setImageBusy] = useState(false), [issue, setIssue] = useState(""), [lookupIssue, setLookupIssue] = useState(""), [lookupBusy, setLookupBusy] = useState(false), [consent, setConsent] = useState(false);
   useEffect(() => { try { sessionStorage.setItem("stands-create-draft", JSON.stringify(fields)); } catch {} }, [fields]);
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => { setFields(f => ({ ...f, [key]: value })); setIssue(""); };
-  function resolve() { const identity = resolveIdentity(fields.handle); setTarget(identity); setResolved(true); return identity; }
+  const lookupTimer = useRef<number | undefined>(undefined);
+  const lookupRequest = useRef<AbortController | null>(null);
+  const resolve = useCallback(async (handle: string) => {
+    window.clearTimeout(lookupTimer.current);
+    lookupRequest.current?.abort();
+    const controller = new AbortController(); lookupRequest.current = controller;
+    setLookupBusy(true); setLookupIssue(""); setTarget(undefined);
+    try {
+      const identity = live ? await api.xUser(handle.trim().replace(/^@/, ""), controller.signal) : resolveIdentity(handle);
+      if (!controller.signal.aborted) { setTarget(identity); if (!identity) setLookupIssue("xUserNotFound"); }
+    } catch (cause) {
+      if (!controller.signal.aborted) setLookupIssue(cause instanceof ApiError ? cause.code : "xLookupUnavailable");
+    } finally { if (!controller.signal.aborted) setLookupBusy(false); }
+  }, [live]);
+  useEffect(() => {
+    lookupRequest.current?.abort(); setTarget(undefined); setLookupIssue(""); setLookupBusy(false);
+    if (fields.mode !== "invite" || !fields.handle.trim()) return;
+    if (!/^@?[a-zA-Z0-9_]{1,15}$/.test(fields.handle.trim())) { setLookupIssue("invalidXUsername"); return; }
+    lookupTimer.current = window.setTimeout(() => void resolve(fields.handle), 600);
+    return () => { window.clearTimeout(lookupTimer.current); lookupRequest.current?.abort(); };
+  }, [fields.handle, fields.mode, resolve]);
   const initial = Math.max(0, Number(fields.first) || 0);
   let initialQuote: Quote | undefined;
   try { if (initial) initialQuote = quote({ sold: 0, buyTax: fields.buyTax, sellTax: fields.sellTax } as Token, "buy", initial, 1); } catch {}
   function submit(e: FormEvent) {
     e.preventDefault(); setIssue("");
     if (!fields.name.trim() || !/^[A-Z0-9]{1,12}$/.test(fields.symbol)) { setIssue("fields"); return; }
-    const identity = fields.mode === "invite" ? resolve() : undefined;
+    const identity = fields.mode === "invite" ? target : undefined;
     if (fields.mode === "invite" && !identity) { setIssue("resolveX"); return; }
     if (!Number.isFinite(Number(fields.first)) || Number(fields.first) < 0) { setIssue("amount"); return; }
     if (!consent) { setIssue("consent"); return; }
@@ -63,9 +84,9 @@ export default function Create({ open, onBridge }: { open: OpenSheet; onBridge: 
         <TokenImageUpload value={fields.image} onChange={value => set("image", value)} onBusyChange={setImageBusy}/>
         <label className="description-field"><span className="field-caption">{t("简介", "Description")}<span className="optional">{t("选填", "Optional")}</span></span><textarea rows={3} maxLength={280} value={fields.description} onChange={e => set("description", e.target.value)} placeholder={t("介绍一下这个代币", "What is this token about?")}/><small className="counter">{fields.description.length}/280</small></label>
         {fields.mode === "invite" && <fieldset><legend>{t("站台对象", "Endorser")}</legend>
-          <div className="resolve-input"><input aria-label={t("站台对象 X 账号", "Endorser X account")} autoComplete="off" value={fields.handle} placeholder="@kai_builds" required onChange={e => { set("handle", e.target.value); setTarget(undefined); setResolved(false); }}/><button type="button" className="secondary" onClick={resolve}>{t("核对账号", "Look up")}</button></div>
-          <div className="account-suggestions">{["kai_builds", "mira_studio", "boz"].map(handle => <button type="button" key={handle} onClick={() => { set("handle", handle); setTarget(resolveIdentity(handle)); setResolved(true); }}>@{handle}</button>)}</div>
-          {target ? <div className="resolved-person"><Artwork kind={target.art} color={target.color}/><span><b>{target.name}</b><small>@{target.handle}</small></span><Check size={17}/></div> : resolved && <p className="field-error" role="alert">{error("resolveX")}</p>}
+          <div className="resolve-input"><label className="x-handle-input"><span aria-hidden="true">@</span><input aria-label={t("站台对象 X 账号", "Endorser X account")} autoComplete="off" value={fields.handle} placeholder="kai_builds" required onChange={e => { set("handle", e.target.value.trim().replace(/^@+/, "")); lookupRequest.current?.abort(); setTarget(undefined); setLookupIssue(""); }}/></label><button type="button" className="secondary" disabled={lookupBusy || !fields.handle.trim()} onClick={() => void resolve(fields.handle)}>{lookupBusy ? t("查询中…", "Looking up…") : t("核对账号", "Look up")}</button></div>
+          {!live && <div className="account-suggestions">{["kai_builds", "mira_studio", "boz"].map(handle => <button type="button" key={handle} onClick={() => { set("handle", handle);  }}>@{handle}</button>)}</div>}
+          {target ? <div className="resolved-person"><Artwork kind={target.art} color={target.color} image={target.avatarUrl}/><span><b>{target.name}</b><small>@{target.handle}</small></span><Check size={17}/></div> : lookupIssue && <p className="field-error" role="alert">{error(lookupIssue)}</p>}
           <small>{t("按 X 用户 ID 绑定；项目 X 链接单独填写。", "Bound to the X user ID. The project X link is separate.")}</small>
         </fieldset>}
         <fieldset className="project-links-fields"><legend>{t("项目链接", "Project links")} <span>{t("选填", "Optional")}</span></legend><div className="project-link-inputs">
@@ -80,7 +101,7 @@ export default function Create({ open, onBridge }: { open: OpenSheet; onBridge: 
         </label>
         <label className="consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/><span>{t("我确认发行模式、对象和费率创建后不可修改。", "I understand the mode, endorser and fees cannot be changed after launch.")}</span></label>
         {issue && <p role="alert" className="field-error">{error(issue)}</p>}
-        <button className="primary wide" type="submit" disabled={imageBusy}>{imageBusy ? t("图片处理中…", "Processing image…") : t("预览并创建", "Review launch")}<ArrowRight size={17}/></button>
+        <button className="primary wide" type="submit" disabled={imageBusy || lookupBusy}>{imageBusy ? t("图片处理中…", "Processing image…") : t("预览并创建", "Review launch")}<ArrowRight size={17}/></button>
       </form>
       <aside className="create-preview"><section className="panel launch-preview">
         <Artwork kind="brand" color="#eee" image={fields.image}/><h2>{fields.name || t("你的代币", "Your token")}</h2><p className="muted">{"$" + (fields.symbol || "TOKEN")}</p>

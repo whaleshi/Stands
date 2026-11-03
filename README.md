@@ -2,7 +2,7 @@
 
 React 19 + TypeScript + Vite。支持 PC / H5、中文 / English、亮色 / 暗色。
 
-已参考 ayoo 接入 RainbowKit/wagmi 钱包、集中 API 请求层、PostgreSQL 原始事件索引服务及 PM2/Nginx 部署。配置、API 路径、验证与尚待 ABI 的部分见 [接入说明](docs/INTEGRATION.md)。默认 `demo` 保留本地演示；配置 `VITE_DATA_MODE=live` 和真实链参数后启用真实钱包与服务。
+已参考 ayoo 接入 RainbowKit/wagmi 钱包、集中 API 请求层、PostgreSQL 原始事件索引服务及 PM2/Nginx 部署。配置、API 路径、验证与尚待 ABI 的部分见 [接入说明](docs/INTEGRATION.md)。环境变量模板默认使用 `live`，连接真实钱包与 RPC（Elysium，Chain ID 99901）；先复制 `.env.example` 为 `.env.local`。仅在需要本地演示时改为 `VITE_DATA_MODE=demo`。
 
 ## 本地启动
 
@@ -20,21 +20,21 @@ npm run build
 npm run preview
 ```
 
-`dist/` 是可部署的静态产物。所有路由使用查询参数，部署到域名根目录即可，无需服务端路由重写。公开素材位于 `public/assets/`。
+`dist/` 是可部署的静态产物。页面使用路径路由。部署到域名根目录时，服务器需将页面路径回退到 `index.html`（参见 `deploy/nginx.conf`）。公开素材位于 `public/assets/`。
 
 ## 页面
 
 - `/` 发现与代币列表
-- `/?page=create` 创建代币
-- `/?token=mira` 代币详情与交易
-- `/?page=profile` 个人中心、邀请与收入
-- `/?page=bridge` 跨链
-- `/?page=platform` 平台币行情、交易结构与回购账本
-- `/?page=rules` 完整规则与流程动画
+- `/create` 创建代币
+- `/token/mira` 代币详情与交易
+- `/profile` 个人中心、邀请与收入
+- `/bridge` 跨链
+- `/platform` 平台币行情、交易结构与回购账本
+- `/rules` 完整规则与流程动画
 
 ## 同事接入说明
 
-当前包含前端、只读 API 和索引基础设施。真实钱包已接入；Stands ABI、链部署、业务事件投影、X OAuth 及桥提供方仍待配置。以下本地状态描述适用于 `demo` 模式。
+当前包含前端、只读 API 和索引基础设施。真实钱包签名登录及后端 X OAuth 绑定已接入，配置方式见 [账户接入说明](docs/AUTH.md)；X 开发者凭据、Stands ABI、链部署、业务事件投影及桥提供方仍待配置。以下本地状态描述适用于 `demo` 模式。
 
 - `src/product.tsx` 管理浏览器本地账户状态，`src/data.ts` 提供展示数据。上线接入时替换这些数据与交易入口，不能将本地状态当作链上凭证。
 - `src/domain.ts` 是发行、费用分配、报价与认领规则。新代币保存 `rulesVersion`；历史代币规则不可由前端升级覆盖。

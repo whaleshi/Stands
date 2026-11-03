@@ -1,3 +1,5 @@
+import { xUsersSchema } from './x-users';
+import { authSchema } from './auth';
 import pg from 'pg';
 export function createPool() {
   const connectionString = process.env.INDEXER_DATABASE_URL;
@@ -8,7 +10,7 @@ export function createPool() {
   pool.on('error', () => console.error('PostgreSQL connection unavailable'));
   return pool;
 }
-export const schema = `
+export const schema = authSchema + xUsersSchema + `
 CREATE TABLE IF NOT EXISTS stands_deployments (
  deployment_id text PRIMARY KEY, chain_id bigint NOT NULL, fingerprint text NOT NULL
 );

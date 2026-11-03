@@ -35,7 +35,7 @@ await page.keyboard.press("Escape");
 passed("compact list, icon-only endorsement badge and public copy");
 await page.locator(".search input").fill("zzzz-never");
 assert.equal(await page.locator(".token-card").count(),0);
-await page.getByRole("button",{name:"清除筛选",exact:true}).click();
+await page.locator(".search input").fill("");
 await page.getByRole("button",{name:"排序方式",exact:true}).click();
 await page.getByRole("menuitemradio",{name:"市值最高",exact:true}).click();
 let values=await page.locator(".card-market>span:first-child").allTextContents();
@@ -221,7 +221,7 @@ for(const width of [320,390,768,1440]){
    await m.goto(base + "/",{waitUntil:"networkidle"});
    await m.evaluate(({language,theme})=>{localStorage.setItem("stands-language",language);localStorage.setItem("stands-theme",JSON.stringify(theme));},{language,theme});
    await m.reload({waitUntil:"networkidle"});
-   for(const path of ["/","/?page=create","/?token=kai","/?page=profile","/?page=platform"]){
+   for(const path of ["/","/create","/token/kai","/profile","/platform"]){
     await m.goto(base+path,{waitUntil:"networkidle"});
     await m.waitForTimeout(250);
     assert.equal(await m.locator("h1").count(),1);

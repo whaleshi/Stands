@@ -1,3 +1,6 @@
+import { createXLookup, XLookupError } from './x-users';
+import { existsSync } from 'node:fs';
+import { authHandler, AuthError, loadAuthConfig, type AuthConfig } from './auth';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pathToFileURL } from 'node:url';
@@ -13,11 +16,21 @@ const send = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   res.end(JSON.stringify(body));
 };
-export function createApi(pool: Pool, deployment: Deployment, projection?: Projection) {
+export function createApi(pool: Pool, deployment?: Deployment, projection?: Projection, authConfig = loadAuthConfig(), lookupX = createXLookup(pool)) {
+  const handleAuth = authHandler(pool, authConfig);
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     try {
-      if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); send(res, 405, { success: false, error: { code: 'methodNotAllowed' } }); return; }
       const url = new URL(req.url || '/', 'http://localhost');
+      if (await handleAuth(req, res, url)) return;
+      if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); send(res, 405, { success: false, error: { code: 'methodNotAllowed' } }); return; }
+      if (url.pathname === '/api/x/users') {
+        const data = await lookupX(url.searchParams.get('username') || '');
+        send(res, 200, { success: true, data }); return;
+      }
+      if (!deployment) {
+        if (url.pathname === '/api/health') { send(res, 200, { success: true, data: { chainId: authConfig?.chainId ?? null, deploymentId: null, indexedBlock: null, updatedAt: null, projectionReady: false } }); return; }
+        send(res, 503, { success: false, error: { code: 'protocolNotConfigured' } }); return;
+      }
       const address = url.searchParams.get('address') || undefined;
       if (address && !isAddress(address)) { send(res, 400, { success: false, error: { code: 'invalidAddress' } }); return; }
       if (url.pathname === '/api/health') {
@@ -72,14 +85,17 @@ export function createApi(pool: Pool, deployment: Deployment, projection?: Proje
           pagination: { page, pageSize: limit, total: tokens.length, totalPages: Math.ceil(tokens.length / limit) } } }); return;
       }
       send(res, 404, { success: false, error: { code: 'notFound' } });
-    } catch {
+    } catch (error) {
+      if (error instanceof AuthError || error instanceof XLookupError) { send(res, error.status, { success: false, error: { code: error.code } }); return; }
       // Do not expose connection strings, RPC credentials or internal SQL to browsers.
       send(res, 503, { success: false, error: { code: 'serviceUnavailable' } });
     }
   });
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const deployment = loadDeployment(), pool = createPool();
+  const path = process.env.STANDS_DEPLOYMENT_PATH || 'contracts/deployment.json';
+  const deployment = existsSync(path) ? loadDeployment(path) : undefined, pool = createPool();
+  if (!deployment && !loadAuthConfig()) throw new Error('Configure authentication or a contract deployment before starting the API');
   let projection: Projection | undefined;
   if (process.env.STANDS_PROJECTION_MODULE) {
     projection = await import(pathToFileURL(resolve(process.env.STANDS_PROJECTION_MODULE)).href);

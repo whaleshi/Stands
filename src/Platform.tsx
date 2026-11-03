@@ -4,7 +4,7 @@ import { useI18n } from "./i18n";
 import { useProduct } from "./product";
 import { platformTotals, RULES_VERSION, SUPPLY } from "./domain";
 import { Fact } from "./ui";
-import BrandState from "./BrandState";
+import BrandState, { EmptyState } from "./BrandState";
 import type { OpenSheet } from "./actions";
 import "./platform.css";
 const PriceChart = lazy(() => import("./PriceChart"));
@@ -57,7 +57,7 @@ export default function Platform({ open, theme, onBridge }: { open: OpenSheet; t
     <div className="platform-market-grid">
       <section className="panel platform-price-panel"><div className="platform-price-head"><span>{t("价格 · USD", "Price · USD")}</span><strong>—</strong><small>— 24h</small></div>
         <dl className="platform-market-facts"><div><dt>FDV</dt><dd>—</dd></div><div><dt>{t("24h 成交额", "24h volume")}</dt><dd>—</dd></div><div><dt>{t("实际 HYPE 储备", "Actual HYPE reserve")}</dt><dd>—</dd></div></dl>
-        <Suspense fallback={<BrandState kind="loading" compact title={t("加载图表", "Loading chart")}/>}><PriceChart base={0} symbol={t("平台币", "Platform token")} buyTax={0} sellTax={0} theme={theme} createdAt={now} empty defaultLine={false} emptyTitle={t("等待开盘", "Waiting for launch")}/></Suspense>
+        <Suspense fallback={<BrandState kind="loading" compact title={t("加载图表", "Loading chart")}/>}><PriceChart base={0} symbol={t("平台币", "Platform token")} buyTax={0} sellTax={0} theme={theme} createdAt={now} empty defaultLine={false}/></Suspense>
         <div className="platform-chart-foot"><span>{t("成交量", "Volume")} <b>—</b></span><label><input type="checkbox" checked={markers} onChange={e => setMarkers(e.target.checked)}/>{t("显示回购标记", "Show buyback markers")}</label></div>
       </section>
       <aside className="platform-trade-wrap"><section className="panel platform-trade-panel" aria-label={t("平台币交易", "Platform token trade")}>
@@ -86,8 +86,8 @@ export default function Platform({ open, theme, onBridge }: { open: OpenSheet; t
       <div className="platform-operations"><span>{t("平台运营 · 独立核算", "Operations · Separate ledger")}</span><b>{amount(data.platform)} HYPE</b><p>{t("固定占业务手续费 30%，不计入回购或持币人可领取收入。", "30% of business-token fees, excluded from buybacks and holder-claimable income.")}</p></div>
     </section>
     <section id="platform-records" className="panel platform-records"><div className="inline-tabs">{([["trades", t("成交", "Trades")], ["buybacks", t("回购与销毁", "Buybacks & burns")], ["holders", t("持仓", "Holders")], ["issuance", t("机制与发行资料", "Mechanism & issuance")]] as [Tab, string][]).map(([key, label]) => <button key={key} aria-pressed={tab === key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>{label}</button>)}</div>
-      {tab === "trades" && <BrandState compact title={t("等待首笔成交", "Waiting for the first trade")} description={t("官方池开放后展示逐笔成交与回购买入。", "Official-pool trades and confirmed buyback purchases will appear here.")}/>}
-      {tab === "buybacks" && <><div className="platform-record-filter">{[["buybacks", t("回购", "Buybacks")], ["burns", t("销毁", "Burns")], ["sources", t("归集来源", "Sources")]].map(([key, label]) => <button key={key} aria-pressed={recordKind === key} className={recordKind === key ? "active" : ""} onClick={() => setRecordKind(key)}>{label}</button>)}</div>{recordKind === "sources" ? <dl className="facts">{sources.map(source => <Fact key={source.key} label={source.label}>{amount(source.value)} HYPE</Fact>)}</dl> : <BrandState compact title={recordKind === "buybacks" ? t("暂无已执行回购", "No executed buybacks") : t("暂无销毁记录", "No burn records")} description={t("完成后展示时间、金额、数量及链上凭证。", "Completed operations include the time, amount, quantity and on-chain receipt.")}/>}</>}
+      {tab === "trades" && <EmptyState compact/>}
+      {tab === "buybacks" && <><div className="platform-record-filter">{[["buybacks", t("回购", "Buybacks")], ["burns", t("销毁", "Burns")], ["sources", t("归集来源", "Sources")]].map(([key, label]) => <button key={key} aria-pressed={recordKind === key} className={recordKind === key ? "active" : ""} onClick={() => setRecordKind(key)}>{label}</button>)}</div>{recordKind === "sources" ? <dl className="facts">{sources.map(source => <Fact key={source.key} label={source.label}>{amount(source.value)} HYPE</Fact>)}</dl> : <EmptyState compact/>}</>}
       {tab === "holders" && <><dl className="facts"><Fact label={t("普通钱包持仓", "Ordinary-wallet holdings")}>—</Fact><Fact label={t("官方池库存", "Official-pool inventory")}>—</Fact><Fact label={t("实际销毁", "Confirmed burned supply")}>{amount(data.burned, 0)}</Fact><Fact label={t("启动买入及相关持仓", "Opening buys and related holdings")}>—</Fact></dl><p className="section-note">{t("初始 100% 入池是供应分配，不代表公众持有比例。", "100% initial pool allocation describes supply allocation, not public ownership.")}</p></>}
       {tab === "issuance" && issuance}
     </section>

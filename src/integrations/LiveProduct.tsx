@@ -1,6 +1,7 @@
+import { useWalletAuth } from './useWalletAuth';
 import { useEffect, useState, type ReactNode } from 'react';
-import { useAccount, useBalance, useConnect, useDisconnect, useSwitchChain } from 'wagmi';
-import { useConnectModal } from '@rainbow-me/rainbowkit';
+import { useAccount, useBalance, useDisconnect } from 'wagmi';
+import { useChainModal, useConnectModal } from '@rainbow-me/rainbowkit';
 import { formatEther } from 'viem';
 import { ProductContext } from '../product-context';
 import { ProductError, type Store } from '../domain';
@@ -10,7 +11,8 @@ import { validLiveSnapshot } from './snapshot';
 const blank = (): Store => ({ version: 2, revision: 0, tokens: [], balance: 0, holdings: {}, withdrawals: [], events: [] });
 export default function LiveProduct({ children }: { children: ReactNode }) {
   const account = useAccount(), { disconnect } = useDisconnect(), { openConnectModal } = useConnectModal();
-  const { connectors, connect, error: connectError } = useConnect(), { switchChain, error: switchError } = useSwitchChain();
+  const auth = useWalletAuth(account.address);
+  const { openChainModal } = useChainModal();
   const { data: balance } = useBalance({ address: account.address, chainId: runtime.chainId, query: { refetchInterval: 15000 } });
   const [store, setStore] = useState(blank), [now, setNow] = useState(Date.now());
   const [online, setOnline] = useState(navigator.onLine), [serviceError, setServiceError] = useState(''), [health, setHealth] = useState<IndexerHealth>();
@@ -40,11 +42,15 @@ export default function LiveProduct({ children }: { children: ReactNode }) {
     return () => { abort.abort(); clearTimeout(timer); };
   }, [account.address, online]);
   const wrongChain = account.isConnected && account.chainId !== runtime.chainId;
-  return <ProductContext.Provider value={{ store: { ...store, balance: balance ? Number(formatEther(balance.value)) : 0 },
-    wallet: account.isConnected, address: account.address || '', live: true, balanceReady: !!balance, walletError: !!(connectError || switchError), serviceError,
+  return <ProductContext.Provider value={{ store: { ...store, identity: auth.identity, payoutWallet: auth.authenticated ? account.address : undefined, balance: balance ? Number(formatEther(balance.value)) : 0 },
+    authenticated: auth.authenticated, authBusy: auth.busy, authError: auth.error, xConfigured: auth.xConfigured, login: auth.login, linkX: auth.linkX, unlinkX: auth.unlinkX,
+    wallet: account.isConnected, address: account.address || '', live: true, balanceReady: !!balance, walletError: false, serviceError,
     indexerBlock: health?.indexedBlock ?? null, wrongChain, now, online, storageError: false,
-    connect: () => { if (wrongChain) switchChain({ chainId: runtime.chainId }); else if (!runtime.walletConnectProjectId && connectors[0]) connect({ connector: connectors[0] }); else if (openConnectModal) openConnectModal(); },
-    disconnect: () => { disconnect(); setStore(blank()); },
+    connect: () => {
+      if (!account.isConnected) openConnectModal?.();
+      else if (wrongChain) openChainModal?.();
+    },
+    disconnect: () => { void auth.logout().catch(() => {}); disconnect(); setStore(blank()); },
     update: () => { throw new ProductError('protocolNotConfigured'); },
   }}>{children}</ProductContext.Provider>;
 }

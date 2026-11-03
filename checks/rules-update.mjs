@@ -36,7 +36,7 @@ try{
  await page.locator(".brand-banner").waitFor();
  pass("complete bilingual rulebook structure, allocation examples, platform rules, contents navigation and standalone route, three stories and fixed secondary header");
 
- await page.goto("http://localhost:4173/?token=echo",{waitUntil:"networkidle"});
+ await page.goto("http://localhost:4173/token/echo",{waitUntil:"networkidle"});
  await page.locator(".chart-canvas canvas").waitFor();await page.waitForTimeout(1100);
  assert.equal(await page.locator(".price-head .price").innerText(),"$0.000002286");
  assert.deepEqual(await page.locator(".detail-market-stats dd").allTextContents(),["$2.29K","$695.8","31","12.90%","$2.2K"]);
@@ -87,12 +87,12 @@ try{
   assert.ok(Math.abs((await page.locator(".rules-page-header").boundingBox()).y-(await page.locator(".topbar").boundingBox()).height)<1);
   if(width===390&&language==="en"&&theme==="dark"){await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:"qa/rules/rules-h5-dark.png"});}
   await page.locator(".rules-back").click();await page.locator(".brand-banner").waitFor();
-  await page.goto("http://localhost:4173/?token=echo",{waitUntil:"networkidle"});await page.waitForTimeout(300);
+  await page.goto("http://localhost:4173/token/echo",{waitUntil:"networkidle"});await page.waitForTimeout(300);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${width}/${language}/${theme}: detail overflow`);
   assert.equal(await page.locator(".detail-market-stats dd").count(),5);
   if(language==="en")assert.ok(!/[\u3400-\u9fff]/.test(await page.locator("main").innerText()));
   if(width===390&&language==="zh"&&theme==="light"){await page.waitForTimeout(900);await page.screenshot({path:"qa/rules/detail-usd-h5.png"});}
-  await page.goto("http://localhost:4173/?page=bridge",{waitUntil:"networkidle"});
+  await page.goto("http://localhost:4173/bridge",{waitUntil:"networkidle"});
   assert.equal(await page.locator("h1").innerText(),language==="zh"?"跨链":"Bridge");
   assert.equal(await page.locator(".bridge-heading p,.bridge-heading .back").count(),0);
   variants++;

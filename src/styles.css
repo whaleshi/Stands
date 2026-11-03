@@ -82,8 +82,6 @@ button:disabled {
 }
 button:focus-visible,
 a:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
 select:focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 4px;
@@ -128,6 +126,9 @@ input,
 textarea {
   min-width: 0;
   color: var(--ink);
+  border: 0;
+  outline: none;
+  box-shadow: none;
 }
 input::placeholder,
 textarea::placeholder {
@@ -994,15 +995,11 @@ main {
 .create-form textarea {
   width: 100%;
   background: var(--ground);
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 16px;
   padding: 14px 16px;
   font-size: 13px;
   resize: vertical;
-}
-.create-form input:focus,
-.create-form textarea:focus {
-  border-color: var(--blue);
 }
 .form-two {
   display: grid;
@@ -3543,9 +3540,6 @@ main {
   font-weight: 450;
   line-height: 1.6;
   margin: 0;
-}
-.project-link-inputs input[aria-invalid="true"] {
-  border-color: var(--negative);
 }
 .token-social-links {
   display: flex;

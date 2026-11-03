@@ -1,8 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { config } from 'dotenv';
+import { EnvHttpProxyAgent, setGlobalDispatcher } from 'undici';
 import { isAddress, type Abi, type Address } from 'viem';
-config({ path: resolve('.env.server.local'), quiet: true });
+config({ path: [resolve('.env.server.local'), resolve('.env')], quiet: true });
+// Node fetch does not inherit macOS system proxy settings. Honor explicit server proxy env.
+if (process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.https_proxy || process.env.http_proxy) {
+  setGlobalDispatcher(new EnvHttpProxyAgent());
+}
 export function integer(raw: string | undefined, fallback: number, min = 0) {
   const value = raw === undefined ? fallback : Number(raw);
   if (!Number.isSafeInteger(value) || value < min) throw new Error('Invalid numeric configuration');

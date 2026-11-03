@@ -4,18 +4,18 @@
 
 ## 已实现与边界
 
-- 钱包：真实 injected 钱包连接、重连、断开、账户切换、目标链余额查询、网络切换。配置 WalletConnect project ID 后开放 ayoo 同类的钱包菜单（Bitget、Binance、OKX、MetaMask、Rainbow、WalletConnect）。未配置时直接连接浏览器钱包，不使用假的 project ID。
+- 钱包：真实 injected 钱包连接、重连、断开、账户切换、目标链余额查询、网络切换。配置 WalletConnect project ID 后开放 ayoo 同类的钱包菜单（Bitget、Binance、OKX、MetaMask、Rainbow、WalletConnect）。未配置时仍通过 RainbowKit 选择浏览器钱包，不使用假的 project ID。未连接时直接打开 RainbowKit 选择钱包；连接后保留项目原钱包面板，展示真实地址、余额、复制与断开。切换网络使用 RainbowKit 官方弹窗。
 - API：集中请求层、同源 `/api`、超时、取消请求、错误 envelope、响应校验。开发 Vite 代理到服务端，生产 Nginx 代理。
 - 索引：独立 PostgreSQL 表，按 deployment 隔离；配置中的合约地址范围扫描；RPC fallback、链 ID 核对、确认数、事务性游标、幂等日志、128 个区块检查点、链重组回滚、进程锁和配置指纹。bigint 在事件 JSON 中保存十进制字符串。确认数必须至少为 1。
 - 部署：独立配置模板、PM2 API/索引进程、Nginx 示例、带锁的版本目录部署、校验后迁移/重载、健康检查后切换静态目录。
 
 **目前没有 Stands ABI、目标链参数、合约部署地址或实际 API 服务地址。** `contracts/deployment.example.json` 只是格式模板，不是可用部署。索引器可在 `abi: []` 时保存指定合约的原始日志；ABI 提供后需新 deploymentId 重扫或另行实现历史解码。当前不会自动发现工厂新建子合约，地址需要显式配置，之后可随协议适配扩展发现机制。
 
-发行、买卖、站台、领取、X 身份验证、桥及 IPFS 上传尚未接入真实服务。真实模式中的这些写操作不会调用演示 reducer；没有交易成功回执。未将 AYOO 的发行合约、地址、用户数据或数据库当作 Stands 的业务。
+发行、买卖、站台、领取、桥及 IPFS 上传尚未接入真实服务。钱包 SIWE 登录与后端 X OAuth 绑定已接入，X 凭据由用户在 `.env` 配置，详见 [账户接入](AUTH.md)。真实模式中的这些写操作不会调用演示 reducer；没有交易成功回执。未将 AYOO 的发行合约、地址、用户数据或数据库当作 Stands 的业务。
 
 ## 本地运行
 
-Node.js 22+，PostgreSQL 16+（数据库名称请独立于 ayoo）。
+Node.js 22+，PostgreSQL 16+（数据库名称请独立于 ayoo）。环境模板默认 `live`，网络已配置为 Elysium（99901），RPC 为 `https://rpc.thekleos.xyz/rpc`。
 
 ```sh
 npm ci
@@ -45,7 +45,7 @@ npm run dev
 成功：`{ "success": true, "data": ... }`。
 失败：`{ "success": false, "error": { "code": "..." } }`。
 
-只读 GET，不提供未经身份验证的账本写入接口，不启用任意来源 CORS。
+行情接口只读 GET；账户认证接口支持受 Origin/CSRF 保护的 POST，详见 [账户接入](AUTH.md)。不提供未经身份验证的账本写入接口，不启用任意来源 CORS。
 
 | 路径 | 数据 / 当前状态 |
 |---|---|
@@ -101,3 +101,8 @@ npm run build
 依赖说明：为兼容 ayoo 使用 RainbowKit 2 / wagmi 2。当前 npm audit 报告该钱包栈的间接依赖存在已知告警（含 high）；同版本范围内 `npm audit fix` 无法全部修复。未强制跨主版本替换 SDK。正式上线前应评估钱包 SDK 升级及其兼容性，使用 `npm audit` 查看当前锁文件报告。
 
 本次本地验证：24 项原业务用例通过；7 项集成测试通过（PostgreSQL 组实际执行，无跳过）；原 11 组浏览器工作流及 80 个屏幕/语言/主题组合通过，无页面错误；真实钱包连接器的模拟 RPC 浏览器测试覆盖连接、余额、账户切换、网络切换、断开和防止演示资产/写入进入真实模式。前后端类型检查、生产构建、部署脚本语法与 PM2 配置检查通过。没有访问生产数据库、向真实钱包发起交易或执行远程部署。
+
+钱包对齐 ayoo master：使用 `getDefaultConfig`、Installed/Popular 钱包分组及黑色主题；未连接时使用 RainbowKit Connect Modal；已连接时保留项目原钱包面板；切链使用 Chain Modal，不使用 RainbowKit Account Modal。本地 WalletConnect 公开 Project ID 复用 ayoo 的本地配置，仅保存在被忽略的 `.env.local`；部署时请配置自己允许当前站点域名的 Project ID。
+
+
+真实模式已移除模拟数据预览入口，只读取索引 API；无链上投影时展示空列表或服务状态。创建表单与真实 X 查询保持开放，合约发行操作仍须等待 ABI 接入。

@@ -1,3 +1,4 @@
+import type { Identity } from '../domain';
 import { runtime } from './config';
 export class ApiError extends Error {
   constructor(public status: number, public code: string) { super(code); }
@@ -25,6 +26,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
 export type IndexerHealth = { chainId: number; deploymentId: string; indexedBlock: string | null; updatedAt: string | null; projectionReady: boolean };
 export type IndexedEvent = { blockNumber: string; transactionHash: string; logIndex: number; address: string; eventName: string | null; args: unknown };
 export const api = {
+  xUser: (username: string, signal?: AbortSignal) => request<Identity>('/api/x/users?username=' + encodeURIComponent(username), { signal }),
   health: (signal?: AbortSignal) => request<IndexerHealth>('/api/health', { signal }),
   snapshot: (address?: string, signal?: AbortSignal) => request<unknown>('/api/snapshot' + (address ? '?address=' + encodeURIComponent(address) : ''), { signal }),
   events: (address?: string, before?: string) => {

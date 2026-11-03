@@ -69,6 +69,6 @@ function DemoProductProvider({ children }: { children: ReactNode }) {
     try { sessionStorage.setItem("stands-wallet-connected", "1"); } catch {}
   }
   function disconnect() { setWallet(false); try { sessionStorage.removeItem("stands-wallet-connected"); } catch {} }
-  return <Context.Provider value={{ store, wallet, address: WALLET, live: false, balanceReady: true, walletError: false, serviceError: "", indexerBlock: null, wrongChain: false, connect, disconnect, online, now, storageError, update: change => persist(change) }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ store, wallet, address: WALLET, live: false, balanceReady: true, authenticated: wallet, authBusy: false, authError: "", xConfigured: true, login: async () => {}, linkX: async () => {}, unlinkX: async () => {}, walletError: false, serviceError: "", indexerBlock: null, wrongChain: false, connect, disconnect, online, now, storageError, update: change => persist(change) }}>{children}</Context.Provider>;
 }
 export const useProduct = () => useContext(Context);
