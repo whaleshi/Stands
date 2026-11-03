@@ -1,8 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { useI18n } from "../../hooks/useI18n";
-type Shape = "menu" | "close" | "plus" | "check" | "arrow" | "play" | "pause" | "spark";
+type Shape = "minus" | "menu" | "close" | "plus" | "check" | "arrow" | "play" | "pause" | "spark";
 const shapes: Record<Shape, number[][]> = {
+  minus: [[5, 12, 19, 12, 1], [12, 12, 12, 12, 0], [12, 12, 12, 12, 0]],
   spark: [[8, 7, 16, 17, 1], [6, 12, 18, 12, 1], [8, 17, 16, 7, 1]],
   menu: [
     [4, 6, 20, 6, 1],
@@ -90,9 +91,11 @@ export function Artwork({
   image?: string;
 }) {
   const { t } = useI18n();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [image]);
-  if ((kind === "brand" && !image) || failed)
+  const fallbackId = useId();
+  const [failedImage, setFailedImage] = useState<string | undefined>(), [loadedImage, setLoadedImage] = useState<string | undefined>();
+  const loaded = !!image && loadedImage === image;
+  const fallback = <g className="token-image-fallback"><rect width="120" height="120" rx="30" fill="var(--raised)"/><mask id={fallbackId} x="0" y="0" width="120" height="120" maskUnits="userSpaceOnUse" style={{ maskType: "luminance" }}><image href="/assets/logo.png" width="120" height="120"/></mask><rect width="120" height="120" fill="var(--muted)" opacity=".35" mask={`url(#${fallbackId})`}/></g>;
+  if ((kind === "brand" && !image) || (!!image && failedImage === image))
     return (
       <svg
         className={className}
@@ -101,7 +104,7 @@ export function Artwork({
         aria-label={t("Stands 默认代币图像", "Stands default token image")}
         style={{ borderRadius: "25%", overflow: "hidden" }}
       >
-        <image href="/assets/logo.png" width="120" height="120" />
+        {fallback}
       </svg>
     );
   if (image)
@@ -110,15 +113,18 @@ export function Artwork({
         className={className}
         viewBox="0 0 120 120"
         role="img"
-        aria-label={t("代币图像", "Token image")}
+        aria-label={loaded ? t("代币图像", "Token image") : t("Stands 默认代币图像", "Stands default token image")}
         style={{ borderRadius: "25%", overflow: "hidden" }}
       >
+        <g opacity={loaded ? 0 : 1}>{fallback}</g>
         <image
           href={image}
           width="120"
           height="120"
           preserveAspectRatio="xMidYMid slice"
-          onError={() => setFailed(true)}
+          opacity={loaded ? 1 : 0}
+          onLoad={() => setLoadedImage(image)}
+          onError={() => setFailedImage(image)}
         />
       </svg>
     );

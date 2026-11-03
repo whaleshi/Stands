@@ -4,7 +4,7 @@ import { useProduct } from "../../hooks/useProduct";
 import { useI18n } from "../../hooks/useI18n";
 import { fdv, status, type Token } from "../../lib/domain";
 import { TokenCard } from "./TokenCard";
-import { EmptyState } from "../ui/BrandState";
+import BrandState from "../ui/BrandState";
 import SortMenu from "./SortMenu";
 export default function Discover({ onToken, onCreate, onRules }: { onToken: (t: Token) => void; onCreate: () => void; onRules: () => void }) {
   const { store, now } = useProduct(), { t } = useI18n();
@@ -37,6 +37,6 @@ export default function Discover({ onToken, onCreate, onRules }: { onToken: (t: 
         ]}/></div>
     </div>
     {list.length ? <div className="token-grid">{list.map(p => <TokenCard token={p} key={p.id} now={now} onClick={() => onToken(p)}/>)}</div> :
-      <section className="panel"><EmptyState/></section>}
+      <section className="panel"><BrandState kind="search" title={t("没有找到代币", "No tokens found")} description={t("换个关键词，或创建一个。", "Try another search or create a token.")} actionLabel={t("清除筛选", "Clear filters")} onAction={() => { setFilter("all"); setSearch(""); }}/></section>}
   </div>;
 }

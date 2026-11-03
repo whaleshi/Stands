@@ -9,3 +9,10 @@ Both 720px desktop stages and the 358px compact composition were filmed at page 
 All six final story/width layout rehearsals report `rehearsal passed`. Capture coverage was inconclusive because occasional sampling gaps exceeded the tool’s 27ms threshold; largest observed gaps were approximately 28–41ms. These are not claimed as complete frame-by-frame motion coverage. Every captured frame was visually checked. The isolated rehearsal entry imports the same production component and styles; live-page insertion and scrolling are checked separately.
 
 Browser checks passed for interrupt/replay, static reduced-motion posters, sticky reading navigation, bilingual and theme variants, and unchanged token/balance/withdrawal state. Wider device, browser and high-refresh hardware testing has not been performed. No claim is made about actual bridge, wallet, X or contract execution.
+
+
+## External service-fee story — 2026-11-03
+
+A fourth story in section 4 adapts the same payout-flow composition: a 100 HYPE external buy pays 1 HYPE to Stands, then 0.2 HYPE reaches the buyback fund and 0.8 HYPE reaches platform revenue. The 99 HYPE protocol path and separate original-protocol fees/Gas are explicit. The ending shows collection, without claiming a completed purchase or burn. No product-state mutation or execution is performed by the illustration.
+
+The existing 720px / 358px compositions, retained Row/Count components, once-in-view flow, interrupt/replay and reduced-motion poster are retained. Both 12-frame desktop and English/dark H5 rehearsals pass the geometry gate with zero never-intentional findings. Browser sampling has gaps (largest approximately 43ms desktop and 40ms H5), so complete frame-by-frame motion coverage is not claimed. Both final contact sheets were visually reviewed alongside the existing gold payout-flow reference: the 0.20 / 0.80 arrivals, retained 99 HYPE path, ending hold, reset label and all compact text remain readable without overlap. A bundled QA stylesheet initially made the scanner treat its own kit CSS as a custom override; the final rehearsal uses the original separate Vite kit stylesheets and clears those false positives.
