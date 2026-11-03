@@ -89,24 +89,6 @@
   flex-shrink: 0;
   margin: 0;
 }
-.brand-state--search .brand-state-plate {
-  border: 2px solid var(--border);
-  background: transparent;
-  border-radius: 50%;
-  transform: none;
-  inset: 4px 9px 8px;
-}
-.brand-state--search .brand-state-art:after {
-  content: "";
-  position: absolute;
-  right: 7px;
-  bottom: 3px;
-  width: 15px;
-  height: 3px;
-  background: var(--muted);
-  border-radius: 3px;
-  transform: rotate(45deg);
-}
 .brand-state-badge {
   position: absolute;
   right: 4px;

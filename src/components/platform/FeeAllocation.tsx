@@ -3,7 +3,7 @@ import { useI18n } from '../../hooks/useI18n';
 import { SELF_SPLIT } from '../../lib/domain';
 import { EXTERNAL_FEE } from '../../lib/external-fees';
 import './fee-allocation.css';
-const scenarios = ['self', 'pending', 'endorsed', 'expired', 'external'] as const;
+const scenarios = ['endorsed', 'pending', 'expired', 'self', 'external'] as const;
 type Scenario = typeof scenarios[number];
 const allocations: Record<Scenario, readonly number[]> = {
   self: SELF_SPLIT,
@@ -13,9 +13,9 @@ const allocations: Record<Scenario, readonly number[]> = {
   external: [0, 0, EXTERNAL_FEE.incomeShare * 100, EXTERNAL_FEE.buybackShare * 100],
 };
 export default function FeeAllocation() {
-  const { t } = useI18n(), [scenario, setScenario] = useState<Scenario>('self');
+  const { t } = useI18n(), [scenario, setScenario] = useState<Scenario>('endorsed');
   const values = allocations[scenario];
-  const names: Record<Scenario, string> = { self: t('自主发行', 'Self-launch'), pending: t('待本人站台', 'Awaiting endorsement'), endorsed: t('已站台', 'Endorsed'), expired: t('超时未站台', 'Expired invite'), external: t('外部交易', 'External trade') };
+  const names: Record<Scenario, string> = { self: t('自主发行', 'Self-launch'), pending: t('待站台', 'Awaiting endorsement'), endorsed: t('已站台', 'Endorsed'), expired: t('超时未站台', 'Expired invite'), external: t('外部交易', 'External trade') };
   const recipients = [t('创建者', 'Creator'), scenario === 'pending' ? t('站台份额 · 暂存', 'Endorser share · Held') : t('站台对象', 'Endorser'), t('平台收入', 'Platform revenue'), t('回购', 'Buyback')];
   const notes: Record<Scenario, string> = {
     self: t('新发行按此比例分配；历史代币沿用发行时规则。', 'New launches use this split. Existing tokens retain their launch rules.'),
