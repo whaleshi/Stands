@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowRight, ArrowUpRight, Check, Copy } from "lucide-react";
 import { useProduct } from "../../hooks/useProduct";
 import { useI18n } from "../../hooks/useI18n";
 import { available, deadline, short, status, type IncomeRole, type Token } from "../../lib/domain";
@@ -10,6 +10,26 @@ import BrandState, { EmptyState } from "../ui/BrandState";
 import Assets from "./Assets";
 import type { MarketAsset } from "../../lib/market-catalog";
 import type { OpenSheet } from "../../types/actions";
+import "./profile.css";
+
+function WalletAddress({ address }: { address: string }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false), [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1800);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  async function copy() {
+    setFailed(false);
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopied(true);
+    } catch { setCopied(false); setFailed(true); }
+  }
+  const label = copied ? t("钱包地址已复制", "Wallet address copied") : t("复制钱包地址", "Copy wallet address");
+  return <div className="profile-wallet"><p className="muted profile-wallet-address"><span title={address}>{short(address)}</span><button type="button" className="profile-wallet-copy" aria-label={label} title={label} onClick={() => { void copy(); }}>{copied ? <Check size={14}/> : <Copy size={14}/>}</button><span className="sr-only" role="status">{copied ? t("钱包地址已复制", "Wallet address copied") : ""}</span></p>{failed && <p className="profile-wallet-error" role="status">{t("复制失败，请重试。", "Copy failed. Please try again.")}</p>}</div>;
+}
 export default function Profile({ open, onToken, onAsset, onBridge }: { open: OpenSheet; onToken: (token: Token) => void; onAsset: (asset: MarketAsset, sell?: boolean) => void; onBridge: (direction: "deposit" | "withdraw") => void }) {
   const { store, now, wallet, storageError, address: WALLET, live, serviceError } = useProduct(), { t, n, date, remaining } = useI18n();
   const [tab, setTab] = useState(new URLSearchParams(location.search).get("tab") || "assets");
@@ -32,7 +52,7 @@ export default function Profile({ open, onToken, onAsset, onBridge }: { open: Op
   const ownEvents = store.events.filter(event => event.tokenId && ownIds.has(event.tokenId));
   return <div className="profile-page"><div className="page-heading"><h1>{t("个人中心", "Profile")}</h1>{me && <button className="text-button" onClick={() => open({ type: "payout" })}>{t("收款钱包", "Payout wallet")}<ArrowUpRight size={15}/></button>}</div>
     <div className="profile-overview"><section className="profile-id panel">
-      <div className="profile-identity-main"><Artwork kind={me?.art || "brand"} color={me?.color || "#eee"} image={me?.avatarUrl}/><div><h2>{me?.name || t("关联 X 账号", "Link X account")}</h2><p>{me ? "@" + me.handle : t("查看属于你的站台邀请", "Find your endorsement invitations")}</p>{wallet && <p className="muted">{short(WALLET)}</p>}</div></div>
+      <div className="profile-identity-main"><Artwork kind={me?.art || "brand"} color={me?.color || "#eee"} image={me?.avatarUrl}/><div><h2>{me?.name || t("关联 X 账号", "Link X account")}</h2><p>{me ? "@" + me.handle : t("查看属于你的站台邀请", "Find your endorsement invitations")}</p>{wallet && <WalletAddress key={WALLET} address={WALLET}/>}</div></div>
       <button className="profile-x-link" onClick={() => open({ type: "account" })}><XMark size={15}/>{me ? t("管理账号", "Manage account") : t("关联 X 账号", "Link X")}<ArrowUpRight size={13}/></button>
     </section><section className="profile-income panel"><span className="muted">{t("可领取收入", "Available income")}</span>
       <strong>{storageError || (!wallet && !me) ? "—" : n(total)} <small>HYPE</small></strong>
