@@ -1,8 +1,10 @@
 {
   "deploymentId": "stands-v1",
-  "chainId": 0,
+  "chainId": 99901,
   "startBlock": "0",
-  "rpcUrls": [],
+  "rpcUrls": [
+    "https://rpc.thekleos.xyz/rpc"
+  ],
   "addresses": [],
   "abi": []
 }
