@@ -1,0 +1,22 @@
+{
+  "summary.json": {
+    "bytes": 8545,
+    "sha256": "e5d24b7472db3541b3e51e0002f57588ab66fb4ace160ab3286daaeb6bff3c7c"
+  },
+  "REPORT.md": {
+    "bytes": 3658,
+    "sha256": "1cdd00ef5d31644b35fb421e7a2eddab5065391c4c8d0869249e2afe099c1ccc"
+  },
+  "compile-v4-simulation.cjs": {
+    "bytes": 5527,
+    "sha256": "a7768b1d497db3b87337eebd1b54fffa34aa4849f90dae5fc7ded6d85ff6393c"
+  },
+  "V4Simulation.sol": {
+    "bytes": 4130,
+    "sha256": "bb97514b8f88efd16475344579889b3d2ac3ab7fcd4947ae32a10979de460e5a"
+  },
+  "replay-readonly.py": {
+    "bytes": 2220,
+    "sha256": "02830e5a01c1d471ccb1fe19590008c2eb9b086d8ff900ae1dd388796063ede3"
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "purpose": "Read-only source review and isolated official-v4 EVM probe; no STANDS implementation changes",
+  "date": "2026-11-03",
+  "command": "forge test --root /tmp/stands-route-identity-probe-20261103 -vv",
+  "environment": {
+    "v4_core": "1.0.2",
+    "v4_periphery": "1.0.3",
+    "solc": "0.8.26",
+    "evm_version": "cancun",
+    "rpc_used": false,
+    "public_chain_transactions": false
+  },
+  "result": {
+    "passed": 11,
+    "failed": 0,
+    "skipped": 0,
+    "test_names": [
+      "testIdenticalHookInputsDifferentFinalRecipients",
+      "testDifferentPoolAndDirectionSignaturesRejected",
+      "testExpiredAuthorizationRejected",
+      "testNonDevCannotForgeDevExemption",
+      "testNonceReplayRejectedAcrossRouters",
+      "testPublicAuthorizationMayBeConsumedByDifferentPayerAndRecipient",
+      "testQuotaNotResetByTransferAndExcessRevertsAtomically",
+      "testRealDevSignaturePermitsAboveOrdinaryCap",
+      "testTwoUnlistedRoutersRelayAndShareAuthorizerQuota",
+      "testWrongAmountRejected",
+      "testWrongChainDomainRejected"
+    ]
+  },
+  "test_source": "/tmp/stands-route-identity-probe-20261103/test/RecipientIndistinguishability.t.sol",
+  "test_source_sha256": "78e074aca07a2156e62ad1046f9379fc41c91ccabc61cec7c32bc7419c46a8b5",
+  "output_file": "/tmp/stands-route-identity-probe-20261103/forge-output.txt",
+  "strong_guarantee_not_satisfied": "Unmodified official V4 + ordinary ERC20 + arbitrary router settlement cannot, from swap-hook arguments alone, reliably identify final recipient / actual end user for cumulative per-wallet quota and Dev exemption.",
+  "counterexample": "Same official pool starting state, same router, same swap amount and hookData produce identical hook arguments while TAKE sends output to Alice or Bob. hookData may freely claim Dev.",
+  "signed_authorizer_model": {
+    "mechanically_works": [
+      "Any router forwarding hookData can submit EIP-712 wallet authorization without an address allowlist.",
+      "Authorizer quota can accumulate actual swap token output.",
+      "Dev exemption can require authentic Dev signature.",
+      "Nonce, amount, pool, direction, chain and expiry checks work."
+    ],
+    "does_not_establish": [
+      "Authorizer need not be actual transaction payer or final token recipient.",
+      "A valid public authorization may be copied and consumed first by another payer/recipient.",
+      "Binding only router address still does not constrain a router with independent arbitrary-recipient TAKE."
+    ],
+    "attack_test": "testPublicAuthorizationMayBeConsumedByDifferentPayerAndRecipient",
+    "status": "Not a complete solution for actual-wallet quota; altered authorization semantics or verifiable settlement constraints require explicit design choice."
+  },
+  "compatibility": {
+    "official_v4_router_hookData_forwarding": true,
+    "official_v4_router_independent_recipient_take": true,
+    "uniswap_web_frontend_or_aggregator_payload_support_tested": false,
+    "extra_wallet_authorization_needed": "At least one explicit buy authorization/signature per defined scope during the protected period; a normal router transaction does not itself provide the hook with verified end-user identity."
+  },
+  "source_evidence": [
+    {
+      "file": "/Users/boz/Desktop/Boz-life/Web-Agent/BLOB/node_modules/@uniswap/v4-core/src/PoolManager.sol",
+      "lines": [
+        187,
+        202,
+        221,
+        226,
+        291,
+        322
+      ],
+      "sha256": "3b6ab111dadf613e3cfd617e4b1c6ab75b5445cd15cbe52d7c6207fc02449717"
+    },
+    {
+      "file": "/Users/boz/Desktop/Boz-life/Web-Agent/BLOB/node_modules/@uniswap/v4-core/src/interfaces/IHooks.sol",
+      "lines": [
+        95,
+        103,
+        107,
+        115
+      ],
+      "sha256": "6eb35c9c598eb932e963219f1ff180748bc4c30ac6a02d924893b3c29abb1d73"
+    },
+    {
+      "file": "/Users/boz/Desktop/Boz-life/Web-Agent/BLOB/node_modules/@uniswap/v4-core/src/libraries/Hooks.sol",
+      "lines": [
+        248,
+        256,
+        285,
+        300
+      ],
+      "sha256": "297d577998cdede64d48b47b12f15e4f442eea032fbb9676bb3c2f89da89b83c"
+    },
+    {
+      "file": "/Users/boz/Desktop/Boz-life/Web-Agent/BLOB/node_modules/@uniswap/v4-periphery/src/V4Router.sol",
+      "lines": [
+        59,
+        69,
+        74,
+        82,
+        89,
+        156
+      ],
+      "sha256": "914cab05390f7e0ecb13452691a27a3e6e66dd7a064faf21a574c69226801185"
+    }
+  ],
+  "scope_limits": [
+    "Minimal compatible router used for executed probes; real UniversalRouter not deployed in the probe.",
+    "No RPC/target-chain fork or production throughput verification.",
+    "Signature probe is verification-only, not audited production design."
+  ]
+}

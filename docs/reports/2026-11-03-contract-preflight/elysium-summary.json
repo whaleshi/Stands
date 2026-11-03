@@ -1,0 +1,270 @@
+{
+  "scope": {
+    "readOnly": true,
+    "broadcasts": 0,
+    "persistentDeployments": 0,
+    "stateOverrideOnlyEphemeral": true,
+    "modifiedProjectSource": false,
+    "contractCreationOnlyInsideReadOnlySimulation": true
+  },
+  "clientDate": "2026-11-03",
+  "compiler": "0.8.26+commit.8a97fa7a.Emscripten.clang",
+  "evmVersion": "cancun",
+  "coreVersion": "1.0.2",
+  "peripheryVersion": "1.0.3",
+  "chainId": 99901,
+  "baseline": [
+    {
+      "endpoint": "https://rpc.thekleos.xyz/rpc",
+      "calls": [
+        {
+          "method": "eth_chainId",
+          "result": "0x1863d",
+          "rpcError": null,
+          "transportError": null
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "result": {
+            "number": "0x4431e",
+            "hash": "0xc211bb73b14a366808a3c4c369c9bebfd94557e9a405a9e606c26294cdbf9a19",
+            "timestamp": "0x6ae9ca80",
+            "gasLimit": "0x4000000000000",
+            "gasUsed": "0x18015"
+          },
+          "rpcError": null,
+          "transportError": null
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "result": {
+            "number": "0x0",
+            "hash": "0x14cd46a8e7cfd201c7a79d307c320213f984e7a2b3297cd4e2c4b514538db600",
+            "timestamp": "0x0",
+            "gasLimit": "0x4000000000000",
+            "gasUsed": "0x0"
+          },
+          "rpcError": null,
+          "transportError": null
+        },
+        {
+          "method": "eth_getCode",
+          "result": "0xfe",
+          "rpcError": null,
+          "transportError": null
+        }
+      ]
+    },
+    {
+      "endpoint": "https://rpc-live.elysp.com",
+      "calls": [
+        {
+          "method": "eth_chainId",
+          "result": "0x1863d",
+          "rpcError": null,
+          "transportError": null
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "result": null,
+          "rpcError": null,
+          "transportError": "<HTTPError 429: 'Too Many Requests'>"
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "result": {
+            "number": "0x0",
+            "hash": "0x14cd46a8e7cfd201c7a79d307c320213f984e7a2b3297cd4e2c4b514538db600",
+            "timestamp": "0x0",
+            "gasLimit": "0x4000000000000",
+            "gasUsed": "0x0"
+          },
+          "rpcError": null,
+          "transportError": null
+        },
+        {
+          "method": "eth_getCode",
+          "result": null,
+          "rpcError": null,
+          "transportError": "<HTTPError 429: 'Too Many Requests'>"
+        }
+      ]
+    },
+    {
+      "endpoint": "https://rpc-live.boxa.club",
+      "calls": [
+        {
+          "method": "eth_chainId",
+          "result": "0x1863d",
+          "rpcError": null,
+          "transportError": null
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "result": {
+            "number": "0x4431e",
+            "hash": "0xc211bb73b14a366808a3c4c369c9bebfd94557e9a405a9e606c26294cdbf9a19",
+            "timestamp": "0x6ae9ca80",
+            "gasLimit": "0x4000000000000",
+            "gasUsed": "0x18015"
+          },
+          "rpcError": null,
+          "transportError": null
+        },
+        {
+          "method": "eth_getBlockByNumber",
+          "result": {
+            "number": "0x0",
+            "hash": "0x14cd46a8e7cfd201c7a79d307c320213f984e7a2b3297cd4e2c4b514538db600",
+            "timestamp": "0x0",
+            "gasLimit": "0x4000000000000",
+            "gasUsed": "0x0"
+          },
+          "rpcError": null,
+          "transportError": null
+        },
+        {
+          "method": "eth_getCode",
+          "result": "0xfe",
+          "rpcError": null,
+          "transportError": null
+        }
+      ]
+    }
+  ],
+  "opcodeProbes": [
+    {
+      "endpoint": "https://rpc.thekleos.xyz/rpc",
+      "probe": "ContextProbe",
+      "result": "0x000000000000000000000000000000000000000000000000000000000001863d0000000000000000000000000000000000000000000000000000000002ff1ee4000000000000000000000000000000000000000000000000000000006ae9ca8f",
+      "error": null
+    },
+    {
+      "endpoint": "https://rpc.thekleos.xyz/rpc",
+      "probe": "Create2Probe",
+      "result": "0x000000000000000000000000d8c70395d12310578afde284e98cb5f9c49a17bb0000000000000000000000000000000000000000000000000000000000000020",
+      "error": null
+    },
+    {
+      "endpoint": "https://rpc.thekleos.xyz/rpc",
+      "probe": "MCopyProbe",
+      "result": "0x000000000000000000000000000000000000000000000000000000000000007b",
+      "error": null
+    },
+    {
+      "endpoint": "https://rpc.thekleos.xyz/rpc",
+      "probe": "TransientProbe",
+      "result": "0x000000000000000000000000000000000000000000000000000000000000002a",
+      "error": null
+    },
+    {
+      "endpoint": "https://rpc-live.boxa.club",
+      "probe": "ContextProbe",
+      "result": "0x000000000000000000000000000000000000000000000000000000000001863d0000000000000000000000000000000000000000000000000000000002ff1ef1000000000000000000000000000000000000000000000000000000006ae9caa1",
+      "error": null
+    },
+    {
+      "endpoint": "https://rpc-live.boxa.club",
+      "probe": "Create2Probe",
+      "result": "0x000000000000000000000000d8c70395d12310578afde284e98cb5f9c49a17bb0000000000000000000000000000000000000000000000000000000000000020",
+      "error": null
+    },
+    {
+      "endpoint": "https://rpc-live.boxa.club",
+      "probe": "MCopyProbe",
+      "result": "0x000000000000000000000000000000000000000000000000000000000000007b",
+      "error": null
+    },
+    {
+      "endpoint": "https://rpc-live.boxa.club",
+      "probe": "TransientProbe",
+      "result": "0x000000000000000000000000000000000000000000000000000000000000002a",
+      "error": null
+    }
+  ],
+  "blockNumberComparison": [
+    {
+      "endpoint": "https://rpc.thekleos.xyz/rpc",
+      "rpcL2Block": 279574,
+      "arbSysBlock": 279574,
+      "evmNUMBER": 50274165,
+      "timestamp": 1793706781,
+      "timestampMatchesHeader": true
+    },
+    {
+      "endpoint": "https://rpc-live.boxa.club",
+      "rpcL2Block": 279587,
+      "arbSysBlock": 279587,
+      "evmNUMBER": 50274173,
+      "timestamp": 1793706792,
+      "timestampMatchesHeader": true
+    }
+  ],
+  "history": {
+    "blockHeadersReadable": true,
+    "logsFromBlock": "0x4430e",
+    "logsToBlock": "0x4431e",
+    "logCount": 139,
+    "historicalStateBlock": "0x4429e",
+    "historicalStateFailure": "missing trie node on Kleos eth_getCode and eth_call, 128 L2 blocks before captured head",
+    "archiveSupportVerified": false
+  },
+  "v4Simulation": {
+    "endpoints": [
+      "https://rpc.thekleos.xyz/rpc",
+      "https://rpc-live.boxa.club"
+    ],
+    "resultsEqual": true,
+    "decodedRawStrings": {
+      "chainId": "99901",
+      "openingSqrtPriceX96": "322841316281130572655926080369853",
+      "liquidity": "246835143372290798123218",
+      "initialDepositedRaw": "999999999999999999999999767",
+      "roundingDustRaw": "233",
+      "initialHYPEPrincipalRaw": "0",
+      "boughtTokensRaw": "1657687626056786129671130",
+      "managerHYPEAfterBuyRaw": "100000000000000000",
+      "sellHYPEReturnedRaw": "99999999999999999",
+      "managerHYPEAfterSellRaw": "1",
+      "timestamp": "1793706806"
+    },
+    "supplyRaw": "1000000000000000000000000000",
+    "roundingDustTokens": "2.33E-16",
+    "actualInitialFDVHYPE": "60.225574129446195140968146545044893662021094358176535916065918754",
+    "buyHYPE": "0.1",
+    "boughtTokens": "1657687.62605678612967113",
+    "sellReturnedHYPE": "0.099999999999999999",
+    "gasEstimate": 5857599,
+    "initcodeBytes": 24520,
+    "conditions": {
+      "nativeHYPECurrency0": true,
+      "tokenCurrency1": true,
+      "tokenDecimals": 18,
+      "tickSpacing": 60,
+      "lowerTick": 63180,
+      "upperTick": 166260,
+      "openingTick": 166260,
+      "lpFee": 0,
+      "protocolFee": 0,
+      "hook": "none"
+    },
+    "limits": [
+      "Does not verify Stands custom Hook, fees, wallet caps, identity, roles, payout or buy-and-burn implementation.",
+      "Does not authorize production use or verify licensing grant.",
+      "Gas estimate belongs to the combined ephemeral simulation, not the production Stands deployment."
+    ]
+  },
+  "artifacts": {
+    "compile": "compile-v4-simulation.cjs",
+    "source": "V4Simulation.sol",
+    "replay": "replay-readonly.py",
+    "rawEvidence": [
+      "rpc-baseline.json",
+      "rpc-probes.json",
+      "rpc-history-logs.json",
+      "rpc-block-number-comparison.json",
+      "rpc-v4-full-simulation.json",
+      "rpc-v4-gas-estimate.json"
+    ]
+  }
+}

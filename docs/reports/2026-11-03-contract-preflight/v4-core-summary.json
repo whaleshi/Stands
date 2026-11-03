@@ -1,0 +1,30 @@
+{
+  "environment": "isolated local EVM only; no RPC or mainnet transaction",
+  "compiler": "solc 0.8.26",
+  "evm": "cancun",
+  "testCount": 5,
+  "passes": 5,
+  "failures": 0,
+  "D4": {
+    "upperTick": 166260,
+    "lowerTick": 63180,
+    "sqrtPriceX96": "322841316281130572655926080369853",
+    "sqrtLowerX96": "1865293856447236431624121184509",
+    "liquidity": "246835143372290798123218",
+    "supplyRaw": "1000000000000000000000000000",
+    "depositedRaw": "999999999999999999999999767",
+    "dustRaw": "233",
+    "dustTokens": "0.000000000000000233",
+    "openingFdvHype": "60.22557412944619514096814654504489366202109435817653591606591875409456555646350628152",
+    "upperHumanFdvHype": "1804116.788035216137689989686111923236874314517758472660599405256348522140497166247533",
+    "openingDifferencePercent": "0.375956882410325234946910908408156103368490596960893193443197923490942594105843802500"
+  },
+  "files": {
+    "test/CoreVerification.t.sol": "4f11b5f1c964344c3db84686cb8289e1eaa40e9bba7ebc5a321db7f915017651",
+    "foundry.toml": "3cca6801ea3b5b28e65796712a2fb35751b27f400083233debf915c498ddbe19",
+    "test-results.json": "bd524a6b374eda6fcef1aa368ec117d36ec45581dc3ae7f7332b2ba91b71d41b",
+    "package-provenance.json": "cf8d40c60f0adc5671faa50caa2ab0aaa2d1f919286a96fa80537aa8c1a72b2b"
+  },
+  "forge": "1.4.4-v1.4.4 (05794498bf47257b144e2e2789a1d5bf8566be0e)",
+  "officialCoreFeeFreeze": "PoolManager(address(0)) succeeds; owner=0 and controller=0 from deployment. Or clear any existing protocol fee, controller=0, then owner=0. Runtime Stands administrator remains separate."
+}

@@ -1,0 +1,55 @@
+{
+  "clientDate": "2026-11-03",
+  "scope": "isolated local tests and read-only RPC; no broadcast, no production implementation",
+  "files": {
+    "v4-core-summary.json": {
+      "source": "/tmp/stands-v4-verification-20261103/summary.json",
+      "bytes": 1595,
+      "sha256": "58646dca06e9ad0cfe32683452f64bb9e5f6728c75a348f08acfd5aca47a1f53"
+    },
+    "v4-package-provenance.json": {
+      "source": "/tmp/stands-v4-verification-20261103/package-provenance.json",
+      "bytes": 17142,
+      "sha256": "cf8d40c60f0adc5671faa50caa2ab0aaa2d1f919286a96fa80537aa8c1a72b2b"
+    },
+    "v4-core-tests.json": {
+      "source": "/tmp/stands-v4-verification-20261103/test-results.json",
+      "bytes": 1384,
+      "sha256": "bd524a6b374eda6fcef1aa368ec117d36ec45581dc3ae7f7332b2ba91b71d41b"
+    },
+    "route-identity-summary.json": {
+      "source": "/tmp/stands-route-identity-probe-20261103/summary.json",
+      "bytes": 4700,
+      "sha256": "3ad5030f6859c6e1b08ef0da9c9b6baf8f829b2183a83c1ce81e439e6d36f47a"
+    },
+    "route-identity-forge-output.txt": {
+      "source": "/tmp/stands-route-identity-probe-20261103/forge-output.txt",
+      "bytes": 1930,
+      "sha256": "21ffa22f5b614ec1b85db030f97c332cfa5d6a7a46ad56014c9eff6732da5da6"
+    },
+    "elysium-summary.json": {
+      "source": "/tmp/stands-elysium-readonly-verification-20261103/summary.json",
+      "bytes": 8545,
+      "sha256": "e5d24b7472db3541b3e51e0002f57588ab66fb4ace160ab3286daaeb6bff3c7c"
+    },
+    "elysium-evidence-manifest.json": {
+      "source": "/tmp/stands-elysium-readonly-verification-20261103/manifest.json",
+      "bytes": 647,
+      "sha256": "1e2ca9189fe4f1560b7a813dd1743c99d0f1b1778bdfa9f8aa578cbb72e90165"
+    }
+  },
+  "probeSources": {
+    "/tmp/stands-v4-verification-20261103/test/CoreVerification.t.sol": {
+      "bytes": 4884,
+      "sha256": "4f11b5f1c964344c3db84686cb8289e1eaa40e9bba7ebc5a321db7f915017651"
+    },
+    "/tmp/stands-route-identity-probe-20261103/test/RecipientIndistinguishability.t.sol": {
+      "bytes": 13123,
+      "sha256": "78e074aca07a2156e62ad1046f9379fc41c91ccabc61cec7c32bc7419c46a8b5"
+    },
+    "/tmp/stands-elysium-readonly-verification-20261103/V4Simulation.sol": {
+      "bytes": 4130,
+      "sha256": "bb97514b8f88efd16475344579889b3d2ac3ab7fcd4947ae32a10979de460e5a"
+    }
+  }
+}
