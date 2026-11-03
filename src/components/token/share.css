@@ -1,0 +1,9 @@
+.tray.share-dialog{max-width:720px}
+.share-dialog .share-poster{margin-top:0}
+.share-dialog .share-poster canvas{border-radius:0}
+.share-dialog .share-poster-tools{font-size:12px;line-height:1.6}
+.share-dialog .share-editor textarea{resize:vertical;min-height:128px}
+.share-dialog .share-actions{align-items:stretch}
+.share-dialog .share-actions>a,.share-dialog .share-actions>button{min-width:0;display:flex;justify-content:center;align-items:center;gap:8px;line-height:1.5}
+.share-dialog .share-url{text-overflow:ellipsis}
+@media(max-width:760px){.share-dialog .share-poster canvas{border-radius:0}.share-dialog .share-poster-tools{gap:8px;font-size:11px}.share-dialog .share-poster-tools .text-button{font-size:12px}.share-dialog .share-editor textarea{font-size:16px;min-height:135px}.share-dialog .share-actions>a,.share-dialog .share-actions>button{padding:12px 10px;font-size:12px}}

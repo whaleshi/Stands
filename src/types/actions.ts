@@ -1,4 +1,5 @@
 import type { CreateDraft, IncomeRole, Quote } from "../lib/domain";
+import type { ShareIntent } from "../lib/share-content";
 import type { ExternalQuote } from "../lib/external-fees";
 export type ActionSheet =
   | { type: "rules" }
@@ -10,6 +11,6 @@ export type ActionSheet =
   | { type: "trade"; tokenId: string; quote: Quote; quotedAt: number }
   | { type: "claim"; tokenId: string }
   | { type: "withdraw"; tokenId: string; role: IncomeRole }
-  | { type: "share"; tokenId: string; sourceRole?: "creator" | "endorser" | "community" }
+  | { type: "share"; tokenId: string; intent?: ShareIntent; sourceRole?: "creator" | "endorser" | "community" }
   | { type: "payout" };
 export type OpenSheet = (sheet: ActionSheet) => void;

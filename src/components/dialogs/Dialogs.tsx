@@ -18,7 +18,7 @@ import { Fact } from "../ui/Fact";
 import { Tray } from "../ui/Tray";
 import { XMark } from "../ui/XMark";
 import BrandState from "../ui/BrandState";
-import SharePoster from "../token/SharePoster";
+import ShareDialog from "../token/ShareDialog";
 import ExternalTradeDialog from "../markets/ExternalExecution";
 import { externalAssets, type MarketAsset } from "../../lib/market-catalog";
 import type { ActionSheet, OpenSheet } from "../../types/actions";
@@ -137,7 +137,7 @@ function ClaimDialog({ token, close, open }: { token: Token; close: () => void; 
   const state = status(token, now), expired = now >= deadline(token), match = store.identity?.id === token.target?.id;
   useEffect(() => { setConsent(false); }, [expired]);
   return <Tray title={t("确认站台", "Endorse token")} onClose={close}>{a.done ?
-    <Success title={t("你已为这个代币站台", "You endorsed this token")} color={token.color} onDone={() => open({ type: "share", tokenId: token.id, sourceRole: "endorser" })} doneLabel={t("分享我的站台", "Share my endorsement")}><p>{token.endorsedAt! >= deadline(token) ? t("未来交易手续费的 45% 将归你所有。", "You will earn 45% of future trading fees.") : t("暂存奖励已归属，未来继续获得 45% 份额。", "Held rewards are yours. You will earn 45% of future trading fees.")}</p></Success> : <>
+    <Success title={t("你已为这个代币站台", "You endorsed this token")} color={token.color} onDone={() => open({ type: "share", tokenId: token.id, sourceRole: "endorser", intent: "endorsement" })} doneLabel={t("分享我的站台", "Share my endorsement")}><p>{token.endorsedAt! >= deadline(token) ? t("未来交易手续费的 45% 将归你所有。", "You will earn 45% of future trading fees.") : t("暂存奖励已归属，未来继续获得 45% 份额。", "Held rewards are yours. You will earn 45% of future trading fees.")}</p></Success> : <>
       <TokenSummary token={token}/><div className="claim-amount"><span>{expired ? t("确认后未来手续费份额", "Future fee share after endorsement") : t("确认后归属你的奖励", "Reward earned on endorsement")}</span><strong>{expired ? "45%" : n(token.ledger.pending, 4)}{!expired && <small>HYPE</small>}</strong></div>
       <dl className="facts claim-review"><Fact label={t("合约地址", "Contract address")}><span title={token.address}>{short(token.address)} <CopyButton value={token.address}/></span></Fact><Fact label={t("创建者", "Creator")}>{token.creatorName} · {short(token.creator)}</Fact><Fact label={t("首买金额 / 占比", "Initial buy / share")}>{n(token.firstBuy.hype, 4)} HYPE · {n(token.firstBuy.quantity / SUPPLY * 100)}%</Fact><Fact label={t("买入 / 卖出费", "Buy / sell fee")}>{token.buyTax}% / {token.sellTax}%</Fact><Fact label={t("当前 FDV", "Current FDV")}>{n(fdv(token))} HYPE</Fact><Fact label={t("截止时间", "Reward deadline")}>{date(deadline(token))}</Fact><Fact label={t("收款钱包", "Payout wallet")}>{short(WALLET)}</Fact></dl>
       <DeadlineNote token={token} now={now}/>
@@ -184,46 +184,6 @@ function PayoutDialog({ close }: { close: () => void }) {
       {!verified && !a.issue && <p className="micro">{t("需由原 X 身份和新钱包共同确认。", "Requires the original X identity and confirmation from the new wallet.")}</p>}
     </>}</Tray>;
 }
-function ShareDialog({ token, close, sourceRole }: { token: Token; close: () => void; sourceRole?: "creator" | "endorser" | "community" }) {
-  const { t, n, date, language } = useI18n(), { store, now, update } = useProduct();
-  const state = status(token, now);
-  const role = sourceRole || (token.creator.toLowerCase() === WALLET.toLowerCase() ? "creator" : store.identity?.id === token.target?.id && token.endorsedAt ? "endorser" : "community");
-  const source = role === "endorser" && store.identity?.id === token.target?.id ? "endorser-" + store.identity!.id + "-" + token.id : role === "creator" ? "creator-" + token.id : "community-" + token.id;
-  const link = location.origin + routePath("detail", token.id, new URLSearchParams({ ref: source }));
-  function makeDraft() {
-    const tag = "@" + token.target?.handle, project = token.name + " $" + token.symbol;
-    if (state === "self") return project + t(" 已在 Stands 发行。", " is live on Stands.") + "\n" + t("创建者：", "Created by ") + token.creatorName + "\n" + link;
-    if (state === "endorsed") return tag + t(" 已认领 ", " has claimed the endorsement share for ") + project + t(" 的站台份额，正式公开站台。", " and publicly endorsed it.") + "\n" + t("每一份支持，都由本人确认。", "A public show of support, confirmed by the invitee.") + "\n" + link;
-    if (state === "expired") return tag + t("，社区为你发起的 ", ", your community’s ") + project + t(" 站台邀请仍然有效。", " invitation is still open.") + "\n" + t("确认后可获得未来交易手续费的 45%。历史奖励已转入回购，不再可认领。", "Confirm to earn 45% of future trading fees. Past rewards went to buyback and cannot be claimed.") + "\n" + link;
-    return tag + t("，你的站台邀请到了。", ", your Stands invitation is here.") + "\n" + project + t(" 已有 ", " has ") + n(token.ledger.pending, 4) + t(" HYPE 待认领奖励。", " HYPE in unclaimed rewards.") + "\n" + t("请在 ", "Confirm and claim by ") + date(deadline(token)) + t(" 前确认站台并认领，之后持续获得交易手续费的 45%。", " to receive the held rewards and earn 45% of future trading fees.") + "\n" + link;
-  }
-  const [draft, setDraft] = useState(makeDraft), [edited, setEdited] = useState(false), [copied, setCopied] = useState(false), [copyFailed, setCopyFailed] = useState(false);
-  useEffect(() => { if (!edited) setDraft(makeDraft()); }, [language, state]);
-  function record() { try { update(s => ({ ...s, events: [...s.events, { id: crypto.randomUUID(), name: "share" as const, tokenId: token.id, source, at: Date.now() }].slice(-500) })); } catch {} }
-  return <Tray title={state === "self" ? t("分享项目", "Share project") : t("分享站台", "Share Stands")} onClose={close}>
-    <SharePoster token={token} now={now}/>
-    <label className="dialog-label share-editor">{t("分享文案", "Post draft")}<textarea rows={6} value={draft} onChange={e => { setDraft(e.target.value); setEdited(true); }}/></label>
-    <div className="share-actions"><button className="secondary" onClick={async () => { try { await navigator.clipboard.writeText(link); setCopied(true); record(); setTimeout(() => setCopied(false), 2000); } catch { setCopyFailed(true); } }}>{copied ? <Check size={15}/> : <Copy size={15}/>} {copied ? t("已复制", "Copied") : t("复制链接", "Copy link")}</button>
-      <a className="primary" href={"https://x.com/intent/tweet?text=" + encodeURIComponent(draft)} target="_blank" rel="noopener noreferrer" onClick={record}><XMark size={16}/>{t("发布到 X", "Post on X")}</a></div>
-    {copyFailed && <p className="field-error" role="alert">{t("请长按下方链接复制。", "Select the link below to copy it.")}</p>}<input className="share-url" aria-label={t("分享链接", "Share link")} readOnly value={link} onFocus={e => e.currentTarget.select()}/>
-  </Tray>;
-}
-function ExternalShareDialog({ asset, close }: { asset: MarketAsset; close: () => void }) {
-  const { t, language } = useI18n();
-  const url = new URL("/", location.origin);
-  url.searchParams.set("asset", asset.id); url.searchParams.set("from", "markets");
-  const link = url.href;
-  const makeDraft = () => asset.name + " $" + asset.symbol + " · " + asset.source + "\n" + t("在 Stands 查看行情。", "Track it on Stands.") + "\n" + link;
-  const [draft, setDraft] = useState(makeDraft), [edited, setEdited] = useState(false), [copied, setCopied] = useState(false), [failed, setFailed] = useState(false);
-  useEffect(() => { if (!edited) setDraft(makeDraft()); }, [language]);
-  useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(timer); }, [copied]);
-  return <Tray title={t("分享代币", "Share token")} onClose={close}>
-    <SharePoster asset={asset}/>
-    <label className="dialog-label share-editor">{t("分享文案", "Post draft")}<textarea rows={5} value={draft} onChange={e => { setDraft(e.target.value); setEdited(true); }}/></label>
-    <div className="share-actions"><button type="button" className="secondary" onClick={async () => { try { await navigator.clipboard.writeText(link); setCopied(true); setFailed(false); } catch { setFailed(true); } }}>{copied ? <Check size={15}/> : <Copy size={15}/>} {copied ? t("已复制", "Copied") : t("复制链接", "Copy link")}</button><a className="primary" href={"https://x.com/intent/tweet?text=" + encodeURIComponent(draft)} target="_blank" rel="noopener noreferrer"><XMark size={16}/>{t("发布到 X", "Post on X")}</a></div>
-    {failed && <p className="field-error" role="alert">{t("请长按下方链接复制。", "Select the link below to copy it.")}</p>}<input className="share-url" aria-label={t("分享链接", "Share link")} readOnly value={link} onFocus={e => e.currentTarget.select()}/>
-  </Tray>;
-}
 export default function Dialogs({ sheet, close, open, onCreated, onWalletTool }: { sheet: ActionSheet; close: () => void; open: OpenSheet; onCreated: (token: Token) => void; onWalletTool: (tool: "assets" | "deposit" | "withdraw") => void }) {
   const { store, wallet, live } = useProduct(), { t } = useI18n();
   if (live && sheet.type === 'account') return <LiveAccountDialog close={close}/>;
@@ -237,12 +197,12 @@ export default function Dialogs({ sheet, close, open, onCreated, onWalletTool }:
   if (sheet.type === "create") return <CreateDialog sheet={sheet} close={close} onCreated={onCreated}/>;
   if (sheet.type === "payout") return <PayoutDialog close={close}/>;
   if (sheet.type === "external-trade") { const asset = externalAssets.find(row => row.id === sheet.assetId); return asset ? <ExternalTradeDialog quote={sheet.quote} asset={asset} close={close}/> : null; }
-  if (sheet.type === "external-share") { const asset = externalAssets.find(row => row.id === sheet.assetId); return asset ? <ExternalShareDialog asset={asset} close={close}/> : null; }
+  if (sheet.type === "external-share") { const asset = externalAssets.find(row => row.id === sheet.assetId); return asset ? <ShareDialog asset={asset} close={close}/> : null; }
   const token = "tokenId" in sheet ? store.tokens.find(p => p.id === sheet.tokenId) : undefined;
   if (!token) return <Tray title={t("未找到代币", "Token not found")} onClose={close}><BrandState kind="error" title={t("代币暂不可用", "Token unavailable")} actionLabel={t("返回", "Go back")} onAction={close}/></Tray>;
   if (sheet.type === "trade") return <TradeDialog sheet={sheet} token={token} close={close}/>;
   if (sheet.type === "claim") return <ClaimDialog token={token} close={close} open={open}/>;
   if (sheet.type === "withdraw") return <WithdrawDialog token={token} role={sheet.role} close={close}/>;
-  if (sheet.type === "share") return <ShareDialog token={token} close={close} sourceRole={sheet.sourceRole}/>;
+  if (sheet.type === "share") return <ShareDialog token={token} close={close} sourceRole={sheet.sourceRole} intent={sheet.intent}/>;
   return null;
 }
