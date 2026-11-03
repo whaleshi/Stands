@@ -5,7 +5,7 @@ import { useProduct } from "../../hooks/useProduct";
 import { platformTotals, RULES_VERSION, short } from "../../lib/domain";
 import { useExternalTrading } from "../../providers/ExternalTradingProvider";
 import { addKnown, externalFeeTotals } from "../../lib/external-fees";
-import { externalFeeCopy } from "../../lib/external-fee-copy";
+import FeeAllocation from "./FeeAllocation";
 import { useFeeAmount } from "../markets/ExternalExecution";
 import { Fact } from "../ui/Fact";
 import BrandState from "../ui/BrandState";
@@ -35,17 +35,19 @@ export default function PlatformFunding() {
   const { t } = useI18n(), [period, setPeriod] = useState("all"), data = useFunding(period), amount = useFeeAmount();
   const show = (value: number | null | undefined) => data.known ? amount(value) : "—";
   const periodCollected = addKnown(...data.sources.map(source => source.value));
-  return <section className="panel platform-funding"><div className="platform-section-top"><h2>{t("手续费如何形成回购", "From fees to buybacks")}</h2><div className="range" aria-label={t("资金统计周期", "Funding period")}>{[["24h", "24h"], ["7d", t("7天", "7d")], ["all", t("累计", "All")]].map(([key, label]) => <button key={key} className={period === key ? "active" : ""} aria-pressed={period === key} onClick={() => setPeriod(key)}>{label}</button>)}</div></div>
-    <ol className="platform-funding-path"><li><div className="platform-funding-inputs"><span>{t("本站发行费 · 按发行规则", "Stands issuance fees · Launch rules")}</span><span>{t("外部交易服务费 · 20%", "External service fees · 20%")}</span></div><ArrowRight size={14}/></li>{[t("HYPE 回购池", "HYPE buyback fund"), t("买入平台币", "Market purchase"), t("销毁", "Burn")].map((label,i) => <li key={label}><span>{label}</span>{i < 2 && <ArrowRight size={14}/>}</li>)}</ol>
-    <p className="platform-mechanism-copy">{t(...externalFeeCopy.funding)}</p>
-    <dl className="platform-funding-totals"><div><dt>{t("本站发行实际手续费", "Stands issuance fees collected")}</dt><dd>{show(period === "all" ? data.protocolFees : null)} HYPE</dd></div><div><dt>{period === "all" ? t("累计归集", "Total funds collected") : t("区间归集", "Period funds collected")}</dt><dd>{show(periodCollected)} HYPE</dd></div><div><dt>{t("实际回购花费", "Executed buyback spend")}</dt><dd>{show(period === "all" ? data.spent : data.external?.spentHype)} HYPE</dd></div></dl>
-    <div className="platform-source-bars" role="img" aria-label={t("按实际 HYPE 金额计算的来源占比", "Source shares based on actual HYPE amounts")}>{data.sources.map((source,index) => <span key={source.key} className={"source-" + index} style={{ width: (data.known && periodCollected && source.value != null ? source.value / periodCollected * 100 : 0) + "%" }}/>)}</div>
-    <dl className="facts platform-source-facts">{data.sources.map(source => <Fact key={source.key} label={source.label}>{show(source.value)} HYPE</Fact>)}</dl>
-    <div className="platform-external-source-note"><p>{t(...externalFeeCopy.source)}</p><p>{t(...externalFeeCopy.denominator)}</p></div>
-    <details className="platform-source-note"><summary>{t("归集与执行的区别", "Collection and execution")}<ChevronDown size={15}/></summary><p>{t("来源占比按实际归集的 HYPE 金额计算。本站发行费的 60%／20%／45% 与外部服务费的 20% 分母不同，不直接相加。未知金额显示 —。", "Source shares use HYPE actually collected. The 60% / 20% / 45% issuance-fee rules and the 20% external-service-fee rule have different denominators. Unknown amounts show —.")}</p><p>{t("归集、已提交、已买入、已销毁分别核对。未执行资金保留为 HYPE；销毁本身不产生成交量。", "Collection, submission, purchases and burns are checked separately. Unspent funds stay in HYPE. Burning alone creates no trading volume.")}</p></details>
-    <section className="platform-revenue"><h3>{t("平台收入 · 按来源核算", "Platform revenue · By source")}</h3><dl className="facts"><Fact label={t("本站发行费收入 · 30%", "Stands issuance-fee revenue · 30%")}>{show(data.nativeRevenue)} HYPE</Fact><Fact label={t("外部交易服务费收入 · 80%", "External-service-fee revenue · 80%")}>{show(data.allExternal?.platformIncomeHype)} HYPE</Fact><Fact label={t("累计平台收入", "Total platform revenue")}>{show(data.platformRevenue)} HYPE</Fact></dl><p>{t(...externalFeeCopy.revenue)}</p></section>
+  return <section className="panel platform-funding"><div className="platform-section-top"><h2>{t("手续费分给谁", "How fees are shared")}</h2></div>
+    <FeeAllocation/>
+    <div className="allocation-flow"><span>{t("回购份额", "Buyback share")}</span><ArrowRight size={13}/><span>{t("HYPE 资金池", "HYPE fund")}</span><ArrowRight size={13}/><span>{t("买入平台币", "Buy platform tokens")}</span><ArrowRight size={13}/><span>{t("销毁", "Burn")}</span></div>
+    <details className="allocation-ledger"><summary>{t("实际资金明细", "Actual funding details")}<ChevronDown size={15}/></summary>
+      <div className="platform-section-top"><h3>{t("回购资金来源", "Buyback funding sources")}</h3><div className="range" aria-label={t("资金统计周期", "Funding period")}>{[["24h", "24h"], ["7d", t("7天", "7d")], ["all", t("累计", "All")]].map(([key, label]) => <button key={key} className={period === key ? "active" : ""} aria-pressed={period === key} onClick={() => setPeriod(key)}>{label}</button>)}</div></div>
+      <dl className="platform-funding-totals"><div><dt>{t("本站发行实际手续费", "Stands issuance fees collected")}</dt><dd>{show(period === "all" ? data.protocolFees : null)} HYPE</dd></div><div><dt>{period === "all" ? t("累计归集", "Total funds collected") : t("区间归集", "Period funds collected")}</dt><dd>{show(periodCollected)} HYPE</dd></div><div><dt>{t("实际回购花费", "Executed buyback spend")}</dt><dd>{show(period === "all" ? data.spent : data.external?.spentHype)} HYPE</dd></div></dl>
+      <dl className="facts platform-source-facts">{data.sources.map(source => <Fact key={source.key} label={source.label}>{show(source.value)} HYPE</Fact>)}</dl>
+      <p className="allocation-ledger-note">{t("按实际 HYPE 金额统计。归集、买入和销毁分别记录；未知金额显示 —。", "Based on actual HYPE amounts. Collection, purchases and burns are recorded separately; unknown amounts show —.")}</p>
+      <section className="platform-revenue"><h3>{t("平台收入", "Platform revenue")}</h3><dl className="facts"><Fact label={t("本站发行费收入 · 30%", "Stands issuance-fee revenue · 30%")}>{show(data.nativeRevenue)} HYPE</Fact><Fact label={t("外部服务费收入 · 80%", "External-service-fee revenue · 80%")}>{show(data.allExternal?.platformIncomeHype)} HYPE</Fact><Fact label={t("累计平台收入", "Total platform revenue")}>{show(data.platformRevenue)} HYPE</Fact></dl></section>
+    </details>
   </section>;
 }
+
 export function CollectionRecords() {
   const { t, date } = useI18n(), amount = useFeeAmount(), data = useFunding(), [source, setSource] = useState("all");
   const nativeRows = data.fees?.nativeFunding?.collections;
