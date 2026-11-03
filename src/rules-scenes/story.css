@@ -1,0 +1,78 @@
+.rule-story{margin:26px 0 6px;min-width:0}
+.rule-story>figcaption{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px;font-size:14px;font-weight:650;line-height:1.7}
+.rule-story .story-control{flex:none;font-size:11px;font-weight:550;border-radius:999px;padding:7px 12px;min-height:32px;background:var(--surface);color:var(--muted)}
+.rule-story .story-control:hover{color:var(--ink)}
+.rule-story>.rule-story-caption{font-size:12px!important;line-height:1.8!important;margin-top:12px!important}
+.rule-story .rs{
+ --ss-row-title:14px;--ss-row-meta:14px;--ss-row-subtitle:13px;--ss-row-line:20px;--ss-row-line-2:19px;
+ .rs-scene{position:absolute;inset:0;background:var(--ss-canvas);color:var(--ink);padding:24px;border-radius:26px;overflow:hidden;font-family:var(--ss-font);font-size:14px;line-height:1.5}
+ .rs-scene *{box-sizing:border-box}
+ .rs-kicker,.rs-list-label{font-size:13px;color:var(--muted);line-height:1.5}
+ .rs-row{background:var(--ground);--ss-row-title:14px;--ss-row-meta:14px;--ss-row-subtitle:13px;--ss-row-line:20px;--ss-row-line-2:19px;--ss-radius-lg:20px}
+ .rs-art{display:block;width:36px;height:36px;flex:none}
+ .rs-art>svg{width:100%;height:100%;border-radius:12px}
+ .rs-confirm-grid{display:grid;grid-template-columns:210px minmax(0,1fr);gap:24px;height:100%}
+ .rs-account{display:flex;flex-direction:column;justify-content:center;gap:18px;padding:0;background:transparent;border-radius:22px}
+ .rs-account-person{display:flex;align-items:center;gap:12px}
+ .rs-account-person>span:last-child{display:flex;flex-direction:column;gap:5px;min-width:0}
+ .rs-account-person b{font-size:17px;font-weight:700}
+ .rs-account-person small,.rs-account-note{font-size:13px;color:var(--muted)}
+ .rs-account-note{margin-top:8px}
+ .rs-invitations{display:grid;grid-template-rows:20px auto auto 20px;gap:10px;align-content:start}
+ .rs-confirm-state{position:relative;width:84px;height:32px;flex:none}
+ .rs-confirm-action,.rs-confirm-mark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transition:opacity .28s ease,transform .45s var(--ease)}
+ .rs-confirm-action{background:var(--raised);border-radius:999px;font-size:13px;font-weight:600}
+ .rs-confirm-mark{opacity:0;transform:translateY(5px)}
+ .rs-confirm-state[data-done] .rs-confirm-action{opacity:0;transform:translateY(-5px);pointer-events:none}
+ .rs-confirm-state[data-done] .rs-confirm-mark{opacity:1;transform:translateY(0)}
+ .rs-claim-note{font-size:13px;color:var(--muted);line-height:1.5;padding-left:12px}
+ .rs-fee-grid{display:grid;grid-template-columns:250px minmax(0,1fr);gap:24px;height:100%}
+ .rs-order{padding:0;background:transparent;border-radius:22px;display:flex;flex-direction:column;gap:14px}
+ .rs-order-amount{font-size:30px;font-weight:700;letter-spacing:-.6px;line-height:1.3}
+ .rs-order-amount>span{font-size:14px;font-weight:600;color:var(--muted);letter-spacing:0}
+ .rs-order-line{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:13px}
+ .rs-order-line>span{color:var(--muted)}
+ .rs-fee-receipt{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:16px;padding-top:12px;border-top:1px solid var(--border);opacity:.35;transition:opacity .6s}
+ .rs-fee-receipt[data-in]{opacity:1}
+ .rs-fee-receipt>span{font-size:13px;color:var(--muted)}
+ .rs-fee-receipt>b{font-size:14px;white-space:nowrap}
+ .rs-allocation{display:grid;gap:10px;align-content:center}
+ .rs-allocation-row{will-change:transform;opacity:.55;transition:opacity .55s ease,transform .75s var(--ease);transform:translateY(3px)}
+ .rs-allocation-row[data-lit]{opacity:1;transform:translateY(0)}
+ .rs-allocation-row small{font-size:13px;font-weight:450;color:var(--muted)}
+ .rs-split{display:flex;gap:3px;height:7px;margin:3px 0;border-radius:99px;overflow:hidden}
+ .rs-split>span{background:var(--ink);transition:opacity .6s}
+ .rs-split>span:nth-child(2){opacity:.5;background:#888}
+ .rs-split>span:nth-child(3){background:#b4b4b8}
+ .rs-time-head{display:flex;align-items:center;justify-content:space-between;gap:20px;font-size:15px;font-weight:650}
+ .rs-time-head>.ss-count{font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}
+ .rs-timeline{margin:23px 0 20px}
+ .rs-time-rail{position:relative;height:5px;border-radius:99px;background:var(--raised)}
+ .rs-time-rail>span{display:block;height:100%;border-radius:inherit;background:var(--ink);transition:width 1.2s var(--ease)}
+ .rs-time-rail>i{position:absolute;top:-6px;bottom:-6px;width:1px;left:87.5%;background:var(--muted)}
+ .rs-time-labels{position:relative;display:flex;justify-content:space-between;margin-top:12px;font-size:13px;color:var(--muted)}
+ .rs-time-labels>b{position:absolute;left:87.5%;transform:translateX(-50%);font-weight:600;color:var(--ink)}
+ .rs-deadline-cases{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+ .rs-deadline-cases>div{min-width:0}
+ .rs-case-note{will-change:transform;font-size:13px;color:var(--muted);line-height:1.7;padding:12px 12px 0;opacity:0;transform:translateY(5px);transition:opacity .6s,transform .7s var(--ease)}
+ .rs-case-note[data-in]{opacity:1;transform:translateY(0)}
+ .rs-scene[data-layout=compact]{padding:20px}
+ .rs-scene[data-layout=compact] .rs-confirm-grid{display:flex;flex-direction:column;gap:16px}
+ .rs-scene[data-layout=compact] .rs-account{padding:0;background:transparent;display:block}
+ .rs-scene[data-layout=compact] .rs-account>.rs-kicker,.rs-scene[data-layout=compact] .rs-account-note{display:none}
+ .rs-scene[data-layout=compact] .rs-account-person{gap:12px}
+ .rs-scene[data-layout=compact] .rs-fee-grid{display:flex;flex-direction:column;gap:18px}
+ .rs-scene[data-layout=compact] .rs-order{padding:0;gap:12px;display:grid;grid-template-columns:1fr 1fr;align-items:center}
+ .rs-scene[data-layout=compact] .rs-order>.rs-kicker{grid-column:1/-1}
+ .rs-scene[data-layout=compact] .rs-order-amount{font-size:26px;grid-row:2/4;align-self:center}
+ .rs-scene[data-layout=compact] .rs-order-line{font-size:13px;gap:8px}
+ .rs-scene[data-layout=compact] .rs-fee-receipt{grid-column:1/-1}
+ .rs-scene[data-layout=compact] .rs-allocation{gap:8px}
+ .rs-scene[data-layout=compact] .rs-deadline-cases{grid-template-columns:1fr;gap:16px}
+ .rs-scene[data-layout=compact] .rs-time-labels>span:last-child{visibility:hidden}
+ .rs-scene[data-layout=compact] .rs-time-head{font-size:14px}
+ .rs-scene[data-layout=compact] .rs-case-note{padding-top:8px}
+}
+
+/* The invitations and timing comparison are flat lists in one shared surface. */
+.rule-story .rs .rs-confirm .rs-row,.rule-story .rs .rs-deadline .rs-row{background:transparent}

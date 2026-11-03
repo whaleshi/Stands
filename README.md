@@ -1,0 +1,66 @@
+# Stands.social 前端
+
+React 19 + TypeScript + Vite。支持 PC / H5、中文 / English、亮色 / 暗色。
+
+已参考 ayoo 接入 RainbowKit/wagmi 钱包、集中 API 请求层、PostgreSQL 原始事件索引服务及 PM2/Nginx 部署。配置、API 路径、验证与尚待 ABI 的部分见 [接入说明](docs/INTEGRATION.md)。默认 `demo` 保留本地演示；配置 `VITE_DATA_MODE=live` 和真实链参数后启用真实钱包与服务。
+
+## 本地启动
+
+需要 Node.js 22 或更新版本。
+
+```sh
+npm ci
+npm run dev
+```
+
+Vite 会在终端输出本地地址。生产构建与预览：
+
+```sh
+npm run build
+npm run preview
+```
+
+`dist/` 是可部署的静态产物。所有路由使用查询参数，部署到域名根目录即可，无需服务端路由重写。公开素材位于 `public/assets/`。
+
+## 页面
+
+- `/` 发现与代币列表
+- `/?page=create` 创建代币
+- `/?token=mira` 代币详情与交易
+- `/?page=profile` 个人中心、邀请与收入
+- `/?page=bridge` 跨链
+- `/?page=platform` 平台币行情、交易结构与回购账本
+- `/?page=rules` 完整规则与流程动画
+
+## 同事接入说明
+
+当前包含前端、只读 API 和索引基础设施。真实钱包已接入；Stands ABI、链部署、业务事件投影、X OAuth 及桥提供方仍待配置。以下本地状态描述适用于 `demo` 模式。
+
+- `src/product.tsx` 管理浏览器本地账户状态，`src/data.ts` 提供展示数据。上线接入时替换这些数据与交易入口，不能将本地状态当作链上凭证。
+- `src/domain.ts` 是发行、费用分配、报价与认领规则。新代币保存 `rulesVersion`；历史代币规则不可由前端升级覆盖。
+- `src/market.ts` 中 `HYPE_USD` 是静态展示汇率。接入行情时替换为带时间戳的可核对汇率及真实成交、持仓索引。
+- `src/Dialogs.tsx` 的钱包连接、X 关联及交易确认目前驱动本地状态。需要接入真实钱包签名、X 身份验证与链上交易回执。
+- `src/Bridge.tsx` 尚无桥提供方、余额及状态查询适配器。页面明确未开放，MAX 和提交禁用，不生成转账回执。接入后按真实资格开放提现领取。
+- `src/Platform.tsx` 保留完整平台币行情与交易布局。名称、简称、合约及官方池尚未提供，维持未发行、空行情、禁用交易。没有虚构平台币成交或回购回执。
+- 跨链仅传递返回上下文；创建草稿和交易输入保存在 `sessionStorage`。返回后仍需重新报价及确认。
+- `src/SharePoster.tsx` 在浏览器生成并下载 **1200 × 630 PNG**。X 分享通过 intent 交给用户编辑并发布，不自动发帖。
+- `src/rules-content.ts` 为完整中英文规则数据；`src/rules-scenes/` 为独立教学动画，不修改业务账本。
+
+## 检查
+
+```sh
+npm test
+npm run build
+```
+
+浏览器工作流检查位于 `checks/`，需安装 Google Chrome，并先在端口 4173 启动生产预览：
+
+```sh
+npm run preview -- --port 4173
+node checks/frontend-handoff.mjs
+node checks/release.mjs
+node checks/bridge.mjs
+node checks/rules-update.mjs
+```
+
+ZIP 包含源码、锁定依赖清单、素材和本次生产构建。不含 `node_modules`、Git 历史、个人账户资料、托管凭据或内部浏览器测试截图。

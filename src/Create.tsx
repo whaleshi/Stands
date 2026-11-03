@@ -1,0 +1,95 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowRight, Check } from "lucide-react";
+import { useI18n } from "./i18n";
+import { resolveIdentity } from "./data";
+import { quote, type CreateDraft, type Token, type Identity, type Quote } from "./domain";
+import { Artwork } from "./icons";
+import { Fact, Distribution } from "./ui";
+import { useProduct } from "./product";
+import TokenImageUpload from "./TokenImageUpload";
+import FeeSelect from "./FeeSelect";
+import { normalizeProjectLink, type ProjectLinkKind } from "./project-links";
+import type { OpenSheet } from "./actions";
+const blank = { name: "", symbol: "", description: "", image: undefined as string | undefined, mode: "invite" as "self" | "invite", modeChosen: false, handle: "", buyTax: 1, sellTax: 1, first: "", x: "", telegram: "", website: "" };
+type Fields = typeof blank;
+function loadDraft(): Fields {
+  try {
+    const data = JSON.parse(sessionStorage.getItem("stands-create-draft") || "null");
+    if (!data || typeof data.name !== "string") return blank;
+    // Migrate an untouched old default; keep intentional choices and existing work.
+    const hasWork = ["name", "symbol", "description", "image", "handle", "first", "x", "telegram", "website"].some(key => !!data[key]) || (data.buyTax != null && data.buyTax !== 1) || (data.sellTax != null && data.sellTax !== 1);
+    return { ...blank, ...data, mode: data.mode === "self" && (hasWork || data.modeChosen) ? "self" : "invite" };
+  } catch { return blank; }
+}
+export default function Create({ open, onBridge }: { open: OpenSheet; onBridge: () => void }) {
+  const { t, n, compact, error } = useI18n(), { store, wallet } = useProduct();
+  const [fields, setFields] = useState(loadDraft), [target, setTarget] = useState<Identity | undefined>(() => resolveIdentity(loadDraft().handle));
+  const [imageBusy, setImageBusy] = useState(false), [issue, setIssue] = useState(""), [resolved, setResolved] = useState(false), [consent, setConsent] = useState(false);
+  useEffect(() => { try { sessionStorage.setItem("stands-create-draft", JSON.stringify(fields)); } catch {} }, [fields]);
+  const set = <K extends keyof Fields>(key: K, value: Fields[K]) => { setFields(f => ({ ...f, [key]: value })); setIssue(""); };
+  function resolve() { const identity = resolveIdentity(fields.handle); setTarget(identity); setResolved(true); return identity; }
+  const initial = Math.max(0, Number(fields.first) || 0);
+  let initialQuote: Quote | undefined;
+  try { if (initial) initialQuote = quote({ sold: 0, buyTax: fields.buyTax, sellTax: fields.sellTax } as Token, "buy", initial, 1); } catch {}
+  function submit(e: FormEvent) {
+    e.preventDefault(); setIssue("");
+    if (!fields.name.trim() || !/^[A-Z0-9]{1,12}$/.test(fields.symbol)) { setIssue("fields"); return; }
+    const identity = fields.mode === "invite" ? resolve() : undefined;
+    if (fields.mode === "invite" && !identity) { setIssue("resolveX"); return; }
+    if (!Number.isFinite(Number(fields.first)) || Number(fields.first) < 0) { setIssue("amount"); return; }
+    if (!consent) { setIssue("consent"); return; }
+    const links: Partial<Record<ProjectLinkKind, string>> = {};
+    for (const key of ["x", "telegram", "website"] as const) {
+      try { links[key] = normalizeProjectLink(fields[key], key); }
+      catch { setIssue(key === "x" ? "projectX" : key === "telegram" ? "projectTelegram" : "projectWebsite"); return; }
+    }
+    if (initial > 0 && !initialQuote) { setIssue("liquidity"); return; }
+    const draft: CreateDraft = { name: fields.name, symbol: fields.symbol, description: fields.description, image: fields.image,
+      mode: fields.mode, target: identity, buyTax: fields.buyTax, sellTax: fields.sellTax, initialBuy: initial,
+      xUrl: links.x, telegramUrl: links.telegram, websiteUrl: links.website };
+    open({ type: "create", draft });
+  }
+  return <div className="create-page">
+    <div className="page-heading"><h1>{t("创建代币", "Create a token")}</h1><button className="text-button" onClick={() => open({ type: "rules" })}>{t("玩法规则", "How it works")} <ArrowRight size={15}/></button></div>
+    <div className="create-grid">
+      <form className="panel create-form release-form" onSubmit={submit}>
+        <fieldset><legend>{t("发行模式", "Launch mode")}</legend>
+          <div className="mode-options" role="radiogroup" aria-label={t("发行模式", "Launch mode")}>
+            {(["self", "invite"] as const).map(mode => <button type="button" role="radio" aria-checked={fields.mode === mode} className={fields.mode === mode ? "chosen" : ""} key={mode} onClick={() => { setFields(f => ({ ...f, mode, modeChosen: true })); setIssue(""); }}><b>{mode === "self" ? t("自主发行", "Self-launch") : t("邀请本人站台", "Invite an endorser")}</b><span>{mode === "self" ? t("创建者 10% · 平台 30% · 回购 60%", "Creator 10% · Operations 30% · Buyback 60%") : t("创建者 5% · 本人 45% · 平台 30% · 回购 20%", "Creator 5% · Endorser 45% · Operations 30% · Buyback 20%")}</span>{fields.mode === mode && <Check size={16}/>}</button>)}
+          </div>
+        </fieldset>
+        <div className="form-two"><label>{t("代币名称", "Token name")}<input required maxLength={40} value={fields.name} onChange={e => set("name", e.target.value)} placeholder={t("为你的项目取名", "Name your project")}/></label>
+          <label>{t("代币简称", "Symbol")}<input required maxLength={12} pattern="[A-Za-z0-9]{1,12}" value={fields.symbol} onChange={e => set("symbol", e.target.value.toUpperCase())} placeholder="STAND" autoCapitalize="characters"/></label></div>
+        <TokenImageUpload value={fields.image} onChange={value => set("image", value)} onBusyChange={setImageBusy}/>
+        <label className="description-field"><span className="field-caption">{t("简介", "Description")}<span className="optional">{t("选填", "Optional")}</span></span><textarea rows={3} maxLength={280} value={fields.description} onChange={e => set("description", e.target.value)} placeholder={t("介绍一下这个代币", "What is this token about?")}/><small className="counter">{fields.description.length}/280</small></label>
+        {fields.mode === "invite" && <fieldset><legend>{t("站台对象", "Endorser")}</legend>
+          <div className="resolve-input"><input aria-label={t("站台对象 X 账号", "Endorser X account")} autoComplete="off" value={fields.handle} placeholder="@kai_builds" required onChange={e => { set("handle", e.target.value); setTarget(undefined); setResolved(false); }}/><button type="button" className="secondary" onClick={resolve}>{t("核对账号", "Look up")}</button></div>
+          <div className="account-suggestions">{["kai_builds", "mira_studio", "boz"].map(handle => <button type="button" key={handle} onClick={() => { set("handle", handle); setTarget(resolveIdentity(handle)); setResolved(true); }}>@{handle}</button>)}</div>
+          {target ? <div className="resolved-person"><Artwork kind={target.art} color={target.color}/><span><b>{target.name}</b><small>@{target.handle}</small></span><Check size={17}/></div> : resolved && <p className="field-error" role="alert">{error("resolveX")}</p>}
+          <small>{t("按 X 用户 ID 绑定；项目 X 链接单独填写。", "Bound to the X user ID. The project X link is separate.")}</small>
+        </fieldset>}
+        <fieldset className="project-links-fields"><legend>{t("项目链接", "Project links")} <span>{t("选填", "Optional")}</span></legend><div className="project-link-inputs">
+          {(["x", "telegram", "website"] as const).map(kind => <label key={kind}><span className="project-link-label">{kind === "x" ? "X" : kind === "telegram" ? "Telegram" : t("网站", "Website")}</span><input value={fields[kind]} onChange={e => set(kind, e.target.value)} placeholder={kind === "x" ? "https://x.com/yourproject" : kind === "telegram" ? "https://t.me/yourcommunity" : "https://your.site"}/></label>)}
+        </div></fieldset>
+        <fieldset><legend>{t("交易费率", "Trading fees")}</legend><div className="form-two fee-fields">
+          {(["buyTax", "sellTax"] as const).map(key => <FeeSelect key={key} label={key === "buyTax" ? t("买入费率", "Buy fee") : t("卖出费率", "Sell fee")} value={fields[key]} onChange={value => set(key, value)}/>)}
+        </div><small>{t("创建后固定；无额外终端费，普通转账不收税。", "Fixed after launch. No extra terminal fee or transfer tax.")}</small></fieldset>
+        <label><span className="field-caption">{t("创建时首买", "Initial buy")} <span className="optional">{t("选填", "Optional")}</span></span><div className="unit-input"><input type="number" min="0" step="any" value={fields.first} onChange={e => set("first", e.target.value)} placeholder="0"/><span>HYPE</span></div>
+          {initialQuote && <small>{t("预计获得 ", "Est. receive ")}{compact(initialQuote.quantity)} {fields.symbol || t("枚", "tokens")} · {t("买入费 ", "Fee ")}{n(initialQuote.fee, 4)} HYPE</small>}
+          <small>{t("仅创建时这笔首买豁免 1% 额度，仍收取买入费。", "Only this initial buy is exempt from the 1% opening cap. Buy fees still apply.")}</small>
+        </label>
+        <label className="consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/><span>{t("我确认发行模式、对象和费率创建后不可修改。", "I understand the mode, endorser and fees cannot be changed after launch.")}</span></label>
+        {issue && <p role="alert" className="field-error">{error(issue)}</p>}
+        <button className="primary wide" type="submit" disabled={imageBusy}>{imageBusy ? t("图片处理中…", "Processing image…") : t("预览并创建", "Review launch")}<ArrowRight size={17}/></button>
+      </form>
+      <aside className="create-preview"><section className="panel launch-preview">
+        <Artwork kind="brand" color="#eee" image={fields.image}/><h2>{fields.name || t("你的代币", "Your token")}</h2><p className="muted">{"$" + (fields.symbol || "TOKEN")}</p>
+        <dl className="facts"><Fact label={t("网络", "Network")}>Elysium</Fact><Fact label={t("总供应量", "Total supply")}>1,000,000,000</Fact><Fact label={t("首买前 FDV", "Pre-buy FDV")}>60 HYPE</Fact><Fact label={t("开盘单价", "Opening price")}>0.00000006 HYPE</Fact><Fact label={t("创建费", "Creation fee")}>0 HYPE</Fact><Fact label={t("首买 + 预计 Gas", "Initial buy + est. gas")}>{n(initial + .00012, 5)} HYPE</Fact><Fact label={t("钱包余额", "Wallet balance")}>{wallet ? n(store.balance, 4) + " HYPE" : "—"}</Fact></dl>
+        <button type="button" className="bridge-entry" onClick={onBridge}>{t("充值 HYPE", "Deposit HYPE")}<ArrowRight size={14}/></button>
+        <h3>{t("手续费分配", "Fee distribution")}</h3><Distribution mode={fields.mode}/>
+        <p className="micro">{t("单边代币流动性 · V4 官方池 · LP 锁定", "Token-only initial liquidity · Official V4 pool · Locked LP")}</p>
+        {fields.mode === "invite" && <p className="micro">{t("7 天内确认可获得暂存的 45%；超时全部转入回购，之后确认只获得未来份额。", "Endorse within 7 days to receive the held 45% share. After expiry, past rewards go to buyback; later endorsement earns future fees only.")}</p>}
+      </section></aside>
+    </div>
+  </div>;
+}
