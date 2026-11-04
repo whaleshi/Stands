@@ -30,7 +30,8 @@ export function createRpcPool(urls,{chainId,genesisHash,minIntervalMs=250,cooldo
         }
         const result=await raw(node,method,params);
         // A lagging fallback must not move the observed head backwards by a large range.
-        if(method==='eth_blockNumber') {const head=BigInt(result);if(head+64n<highest)throw Object.assign(Error('RPC node is behind the observed head'),{retryable:true});if(head>highest)highest=head;}
+        if(method==='eth_getBlockByNumber'&&result===null)throw Object.assign(Error('RPC block not found'),{retryable:true});
+        if(method==='eth_blockNumber'||(method==='eth_getBlockByNumber'&&params?.[0]==='latest'&&result?.number)) {const head=BigInt(method==='eth_blockNumber'?result:result.number);if(head<highest)throw Object.assign(Error('RPC node is behind the observed head'),{retryable:true});if(head>highest)highest=head;}
         node.failures=0;cursor=index;return result;
       }catch(error){
         if(!transient(error))throw error;

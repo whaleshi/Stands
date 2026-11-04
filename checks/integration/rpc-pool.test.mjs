@@ -41,3 +41,14 @@ test('network failure fails over; concurrent callers are bounded to one in-fligh
  await Promise.all(Array.from({length:10},()=>s.pool.request({method:'eth_blockNumber'})));
  assert.equal(max,1);assert.equal(s.events[0].reason,'unavailable');
 });
+
+test('lagging or missing block responses fail over instead of triggering a reorg',async()=>{
+ let phase=0;
+ const s=setup((url,m,params)=>{
+  if(m==='eth_blockNumber')return ok(phase===0?'0x200':url.includes('one')?'0x100':'0x201');
+  if(m==='eth_getBlockByNumber'&&params[0]!=='0x0')return url.includes('two')?ok(null):ok({hash:genesis,number:'0x200'});
+ });
+ await s.pool.request({method:'eth_blockNumber'});phase=1;
+ assert.equal(await s.pool.request({method:'eth_blockNumber'}),'0x201');
+ await assert.rejects(s.pool.request({method:'eth_getBlockByNumber',params:['0x201',false]}),e=>e.name==='RpcUnavailableError');
+});
