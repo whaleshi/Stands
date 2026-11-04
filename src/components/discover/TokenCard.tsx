@@ -30,8 +30,13 @@ export function TokenCard({ token: p, now, onClick }: { token: Token|TokenSummar
         <div className="card-meta">{p.target?<p className="card-person">{t('邀请','For')} {xUrl?<a className="card-x-account" href={xUrl} target="_blank" rel="noopener noreferrer" title={accountLabel} onClick={e=>e.stopPropagation()}><b>{accountLabel}</b><Status token={p} now={now} compact/></a>:<><b>{accountLabel}</b><Status token={p} now={now} compact/></>}</p>:<><p className="card-person">{t('创建者','By')} <b>{p.creatorName}</b></p><Status token={p} now={now} compact/></>}</div>
       </div>
     </div>
-    <div className="card-market"><span>MC <b>{usdCompact(marketCapUsd(p, hypeUsd))}</b></span><span>{t("买", "Buy")} {p.buyTax}% <i>·</i> {t("卖", "Sell")} {p.sellTax}%</span></div>
-    <div className="card-metrics"><div><span>{label}</span><strong title={platform?undefined:n(value, 4) + " HYPE"}>{platform?usdPrice(market?hypePerToken(market.sqrtPriceX96).times(hypeUsd):NaN):usdCompact(bn(value).times(hypeUsd))}</strong></div>
+    <div className="card-market">
+      {platform ? <span>MC <b>{usdCompact(marketCapUsd(p, hypeUsd))}</b></span> :
+        <span>{label} <b title={n(value, 4) + " HYPE"}>{usdCompact(bn(value).times(hypeUsd))}</b></span>}
+      <span>{t("买", "Buy")} {p.buyTax}% <i>·</i> {t("卖", "Sell")} {p.sellTax}%</span>
+    </div>
+    <div className="card-metrics">
+      <div><span>{platform ? label : "MC"}</span><strong>{platform ? usdPrice(market ? hypePerToken(market.sqrtPriceX96).times(hypeUsd) : NaN) : usdCompact(marketCapUsd(p, hypeUsd))}</strong></div>
       <div><span>{t("24h 成交额", "24h volume")}</span><b title={n(tokenVolumeHype(p), 4) + " HYPE"}>{usdCompact(tokenVolumeHype(p).times(hypeUsd))}</b></div></div>
     <div className="card-footer"><span>{relative(p.createdAt, now)}</span><span className={change > 0 ? "positive" : change < 0 ? "negative" : "muted"}>{!Number.isFinite(change)?"—":(change>0?"+":"")+n(change)+"%"} <ArrowUpRight size={12}/></span></div>
   </motion.article>;
