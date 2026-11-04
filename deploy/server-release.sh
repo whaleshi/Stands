@@ -30,6 +30,7 @@ mv -Tf "$BASE/current-next" "$BASE/current"
 sudo -n install -m 0644 deploy/nginx.conf /etc/nginx/sites-available/stands
 sudo -n ln -sfn /etc/nginx/sites-available/stands /etc/nginx/sites-enabled/stands
 sudo -n nginx -t
+sudo -n install -m 0755 deploy/certbot-stands-reload.sh /etc/letsencrypt/renewal-hooks/deploy/stands-nginx-reload
 # Stop legacy Stands units before PM2 starts, especially the signing Keeper.
 for service in api indexer keeper; do
   if systemctl cat "stands-$service.service" >/dev/null 2>&1; then
