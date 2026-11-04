@@ -1,12 +1,14 @@
 {
-  "source": "Stands-Platform-Fees-Handoff-2026-11-04",
+  "source": "Stands-Universal-V4-Handoff-2026-11-04",
   "files": {
+    "IUniversalRouter.json": "7652cfd8f2e127045a298be281b7995576888d7dfe17a67350ba903f3cf39389",
+    "IV4Quoter.json": "d9e66d4c90c0caf5502a17b4497736b86771f46e4e05ae0c2daec699b1bc934d",
     "LocalCreate2.json": "b1615a2fb8ef84f34678e832d26ef95302f2666c2024ae7f4853d80c064596f1",
     "PoolManager.json": "83db8be4e85c7d37e0551191c8326ff1b715f6946bc7dabc8e039f6727092f38",
     "StandsAccess.json": "c4f96856d9d5a9cf8f84170eadb12aa848dfee6fe9cea57e2d38f256699b788e",
     "StandsBoxaAdapter.json": "ffc0ed96a39c092b49f22a4b3c1c2d7a1e4519b6c1d7a1493704cef8f57f5cf6",
-    "StandsBuyback.json": "40db167d3e14ba894273492c3f14199453ac3c6cc1b4d36572d0c5828c90e016",
-    "StandsFactory.json": "e7d6f6a98c56499cb9710175be59644702424e10263ec169421918824959a21d",
+    "StandsBuyback.json": "1ed66cf4f7731d34d614a098c296ef2edf3b6adb8085215cf7c3766430cd731a",
+    "StandsFactory.json": "3e9346c66c435fe873339f3c4e155cd40dc4c7d6f63649c9377e9a400e8097bf",
     "StandsHook.json": "6ea24cea7f8bbab2b50fd5a32c3114921f2e04f4e24cff99b44b2afa9f1e520f",
     "StandsLPVault.json": "68edce299311eb1b19e2fcfd2325ca5e389d5f1752486157f7d8ba37159bdb8e",
     "StandsRevenue.json": "14d082a8b7f6290d2c85e403b52fd605f75eae1d48229b032f1fea5a95ba8b0d",

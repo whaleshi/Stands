@@ -1,7 +1,7 @@
 import { launchHistory } from '../../server/launch-history';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { encodeAbiParameters, encodeEventTopics, hashTypedData, parseEther, verifyTypedData, zeroAddress, type PublicClient, type WalletClient, type Hex } from 'viem';
+import { decodeAbiParameters, encodeAbiParameters, encodeEventTopics, hashTypedData, parseEther, verifyTypedData, zeroAddress, type PublicClient, type WalletClient, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { abis, endorsementTypedData, stands } from '../../src/lib/contracts';
 import { claimStandsFees, createStandsToken, quoteStands, slippageMinimum, swapStands, type Launch } from '../../src/lib/stands-client';
@@ -17,7 +17,7 @@ function fixture() {
  const requests:Record<string,unknown>[]=[],writes:Record<string,unknown>[]=[],reads:string[]=[];
  const receipt={status:'success',transactionHash:tx,logs:[{address:stands.addresses.factory,data:launchData,topics:launchTopics}]};
  const client={getChainId:async()=>99901,getBlock:async()=>({hash:stands.genesisHash,number:20n,timestamp:BigInt(Math.floor(Date.now()/1000))}),readContract:async(p:{functionName:string})=>{reads.push(p.functionName);return p.functionName==='poolKey'?key:0n},
- simulateContract:async(p:Record<string,unknown>)=>{requests.push(p);return{request:p,result:p.functionName==='quoteExactInput'?[1000n,100n,123n]:1n}},waitForTransactionReceipt:async(p:{confirmations:number;pollingInterval:number})=>{assert.equal(p.confirmations,1);assert.equal(p.pollingInterval,1000);return receipt}} as unknown as PublicClient;
+ simulateContract:async(p:Record<string,unknown>)=>{requests.push(p);return{request:p,result:p.functionName==='quoteExactInput'?[1000n,100n,123n]:p.functionName==='quoteExactInputSingle'?[1000n,50000n]:1n}},waitForTransactionReceipt:async(p:{confirmations:number;pollingInterval:number})=>{assert.equal(p.confirmations,1);assert.equal(p.pollingInterval,1000);return receipt}} as unknown as PublicClient;
  const wallet={account:walletAccount,chain:{id:99901},getChainId:async()=>99901,getAddresses:async()=>[walletAccount.address],writeContract:async(p:Record<string,unknown>)=>{writes.push(p);return tx}} as unknown as WalletClient;
  return{client,wallet,requests,writes,reads,receipt};
 }
@@ -30,12 +30,45 @@ test('creation uses exact X ID and basis points; launch ID comes from a confirme
  await assert.rejects(createStandsToken(f.client,f.wallet,{name:'x',symbol:'X',metadataURI,targetXId:'0',buyPercent:1,sellPercent:1,initialBuy:'0.001',firstBuyMinOut:0n}),/amount/);
 });
 test('router quotes are eth_call simulations; sell approvals use exact amount and Router spender',async()=>{
+ const original=stands.uniswapV4;stands.uniswapV4=undefined;
+ try {
  const f=fixture();const q=await quoteStands(f.client,walletAccount.address,1n,true,100n);
  assert.equal(f.writes.length,0);assert.equal(q.output,1000n);assert.equal(slippageMinimum(q.output,100),990n);
  await swapStands(f.client,f.wallet,1n,false,parseEther('1'),1n,BigInt(Math.floor(Date.now()/1000)+300));
  assert.equal(f.writes[0].address,launch.token);assert.equal(f.writes[0].functionName,'approve');assert.deepEqual(f.writes[0].args,[stands.addresses.router,parseEther('1')]);
  assert.equal(f.writes[1].address,stands.addresses.router);assert.equal(f.writes[1].value,0n);
  assert.throws(()=>slippageMinimum(1n,100),/amount/);
+ } finally { stands.uniswapV4=original; }
+});
+test('Universal V4 deployment quotes with the user and sells with bounded Permit2 approvals',async()=>{
+ const original=stands.uniswapV4;
+ const permit2='0x000000000022D473030F116dDEE9F6B43aC78BA3',quoter='0x379F556c5a748BD7Cc9baF0F7A344094Ac1814f5';
+ stands.uniswapV4={router:{address:stands.addresses.router},quoter:{address:quoter},permit2:{address:permit2}};
+ try {
+   const f=fixture();
+   const read=async({functionName,address}:{functionName:string;address:string})=>
+     functionName==='poolKey'?key:address===permit2?[0n,0,0]:0n;
+   (f.client as unknown as {readContract:typeof read}).readContract=read;
+   const deadline=BigInt(Math.floor(Date.now()/1000)+300);
+   const q=await quoteStands(f.client,walletAccount.address,1n,false,100n,deadline);
+   assert.equal(q.output,1000n);
+   assert.equal(f.requests[0].address,quoter);
+   assert.equal(f.requests[0].account,walletAccount.address);
+   assert.equal(f.writes.length,0);
+   await swapStands(f.client,f.wallet,1n,false,100n,990n,deadline);
+   assert.deepEqual(f.writes.map(({address,functionName})=>[address,functionName]),[
+     [launch.token,'approve'],[permit2,'approve'],[stands.addresses.router,'execute'],
+   ]);
+   assert.deepEqual(f.writes[0].args,[permit2,100n]);
+   assert.deepEqual(f.writes[1].args,[launch.token,stands.addresses.router,100n,Number(deadline)]);
+   const [command,[input]]=f.writes[2].args as [Hex,Hex[],bigint];
+   const [actions,params]=decodeAbiParameters([{type:'bytes'},{type:'bytes[]'}],input);
+   assert.equal(command,'0x10');
+   assert.equal(actions,'0x060c0f');
+   assert.deepEqual(decodeAbiParameters([{type:'address'},{type:'uint256'}],params[1]),[launch.token,100n]);
+   assert.deepEqual(decodeAbiParameters([{type:'address'},{type:'uint256'}],params[2]),[zeroAddress,990n]);
+   assert.equal(f.writes[2].value,0n);
+ } finally { stands.uniswapV4=original; }
 });
 test('chain mismatch and reverted receipts cannot produce a successful claim',async()=>{
  const f=fixture();(f.wallet as unknown as {getChainId:()=>Promise<number>}).getChainId=async()=>1;

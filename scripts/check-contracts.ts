@@ -12,7 +12,19 @@ await Promise.all(['factory','hook','revenue','buyback','router'].map(async key=
 const [count,signer,epoch,signingEnabled,paused,sourceCount]=await Promise.all([
  read(stands.addresses.factory,abis.factory,'launchCount'),read(stands.addresses.access,abis.access,'identitySigner'),read(stands.addresses.access,abis.access,'signerEpoch'),read(stands.addresses.access,abis.access,'identitySigningEnabled'),read(stands.addresses.access,abis.access,'newLaunchPaused'),read(stands.addresses.revenue,abis.revenue,'BUYBACK_SOURCE_COUNT'),
 ]);
-if(sourceCount!==5n)throw new Error('Platform-fees deployment requires five buyback sources');
+if(sourceCount!==5n)throw new Error('Universal V4 requires five buyback sources');
+const bindings=[
+ ['factory','manager','manager'],['factory','router','router'],['factory','quoter','quoter'],
+ ['buyback','manager','manager'],['buyback','router','router'],['buyback','quoter','quoter'],
+] as const;
+for(const [contract,method,target] of bindings){
+ const abi=abis[contract];
+ if(!abi.some(item=>item.type==='function'&&item.name===method))continue;
+ const actual=await read(stands.addresses[contract],abi,method);
+ if(String(actual).toLowerCase()!==stands.addresses[target].toLowerCase())throw new Error('Universal V4 binding mismatch: '+contract+'.'+method);
+}
+const routerManager=await read(stands.addresses.router,[{type:'function',name:'poolManager',stateMutability:'view',inputs:[],outputs:[{type:'address'}]}],'poolManager');
+if(String(routerManager).toLowerCase()!==stands.addresses.manager.toLowerCase())throw new Error('Universal Router Manager mismatch');
 const typed=endorsementTypedData({launchId:1n,targetXId:1n,recipientWallet:stands.addresses.factory,nonce:0n,deadline:block.timestamp+300n,signerEpoch:epoch as bigint});
 const digest=await read(stands.addresses.revenue,abis.revenue,'endorsementDigest',[typed.message]);
 if(digest!==hashTypedData(typed))throw new Error('Endorsement digest mismatch');

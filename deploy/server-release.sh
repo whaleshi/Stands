@@ -21,7 +21,8 @@ export PATH="$BASE/shared/node/bin:$PATH"
 export npm_config_cache="$BASE/shared/npm-cache"
 npm ci --no-audit --no-fund
 npm run typecheck:server
-npm run build
+# Bound the build heap so this shared host retains memory for its other projects.
+NODE_OPTIONS="--max-old-space-size=2048" npm run build
 npm run indexer:migrate
 node_modules/.bin/tsx scripts/validate-server.ts
 ln -sfn "$RELEASE" "$BASE/current-next"

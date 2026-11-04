@@ -16,6 +16,13 @@ export const stands = {
   deploymentBlock: BigInt(deployment.deploymentBlock),
   addresses: deployment.addresses as Record<keyof typeof deployment.addresses, Address>,
   codeHashes: deployment.codeHashes,
+  uniswapV4: (deployment as typeof deployment & {
+    uniswapV4?: {
+      router: { address: Address };
+      quoter: { address: Address };
+      permit2: { address: Address };
+    };
+  }).uniswapV4,
 };
 export const abis = { factory, access, revenue, router, hook, token, buyback, vault, manager, boxaAdapter } as Record<'factory'|'access'|'revenue'|'router'|'hook'|'token'|'buyback'|'vault'|'manager'|'boxaAdapter', Abi>;
 export const endorsementTypes = { Endorsement: [

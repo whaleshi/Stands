@@ -25,7 +25,7 @@
       {
         "name": "router_",
         "type": "address",
-        "internalType": "contract StandsRouter"
+        "internalType": "contract IUniversalRouter"
       }
     ],
     "stateMutability": "nonpayable"
@@ -369,7 +369,7 @@
       {
         "name": "",
         "type": "address",
-        "internalType": "contract StandsRouter"
+        "internalType": "contract IUniversalRouter"
       }
     ],
     "stateMutability": "view"
@@ -481,6 +481,11 @@
   {
     "type": "error",
     "name": "CreationPaused",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidAmount",
     "inputs": []
   },
   {

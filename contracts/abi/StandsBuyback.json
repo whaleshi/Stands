@@ -20,7 +20,7 @@
       {
         "name": "router_",
         "type": "address",
-        "internalType": "contract IStandsRouter"
+        "internalType": "contract IUniversalRouter"
       }
     ],
     "stateMutability": "nonpayable"
@@ -377,7 +377,7 @@
       {
         "name": "",
         "type": "address",
-        "internalType": "contract IStandsRouter"
+        "internalType": "contract IUniversalRouter"
       }
     ],
     "stateMutability": "view"
@@ -457,6 +457,25 @@
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "unlockCallback",
+    "inputs": [
+      {
+        "name": "data",
+        "type": "bytes",
+        "internalType": "bytes"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes",
+        "internalType": "bytes"
+      }
+    ],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "event",
@@ -627,6 +646,11 @@
   },
   {
     "type": "error",
+    "name": "InvalidAmount",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "InvalidConfiguration",
     "inputs": []
   },
@@ -649,6 +673,17 @@
     "type": "error",
     "name": "PriceImpactExceeded",
     "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "QuoteResult",
+    "inputs": [
+      {
+        "name": "output",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
   },
   {
     "type": "error",

@@ -3,6 +3,7 @@ import { bn, BigNumber } from './number';
 import { createPublicClient, defineChain, decodeEventLog, fallback, http, keccak256, parseEther, type Address, type Hex, type PublicClient, type WalletClient } from 'viem';
 import { abis, stands, type Endorsement } from './contracts';
 import {isIpfsCid} from './ipfs';
+import { MAX_SWAP_AMOUNT, permit2Abi, universalRouterAbi, universalSwapInput, v4QuoterAbi } from './uniswap-v4';
 export type Launch = { token: Address; dev: Address; vault: Address; poolId: Hex; createdAt: bigint; targetXId: bigint; buyBps: number; sellBps: number; mode: number };
 export type PoolKey = { currency0: Address; currency1: Address; fee: number; tickSpacing: number; hooks: Address };
 export const createStandsClient = (urls: readonly string[] = ['https://rpc.eleos.fun', 'https://rpc.thekleos.xyz/rpc']) => createPublicClient({chain:defineChain({id:stands.chainId,name:'Elysium',nativeCurrency:{name:'HYPE',symbol:'HYPE',decimals:18},rpcUrls:{default:{http:[...urls]}},contracts:{multicall3:{address:MULTICALL3_ADDRESS}}}),batch:{multicall:MULTICALL_BATCH}, transport: fallback(urls.map(url => http(url, { timeout: 6000, retryCount: 0 }))) });
@@ -30,6 +31,18 @@ export function slippageMinimum(output: bigint, bps: number) {
 export async function quoteStands(client: PublicClient, account: Address, id: bigint, buy: boolean, amount: bigint, deadline = shortDeadline()) {
   if (amount <= 0n) throw new Error('amount');
   const key = await readPoolKey(client, id);
+  if (stands.uniswapV4) {
+    if (amount > MAX_SWAP_AMOUNT) throw new Error('amount');
+    const { result: [output] } = await client.simulateContract({
+      address: stands.uniswapV4.quoter.address,
+      abi: v4QuoterAbi,
+      functionName: 'quoteExactInputSingle',
+      args: [{ poolKey: key, zeroForOne: buy, exactAmount: amount, hookData: '0x' }],
+      account,
+    });
+    if (output <= 0n) throw new Error('liquidity');
+    return { output, input: amount, key, buy, amount, deadline };
+  }
   const result = await client.simulateContract({ address: stands.addresses.router, abi: abis.router, functionName: 'quoteExactInput', args: [key, buy, amount, 0n, deadline], account });
   const [output, input, sqrtPriceAfter] = result.result as readonly [bigint, bigint, bigint];
   if (output <= 0n || input <= 0n) throw new Error('liquidity');
@@ -70,6 +83,24 @@ export async function createStandsToken(client: PublicClient, wallet: WalletClie
 export async function swapStands(client: PublicClient, wallet: WalletClient, id: bigint, buy: boolean, amount: bigint, minimumOut: bigint, deadline: bigint) {
   if (!wallet.account || minimumOut <= 0n || amount <= 0n || deadline <= BigInt(Math.floor(Date.now() / 1000))) throw new Error('quoteChanged');
   const key = await readPoolKey(client, id);
+  if (stands.uniswapV4) {
+    const router = stands.uniswapV4.router.address;
+    if (router.toLowerCase() !== stands.addresses.router.toLowerCase()) throw new Error('contractCodeMismatch');
+    const input = universalSwapInput(key, buy, amount, minimumOut);
+    if (!buy) {
+      const permit2 = stands.uniswapV4.permit2.address;
+      const account = wallet.account.address;
+      const [allowance, [permitAllowance, permitExpiration]] = await Promise.all([
+        client.readContract({ address: key.currency1, abi: abis.token, functionName: 'allowance', args: [account, permit2] }) as Promise<bigint>,
+        client.readContract({ address: permit2, abi: permit2Abi, functionName: 'allowance', args: [account, key.currency1, router] }),
+      ]);
+      if (allowance < amount) await executeStands(client, wallet, key.currency1, abis.token, 'approve', [permit2, amount]);
+      if (permitAllowance < amount || BigInt(permitExpiration) < deadline) {
+        await executeStands(client, wallet, permit2, permit2Abi, 'approve', [key.currency1, router, amount, Number(deadline)]);
+      }
+    }
+    return executeStands(client, wallet, router, universalRouterAbi, 'execute', ['0x10', [input], deadline], buy ? amount : 0n);
+  }
   if (!buy) {
     const allowance = await client.readContract({ address: key.currency1, abi: abis.token, functionName: 'allowance', args: [wallet.account.address, stands.addresses.router] }) as bigint;
     if (allowance < amount) await executeStands(client, wallet, key.currency1, abis.token, 'approve', [stands.addresses.router, amount]);

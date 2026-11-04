@@ -3,6 +3,7 @@ import {processReadModel,rebuildReadModel} from './processor';
 import {createStandsClient} from '../src/lib/stands-client';
 import {createRpcPoolTransport} from '../shared/rpc-pool.mjs';
 import {MULTICALL_BATCH} from '../src/config/multicall';
+import {stands} from '../src/lib/contracts';
 import { createHash } from 'node:crypto';
 import { createPublicClient, decodeEventLog, isAddress, type Address } from 'viem';
 import type { Pool, PoolClient } from 'pg';
@@ -85,12 +86,23 @@ export async function indexOnce(pool: Pool, d: Deployment, confirmations: number
     if (d.factoryAddress) {
       rangeLogs = await rpc.getLogs({address:d.addresses,fromBlock:from,toBlock:end});
       const discovered = new Set<string>();
+      const poolIds = new Set<string>();
       const known = await db.query("SELECT args FROM stands_events WHERE deployment_id=$1 AND address=$2 AND event_name='LaunchCreated'",[d.deploymentId,d.factoryAddress.toLowerCase()]);
-      const add = (args: Record<string,unknown>) => { for(const key of ['token','vault']) if(typeof args[key]==='string' && isAddress(args[key]))discovered.add(args[key].toLowerCase()); };
+      const add = (args: Record<string,unknown>) => {
+        for(const key of ['token','vault']) if(typeof args[key]==='string' && isAddress(args[key]))discovered.add(args[key].toLowerCase());
+        if(typeof args.poolId==='string' && /^0x[0-9a-f]{64}$/i.test(args.poolId))poolIds.add(args.poolId.toLowerCase());
+      };
       for(const row of known.rows)add(row.args);
       for(const log of rangeLogs) {
         if(log.address.toLowerCase()!==d.factoryAddress.toLowerCase())continue;
         try { const event=decodeEventLog({abi:d.abi,data:log.data,topics:log.topics});if(event.eventName==='LaunchCreated')add(event.args as unknown as Record<string,unknown>); }catch{}
+      }
+      // The official Manager is shared with other projects. Keep only this Factory's pools,
+      // including pools discovered later in the same batch (first-buy swaps precede LaunchCreated).
+      if (isStandsDeployment(d)) {
+        const manager=stands.addresses.manager.toLowerCase();
+        rangeLogs=rangeLogs.filter(log=>log.address.toLowerCase()!==manager
+          || (log.topics[1]!==undefined && poolIds.has(log.topics[1].toLowerCase())));
       }
       const core=new Set(d.addresses.map(a=>a.toLowerCase()));
       const dynamic=[...discovered].filter(a=>!core.has(a)) as Address[];
