@@ -13,7 +13,7 @@ export default function BoxaTrades({ address, symbol, source }: { address: strin
     queryKey: ['boxa-trades', address.toLowerCase(), source],
     queryFn: ({ signal }) => boxaTrades(address, signal, source),
     staleTime: 15_000,
-    refetchInterval: source === 'ronspad' ? 35_000 : 20_000,
+    refetchInterval: source === 'boxa' ? 20_000 : 35_000,
   });
   const rows = query.data?.items ?? [];
   const hasTrader = rows.some(row => !!row.trader);

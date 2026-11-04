@@ -17,7 +17,9 @@ import SortMenu from "../discover/SortMenu";
 import BrandState from "../ui/BrandState";
 import "../../styles/markets.css";
 const launchpads = [{ source: "Stands", logo: "stands" }, { source: "Boxa", logo: "source-b" },
-  ...(runtime.mode === "live" && stands.ronspadAdapter ? [{ source: "Ronspad", logo: "source-r" }] as const : [])] as const;
+  ...(runtime.mode === "live" && stands.ronspadAdapter ? [{ source: "Ronspad", logo: "source-r" }] as const : []),
+  ...(runtime.mode === "live" && stands.kleosAdapter ? [{ source: "Kleos", logo: "source-helmet" }] as const : []),
+] as const;
 const sourceFilters = ["all", ...launchpads.map(({ source }) => source)] as const;
 export function TradeState({ state }: { state: TradingState }) {
   const { t } = useI18n();
@@ -45,7 +47,7 @@ function useDirectory(source: ExternalMarketSource, search: string, sort: string
     getNextPageParam: page => page.nextOffset ?? undefined,
     enabled,
     staleTime: 30_000,
-    refetchInterval: query => query.state.data?.pages[0]?.total === null ? 3_000 : selected ? (source === 'ronspad' ? 45_000 : 30_000) : false,
+    refetchInterval: query => query.state.data?.pages[0]?.total === null ? 3_000 : selected ? (source === 'boxa' ? 30_000 : 45_000) : false,
   });
 }
 export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAsset) => void; notify: (message: string) => void }) {
@@ -56,40 +58,43 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
   const includesBoxa = filters.source === 'all' || filters.source === 'Boxa';
   const ronsEnabled = live && !!stands.ronspadAdapter;
   const includesRons = ronsEnabled && (filters.source === 'all' || filters.source === 'Ronspad');
+  const kleosEnabled = live && !!stands.kleosAdapter;
+  const includesKleos = kleosEnabled && (filters.source === 'all' || filters.source === 'Kleos');
   const boxa = useDirectory('boxa', search, filters.sort, filters.window, live && online, includesBoxa);
   const rons = useDirectory('ronspad', search, filters.sort, filters.window, ronsEnabled && online, includesRons);
+  const kleos = useDirectory('kleos', search, filters.sort, filters.window, kleosEnabled && online, includesKleos);
+  const boxaPages = online && !boxa.isError ? boxa.data?.pages : undefined;
+  const ronsPages = ronsEnabled && online && !rons.isError ? rons.data?.pages : undefined;
+  const kleosPages = kleosEnabled && online && !kleos.isError ? kleos.data?.pages : undefined;
   const assets = useMemo(() => {
     const byAddress = new Map(catalog(live ? summaries ?? [] : store.tokens, hypeUsd)
       .filter(asset => launchpads.some(({ source }) => source === asset.source))
       .map(asset => [asset.id, asset]));
-    for (const page of (online && !boxa.isError ? boxa.data?.pages ?? [] : [])) {
-      for (const token of page.items) {
-        const asset = boxaMarketAsset(token, hypeUsd);
-        if (!byAddress.has(asset.id)) byAddress.set(asset.id, asset);
-      }
-    }
-    for (const page of (ronsEnabled && online && !rons.isError ? rons.data?.pages ?? [] : [])) {
-      for (const token of page.items) {
-        const asset = boxaMarketAsset(token, hypeUsd, 'ronspad');
+    for (const [source, pages] of [['boxa', boxaPages], ['ronspad', ronsPages], ['kleos', kleosPages]] as const) {
+      for (const page of pages ?? []) for (const token of page.items) {
+        const asset = boxaMarketAsset(token, hypeUsd, source);
         if (!byAddress.has(asset.id)) byAddress.set(asset.id, asset);
       }
     }
     return [...byAddress.values()];
-  }, [store.tokens, summaries, live, online, hypeUsd, boxa.data, boxa.isError, ronsEnabled, rons.data, rons.isError]);
+  }, [store.tokens, summaries, live, hypeUsd, boxaPages, ronsPages, kleosPages]);
   useEffect(() => { try { sessionStorage.setItem("stands-market-filters", JSON.stringify(filters)); } catch {} }, [filters]);
   const set = (value: Partial<typeof filters>) => setFilters((current: typeof filters) => ({ ...current, ...value }));
   const matches = filterMarketSearch(assets, filters.search);
   const list = selectMarkets(matches, '', filters.source, filters.window, filters.sort), totals = marketTotals(list, filters.window);
   const period = filters.window + "h";
-  const boxaCount = online && !boxa.isError && search === filters.search.trim() ? boxa.data?.pages[0]?.total ?? undefined : undefined;
-  const ronsCount = !ronsEnabled ? 0 : online && !rons.isError && search === filters.search.trim() ? rons.data?.pages[0]?.total ?? undefined : undefined;
+  const currentSearch = search === filters.search.trim();
+  const boxaCount = currentSearch ? boxaPages?.[0]?.total ?? undefined : undefined;
+  const ronsCount = !ronsEnabled ? 0 : currentSearch ? ronsPages?.[0]?.total ?? undefined : undefined;
+  const kleosCount = !kleosEnabled ? 0 : currentSearch ? kleosPages?.[0]?.total ?? undefined : undefined;
   const sourceCount = (source: string): number | undefined => {
     if (live && source === 'Boxa') return boxaCount;
     if (live && source === 'Ronspad') return ronsCount;
+    if (live && source === 'Kleos') return kleosCount;
     if (live && source === 'all') {
-      return boxaCount === undefined || ronsCount === undefined || summaries === undefined
+      return boxaCount === undefined || ronsCount === undefined || kleosCount === undefined || summaries === undefined
         ? undefined
-        : matches.filter(asset => asset.source === 'Stands').length + boxaCount + ronsCount;
+        : matches.filter(asset => asset.source === 'Stands').length + boxaCount + ronsCount + kleosCount;
     }
     return source === 'all' ? matches.length : matches.filter(asset => asset.source === source).length;
   };
@@ -101,6 +106,7 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
   const externalFeeds = [
     { label: 'Boxa', query: boxa, checking: checkingBoxa, visible: live && includesBoxa },
     { label: 'Ronspad', query: rons, checking: rons.isPending, visible: includesRons },
+    { label: 'Kleos', query: kleos, checking: kleos.isPending || kleos.data?.pages[0]?.total === null, visible: includesKleos },
   ].filter(feed => feed.visible);
   const loading = online && externalFeeds.some(({query, checking}) => checking && !query.isError);
   const incomplete = externalFeeds.some(({query, checking}) => checking || query.isError || query.hasNextPage);

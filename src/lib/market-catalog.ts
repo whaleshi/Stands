@@ -13,7 +13,7 @@ export type MarketVenue = { id: string; name: string; pool: string; protocol: st
 export type MarketAsset = {
   platformToken?:boolean; id: string; network: "Elysium"; address: string; name: string; symbol: string; source: MarketSource; tokenId?: string;
   art: string; color: string; image?: string; priceUsd: number; totalSupply: number; circulatingSupply?: number;
-  valuation: "MC" | "FDV"; valuationUsd?: number; liquidityUsd: number; hypeReserve: number; holders: number; top10: number;
+  valuation: "MC" | "FDV"; valuationUsd?: number; liquidityUsd: number; hypeReserve: number; hypeReserveUsd?: number; holders: number; top10: number;
   createdAt: number; updatedAt: number; state: TradingState; venues: MarketVenue[];
   windows: Record<MarketWindow, WindowStats>; description: [string, string]; xUrl?: string; telegramUrl?: string; websiteUrl?: string;
 };
@@ -84,9 +84,15 @@ export function filterMarketSearch(assets: MarketAsset[], query: string) {
 }
 export function selectMarkets(assets: MarketAsset[], query: string, source: string, window: MarketWindow, sort: string) {
   const platformPriority = (asset: MarketAsset) => source === 'all' && asset.platformToken ? 1 : 0;
+  const sortValue = (asset: MarketAsset) => {
+    const value = sort === "change" ? asset.windows[window].change
+      : sort === "liquidity" ? Number.isFinite(asset.liquidityUsd) ? asset.liquidityUsd : asset.hypeReserveUsd
+      : sort === "new" ? asset.createdAt : sort === "valuation" ? assetValuation(asset) : asset.windows[window].volumeUsd;
+    return value != null && Number.isFinite(value) ? value : -Infinity;
+  };
   return filterMarketSearch(assets, query).filter(asset => source === "all" || asset.source === source)
     .sort((a, b) => platformPriority(b) - platformPriority(a)
-      || (sort === "change" ? b.windows[window].change - a.windows[window].change : sort === "liquidity" ? b.liquidityUsd - a.liquidityUsd : sort === "new" ? b.createdAt - a.createdAt : sort === "valuation" ? assetValuation(b) - assetValuation(a) : b.windows[window].volumeUsd - a.windows[window].volumeUsd)
+      || sortValue(b) - sortValue(a)
       || a.id.localeCompare(b.id));
 }
 export function marketTotals(assets: MarketAsset[], window: MarketWindow) {

@@ -11,7 +11,7 @@ import {useProduct} from '../../hooks/useProduct';
 import {standsClient} from '../../lib/stands-client';
 import {bn,BigNumber,formatCompactNumber} from '../../lib/number';
 import {externalMarketAdapter,approveBoxa,boxaTradeResult,inspectExternalPool,parseBoxaAmount,quoteBoxa,submitBoxa,type BoxaPool,type BoxaQuote} from '../../lib/boxa';
-import {boxaCandles, boxaDirectory, boxaMarketAsset, externalMarketImage} from '../../lib/boxa-directory';
+import {boxaCandles, boxaDirectory, boxaMarketAsset, externalMarketImage, externalMarketLabels, externalMarketProject} from '../../lib/boxa-directory';
 import {assetValuation} from '../../lib/market-catalog';
 import {usdCompact, usdPrice} from '../../lib/market';
 import {short} from '../../lib/domain';
@@ -42,7 +42,7 @@ function BoxaPrice({ data, theme, source }: { data: BoxaDirectoryToken; theme: B
     queryKey: ['boxa-candles', data.address.toLowerCase(), span, source],
     queryFn: ({ signal }) => boxaCandles(data.address, span, signal, source),
     staleTime: 15_000,
-    refetchInterval: paused ? false : source === 'ronspad' ? 35_000 : 20_000,
+    refetchInterval: paused ? false : source === 'boxa' ? 20_000 : 35_000,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
@@ -107,7 +107,7 @@ function LiveBoxaTrading({ tokenAddress, source, theme, onBack, backLabel }: Box
   const [shared, setShared] = useState(false);
   const token = isAddress(tokenAddress) ? tokenAddress : undefined;
   const adapter = externalMarketAdapter(source);
-  const venue = source === 'ronspad' ? 'Ronspad' : 'Boxa';
+  const venue = externalMarketLabels[source];
   const directory = useQuery({
     queryKey: ['boxa-directory-token', token, source],
     enabled: !!token,
@@ -120,7 +120,7 @@ function LiveBoxaTrading({ tokenAddress, source, theme, onBack, backLabel }: Box
     queryFn: () => inspectExternalPool(standsClient, token!, source),
   });
   const data = directory.data;
-  const official = token && (source === 'ronspad' ? `https://ronspad.fun/token?token=${token}` : `https://boxa.club/asset?address=${token}`);
+  const official = token && externalMarketProject[source](token);
   const name = (typeof data?.name === 'string' && data.name.trim()) || pool.data?.symbol || t(`${venue} 代币`, `${venue} token`);
   const symbol = (typeof data?.symbol === 'string' && data.symbol.trim()) || pool.data?.symbol;
   const creator = typeof data?.creator === 'string' && isAddress(data.creator, { strict: false }) ? data.creator : undefined;

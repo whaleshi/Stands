@@ -8,10 +8,11 @@ export const BOXA=routes;
 export const boxaAdapter = stands.boxaHypeAdapter?.address ?? stands.addresses.boxaAdapter;
 export function externalMarketAdapter(source: ExternalMarketSource = 'boxa') {
   if (source === 'boxa') return boxaAdapter;
-  if (!stands.ronspadAdapter) throw Error('ronspad-unavailable');
-  return stands.ronspadAdapter.address;
+  const deployed = stands[`${source}Adapter`];
+  if (!deployed) throw Error(`${source}-unavailable`);
+  return deployed.address;
 }
-const externalAdapterAbi = (source: ExternalMarketSource) => source === 'ronspad' ? abis.ronspadAdapter : abis.boxaAdapter;
+const externalAdapterAbi = (source: ExternalMarketSource) => abis[`${source}Adapter`];
 export const boxaHypeAbi = parseAbi(['function tradablePool(address) view returns (bytes32 poolId,uint8 kind,uint128 liquidity)']);
 const launcherAbi=parseAbi(['function poolKey(address) view returns ((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks))']);
 const hookAbi=parseAbi(['function poolOf(address) view returns (bytes32)']);
@@ -42,35 +43,41 @@ export async function verifyBoxa(client:PublicClient){
  })();verified.set(client,{at:Date.now(),pending});try{await pending;}catch(e){verified.delete(client);throw e;}
 }
 export type BoxaPool={token:Address;symbol:string;decimals:number;poolId:Hex;enabled:boolean;authorized:boolean;ready:boolean;buybackReady:boolean;liquidity:string;version?:3|4};
-const ronspadVerified = new WeakMap<PublicClient, { at: number; pending: Promise<void> }>();
-export async function verifyRonspad(client: PublicClient) {
-  const previous = ronspadVerified.get(client);
+type PinnedSource = Exclude<ExternalMarketSource, 'boxa'>;
+const pinned = { ronspad: new WeakMap<PublicClient, { at: number; pending: Promise<void> }>(),
+  kleos: new WeakMap<PublicClient, { at: number; pending: Promise<void> }>() };
+async function verifyPinnedAdapter(client: PublicClient, source: PinnedSource) {
+  const cache = pinned[source];
+  const previous = cache.get(client);
   if (previous && Date.now() - previous.at < 300_000) return previous.pending;
-  const adapter = externalMarketAdapter('ronspad');
+  const adapter = externalMarketAdapter(source);
+  const abi = externalAdapterAbi(source);
   const pending = (async () => {
     await verifyStandsChain(client);
     const [code, access, revenue] = await Promise.all([
       client.getBytecode({ address: adapter }),
-      client.readContract({ address: adapter, abi: abis.ronspadAdapter, functionName: 'access' }),
-      client.readContract({ address: adapter, abi: abis.ronspadAdapter, functionName: 'revenue' }),
+      client.readContract({ address: adapter, abi, functionName: 'access' }),
+      client.readContract({ address: adapter, abi, functionName: 'revenue' }),
     ]);
-    if (!code || !same(keccak256(code), stands.ronspadAdapter!.codeHash)
-      || !same(access, stands.addresses.access) || !same(revenue, stands.addresses.revenue)) throw Error('ronspad-binding-mismatch');
+    if (!code || !same(keccak256(code), stands[`${source}Adapter`]!.codeHash)
+      || !same(access, stands.addresses.access) || !same(revenue, stands.addresses.revenue)) throw Error(`${source}-binding-mismatch`);
   })();
-  ronspadVerified.set(client, { at: Date.now(), pending });
-  try { await pending; } catch (error) { ronspadVerified.delete(client); throw error; }
+  cache.set(client, { at: Date.now(), pending });
+  try { await pending; } catch (error) { cache.delete(client); throw error; }
 }
+export const verifyRonspad = (client: PublicClient) => verifyPinnedAdapter(client, 'ronspad');
+export const verifyKleos = (client: PublicClient) => verifyPinnedAdapter(client, 'kleos');
 export async function inspectExternalPool(client: PublicClient, token: Address, source: ExternalMarketSource) {
   if (source === 'boxa') return inspectBoxaPool(client, token);
-  await verifyRonspad(client);
+  await verifyPinnedAdapter(client, source);
   const [[poolId, kind, liquidity], symbol, decimals, configured] = await Promise.all([
     client.readContract({address:externalMarketAdapter(source),abi:boxaHypeAbi,functionName:'tradablePool',args:[token]}),
     client.readContract({address:token,abi:erc20Abi,functionName:'symbol'}),
     client.readContract({address:token,abi:erc20Abi,functionName:'decimals'}),
     client.readContract({address:stands.addresses.buyback,abi:abis.buyback,functionName:'platformConfiguredAt'}),
   ]);
-  if (kind !== 4 || decimals !== 18) throw Error('ronspad-unavailable');
-  return {token,symbol,decimals,poolId,enabled:true,authorized:true,ready:true,version:3,buybackReady:typeof configured==='bigint'&&configured>0n,liquidity:String(liquidity)} satisfies BoxaPool;
+  if (kind < (source === 'ronspad' ? 4 : 1) || kind > 4 || decimals !== 18) throw Error(`${source}-unavailable`);
+  return {token,symbol,decimals,poolId,enabled:true,authorized:true,ready:true,version:kind===4?3:4,buybackReady:typeof configured==='bigint'&&configured>0n,liquidity:String(liquidity)} satisfies BoxaPool;
 }
 export async function inspectBoxaPool(client:PublicClient,token:Address):Promise<BoxaPool>{
  await verifyBoxa(client);

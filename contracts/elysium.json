@@ -164,5 +164,9 @@
   "ronspadAdapter": {
     "address": "0xa029575d1303691439d14531AE7F28090963C263",
     "codeHash": "0x905b9e5db45287ebec7a9a641e15071a8ded27a5fe5718d79da43628afc23906"
+  },
+  "kleosAdapter": {
+    "address": "0xbde62f98adE786Eab90228c0364d3d59F9c87dfD",
+    "codeHash": "0x138f596e7c1dc848877da0954c4e9212c6846fa62c2ac05b853fd56f46c5756f"
   }
 }

@@ -1,5 +1,5 @@
 export type BoxaMarketWindow = "1h" | "6h" | "24h";
-export type ExternalMarketSource = 'boxa' | 'ronspad';
+export type ExternalMarketSource = 'boxa' | 'ronspad' | 'kleos';
 type BoxaMetric = Partial<Record<BoxaMarketWindow, number | null>>;
 export type BoxaDirectoryToken = {
   address: string;
@@ -21,6 +21,7 @@ export type BoxaDirectoryToken = {
   marketCapHype?: number | null;
   fdvHype?: number | null;
   tvlHype?: number | null;
+  reserveHype?: number | null;
   holders?: number | null;
   top10Pct?: number | null;
   windows?: { volumeHype?: BoxaMetric; changePct?: BoxaMetric; buys?: BoxaMetric; sells?: BoxaMetric };

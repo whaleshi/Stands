@@ -16,6 +16,7 @@ import { loadDeployment, integer, type Deployment } from './config';
 import { createPool } from './db';
 import { handleBoxaDirectory } from './boxa-directory';
 import { handleRonspadDirectory } from './ronspad-directory';
+import { handleKleosDirectory } from './kleos-directory';
 export type Projection = {
   chart?:(input:DatabaseInput)=>Promise<unknown>;
   trades?:(input:DatabaseInput&{page:number;anchor?:string|null})=>Promise<unknown>;
@@ -43,6 +44,7 @@ export function createApi(pool: Pool, deployment?: Deployment, projection?: Proj
       const url = new URL(req.url || '/', 'http://localhost');
       if (await handleBoxaDirectory(req, res, url)) return;
       if (await handleRonspadDirectory(req, res, url)) return;
+      if (await handleKleosDirectory(req, res, url)) return;
       if (await handleAuth(req, res, url)) return;
       if (await handleIpfs(req, res, url)) return;
       if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); send(res, 405, { success: false, error: { code: 'methodNotAllowed' } }); return; }

@@ -6,6 +6,12 @@ import type { BoxaChartHistory, BoxaChartSpan, BoxaDirectoryToken, BoxaMarketTra
 type BoxaDirectoryPage = { items: BoxaDirectoryToken[]; total: number | null; nextOffset: number | null };
 
 const order: Record<string, string> = { volume: 'volume', change: 'change', liquidity: 'liquidity', new: 'newest', valuation: 'mcap' };
+export const externalMarketLabels = {boxa:'Boxa', ronspad:'Ronspad', kleos:'Kleos'} as const;
+export const externalMarketProject = {
+  boxa: (token: string) => `https://boxa.club/asset?address=${token}`,
+  ronspad: (token: string) => `https://ronspad.fun/token?token=${token}`,
+  kleos: (token: string) => `https://www.thekleos.pro/token/${token}`,
+};
 export const boxaDirectory = (search: string, sort: string, window: MarketWindow, offset: number, signal?: AbortSignal, source: ExternalMarketSource = 'boxa') =>
   request<BoxaDirectoryPage>(`/api/markets/${source}?` + new URLSearchParams({
     search: search.trim().slice(0, 100), sort: order[sort] ?? 'volume', window: window + 'h', offset: String(offset),
@@ -28,7 +34,7 @@ export function externalMarketImage(token: BoxaDirectoryToken, source: ExternalM
 export function boxaMarketAsset(token: BoxaDirectoryToken, hypeUsd: BigNumber.Value, source: ExternalMarketSource = 'boxa'): MarketAsset {
   const id = assetKey(token.address);
   const marketCap = number(token.marketCapHype);
-  const venue = source === 'ronspad' ? 'Ronspad' : 'Boxa';
+  const venue = externalMarketLabels[source];
   const name = typeof token.name === 'string' && token.name.trim() ? token.name : token.address;
   const symbol = typeof token.symbol === 'string' && token.symbol.trim() ? token.symbol : '—';
   const pool = typeof token.pool === 'string' && /^0x(?:[\da-f]{40}|[\da-f]{64})$/i.test(token.pool) ? token.pool : '';
@@ -44,7 +50,8 @@ export function boxaMarketAsset(token: BoxaDirectoryToken, hypeUsd: BigNumber.Va
     priceUsd: usd(token.priceHype, hypeUsd), totalSupply: NaN,
     valuation: Number.isFinite(marketCap) ? 'MC' : 'FDV',
     valuationUsd: usd(Number.isFinite(marketCap) ? marketCap : token.fdvHype, hypeUsd),
-    liquidityUsd: usd(token.tvlHype, hypeUsd), hypeReserve: NaN, holders: number(token.holders), top10: number(token.top10Pct),
+    liquidityUsd: usd(token.tvlHype, hypeUsd), hypeReserve: number(token.reserveHype),
+    hypeReserveUsd: usd(token.reserveHype, hypeUsd), holders: number(token.holders), top10: number(token.top10Pct),
     createdAt: number(token.createdAt) * 1000, updatedAt: Date.parse(token.market?.observedAt ?? ''),
     state: 'available', venues: pool ? [{ id, pool, name: venue, protocol: venue + (token.poolVersion === 'v3' ? ' V3' : ' V4'), state: 'available', hasSnapshot: false }] : [],
     windows: { '1': windowStats('1h'), '6': windowStats('6h'), '24': windowStats('24h') },

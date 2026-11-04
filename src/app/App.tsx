@@ -39,7 +39,8 @@ export default function App() {
   const token = store.tokens.find(p => p.address.toLowerCase() === current.id), externalAsset = !live ? externalAssets.find(asset => asset.address.toLowerCase() === current.id) : undefined;
   const detailFrom = new URLSearchParams(location.search).get("from");
   const sourceParam = new URLSearchParams(location.search).get("source");
-  const externalSource = sourceParam === "boxa" || (sourceParam === "ronspad" && stands.ronspadAdapter) ? sourceParam : null;
+  const externalSource = sourceParam === "boxa" || (sourceParam === "ronspad" && stands.ronspadAdapter)
+    || (sourceParam === "kleos" && stands.kleosAdapter) ? sourceParam : null;
   const externalAddress = live && current.page === "detail" && externalSource ? current.id : null;
   const activePage = current.page === "detail" ? detailFrom === "assets" ? "profile" : externalAsset || detailFrom === "markets" ? "markets" : "discover" : current.page;
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem("stands-theme", JSON.stringify(theme)); } catch {} }, [theme]);
@@ -101,6 +102,7 @@ export default function App() {
     const params = new URLSearchParams({ from });
     if (live && asset.source === "Boxa") params.set("source", "boxa");
     if (live && asset.source === "Ronspad") params.set("source", "ronspad");
+    if (live && asset.source === "Kleos") params.set("source", "kleos");
     if (sell) {
       if (asset.tokenId) { try { const saved = JSON.parse(sessionStorage.getItem("stands-trade-draft:" + asset.tokenId) || "{}"); sessionStorage.setItem("stands-trade-draft:" + asset.tokenId, JSON.stringify({ ...saved, side: "sell", amount: "", slippage: saved.slippage || "1" })); } catch {} }
       else { params.set("side", "sell"); try { const key = "stands-external-trade:" + asset.id, saved = JSON.parse(sessionStorage.getItem(key) || "{}"); sessionStorage.setItem(key, JSON.stringify({ ...saved, side: "sell", amount: "", slippage: saved.slippage || "1", route: saved.route || "auto" })); } catch {} }
