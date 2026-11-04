@@ -5,14 +5,15 @@ import { boxaTrades } from '../../lib/boxa-directory';
 import { short } from '../../lib/domain';
 import { TradesSkeleton } from '../shared/MarketSkeleton';
 import BrandState, { EmptyState } from '../ui/BrandState';
+import type { ExternalMarketSource } from '../../../shared/boxa-directory';
 
-export default function BoxaTrades({ address, symbol }: { address: string; symbol?: string }) {
+export default function BoxaTrades({ address, symbol, source }: { address: string; symbol?: string; source: ExternalMarketSource }) {
   const { t, n, date, relative } = useI18n();
   const query = useQuery({
-    queryKey: ['boxa-trades', address.toLowerCase()],
-    queryFn: ({ signal }) => boxaTrades(address, signal),
+    queryKey: ['boxa-trades', address.toLowerCase(), source],
+    queryFn: ({ signal }) => boxaTrades(address, signal, source),
     staleTime: 15_000,
-    refetchInterval: 20_000,
+    refetchInterval: source === 'ronspad' ? 35_000 : 20_000,
   });
   const rows = query.data?.items ?? [];
   const hasTrader = rows.some(row => !!row.trader);

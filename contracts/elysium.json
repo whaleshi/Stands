@@ -160,5 +160,9 @@
     "factory": "0x0735a0c51390a706044f16e93919f9c592e4a6d0871ec1e8b01126cbaadcf937",
     "buyback": "0xc30ba41968e7f54f85f5a3014856d80da175ff9c4bfa4670107d9d17d48d3636",
     "boxaAdapter": "0xc1e057f3a8937e96ff3f78ac56cd2c08a8a27ec3c0c040bdf0b715b7cafe8753"
+  },
+  "ronspadAdapter": {
+    "address": "0xa029575d1303691439d14531AE7F28090963C263",
+    "codeHash": "0x905b9e5db45287ebec7a9a641e15071a8ded27a5fe5718d79da43628afc23906"
   }
 }

@@ -10,6 +10,7 @@ import buyback from '../../contracts/abi/StandsBuyback.json';
 import vault from '../../contracts/abi/StandsLPVault.json';
 import manager from '../../contracts/abi/PoolManager.json';
 import boxaAdapter from '../../contracts/abi/StandsBoxaAdapter.json';
+import ronspadAdapter from '../../contracts/abi/StandsRonspadAdapter.json';
 export const stands = {
   chainId: deployment.chainId,
   genesisHash: deployment.genesisHash,
@@ -17,6 +18,7 @@ export const stands = {
   addresses: deployment.addresses as Record<keyof typeof deployment.addresses, Address>,
   codeHashes: deployment.codeHashes,
   boxaHypeAdapter: (deployment as typeof deployment & { boxaHypeAdapter?: { address: Address; codeHash: Hex } }).boxaHypeAdapter,
+  ronspadAdapter: (deployment as typeof deployment & { ronspadAdapter?: { address: Address; codeHash: Hex } }).ronspadAdapter,
   uniswapV4: (deployment as typeof deployment & {
     uniswapV4?: {
       router: { address: Address };
@@ -25,7 +27,7 @@ export const stands = {
     };
   }).uniswapV4,
 };
-export const abis = { factory, access, revenue, router, hook, token, buyback, vault, manager, boxaAdapter } as Record<'factory'|'access'|'revenue'|'router'|'hook'|'token'|'buyback'|'vault'|'manager'|'boxaAdapter', Abi>;
+export const abis = { factory, access, revenue, router, hook, token, buyback, vault, manager, boxaAdapter, ronspadAdapter } as Record<'factory'|'access'|'revenue'|'router'|'hook'|'token'|'buyback'|'vault'|'manager'|'boxaAdapter'|'ronspadAdapter', Abi>;
 export const endorsementTypes = { Endorsement: [
   { name: 'launchId', type: 'uint256' }, { name: 'targetXId', type: 'uint256' },
   { name: 'recipientWallet', type: 'address' }, { name: 'nonce', type: 'uint256' },

@@ -2,6 +2,7 @@ import { readConfig } from "./src/config/runtime";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { handleBoxaDirectory } from "./server/boxa-directory";
+import { handleRonspadDirectory } from "./server/ronspad-directory";
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   readConfig(env);
@@ -9,10 +10,12 @@ export default defineConfig(({ mode }) => {
   server: { proxy: { "/api": { target: env.API_PROXY_TARGET || "http://127.0.0.1:3001", changeOrigin: true } } },
   plugins: [
     {
-      name: "stands-boxa-directory",
+      name: "stands-external-markets",
       configureServer(server) {
         server.middlewares.use((req, res, next) => {
-          void handleBoxaDirectory(req, res, new URL(req.url || "/", "http://localhost"))
+          const url = new URL(req.url || "/", "http://localhost");
+          void handleBoxaDirectory(req, res, url)
+            .then(handled => handled || handleRonspadDirectory(req, res, url))
             .then(handled => { if (!handled) next(); }, next);
         });
       },

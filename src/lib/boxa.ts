@@ -3,8 +3,15 @@ import routes from '../../contracts/boxa-routes.json';
 import {abis,stands} from './contracts';
 import {bn,BigNumber} from './number';
 import {verifyStandsChain} from './stands-client';
+import type {ExternalMarketSource} from '../../shared/boxa-directory';
 export const BOXA=routes;
 export const boxaAdapter = stands.boxaHypeAdapter?.address ?? stands.addresses.boxaAdapter;
+export function externalMarketAdapter(source: ExternalMarketSource = 'boxa') {
+  if (source === 'boxa') return boxaAdapter;
+  if (!stands.ronspadAdapter) throw Error('ronspad-unavailable');
+  return stands.ronspadAdapter.address;
+}
+const externalAdapterAbi = (source: ExternalMarketSource) => source === 'ronspad' ? abis.ronspadAdapter : abis.boxaAdapter;
 export const boxaHypeAbi = parseAbi(['function tradablePool(address) view returns (bytes32 poolId,uint8 kind,uint128 liquidity)']);
 const launcherAbi=parseAbi(['function poolKey(address) view returns ((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks))']);
 const hookAbi=parseAbi(['function poolOf(address) view returns (bytes32)']);
@@ -35,6 +42,36 @@ export async function verifyBoxa(client:PublicClient){
  })();verified.set(client,{at:Date.now(),pending});try{await pending;}catch(e){verified.delete(client);throw e;}
 }
 export type BoxaPool={token:Address;symbol:string;decimals:number;poolId:Hex;enabled:boolean;authorized:boolean;ready:boolean;buybackReady:boolean;liquidity:string;version?:3|4};
+const ronspadVerified = new WeakMap<PublicClient, { at: number; pending: Promise<void> }>();
+export async function verifyRonspad(client: PublicClient) {
+  const previous = ronspadVerified.get(client);
+  if (previous && Date.now() - previous.at < 300_000) return previous.pending;
+  const adapter = externalMarketAdapter('ronspad');
+  const pending = (async () => {
+    await verifyStandsChain(client);
+    const [code, access, revenue] = await Promise.all([
+      client.getBytecode({ address: adapter }),
+      client.readContract({ address: adapter, abi: abis.ronspadAdapter, functionName: 'access' }),
+      client.readContract({ address: adapter, abi: abis.ronspadAdapter, functionName: 'revenue' }),
+    ]);
+    if (!code || !same(keccak256(code), stands.ronspadAdapter!.codeHash)
+      || !same(access, stands.addresses.access) || !same(revenue, stands.addresses.revenue)) throw Error('ronspad-binding-mismatch');
+  })();
+  ronspadVerified.set(client, { at: Date.now(), pending });
+  try { await pending; } catch (error) { ronspadVerified.delete(client); throw error; }
+}
+export async function inspectExternalPool(client: PublicClient, token: Address, source: ExternalMarketSource) {
+  if (source === 'boxa') return inspectBoxaPool(client, token);
+  await verifyRonspad(client);
+  const [[poolId, kind, liquidity], symbol, decimals, configured] = await Promise.all([
+    client.readContract({address:externalMarketAdapter(source),abi:boxaHypeAbi,functionName:'tradablePool',args:[token]}),
+    client.readContract({address:token,abi:erc20Abi,functionName:'symbol'}),
+    client.readContract({address:token,abi:erc20Abi,functionName:'decimals'}),
+    client.readContract({address:stands.addresses.buyback,abi:abis.buyback,functionName:'platformConfiguredAt'}),
+  ]);
+  if (kind !== 4 || decimals !== 18) throw Error('ronspad-unavailable');
+  return {token,symbol,decimals,poolId,enabled:true,authorized:true,ready:true,version:3,buybackReady:typeof configured==='bigint'&&configured>0n,liquidity:String(liquidity)} satisfies BoxaPool;
+}
 export async function inspectBoxaPool(client:PublicClient,token:Address):Promise<BoxaPool>{
  await verifyBoxa(client);
  if (stands.boxaHypeAdapter) {
@@ -70,11 +107,11 @@ export function parseBoxaAmount(value:string,decimals:number):bigint {
  return BigInt(raw.toFixed(0));
 }
 export type BoxaQuote={token:Address;account:Address;buy:boolean;input:bigint;minimum:bigint;output:bigint;deadline:bigint;poolId:Hex};
-export async function quoteBoxa(client:PublicClient,pool:BoxaPool,account:Address,buy:boolean,input:bigint,slippageBps:number):Promise<BoxaQuote>{
+export async function quoteBoxa(client:PublicClient,pool:BoxaPool,account:Address,buy:boolean,input:bigint,slippageBps:number,source:ExternalMarketSource='boxa'):Promise<BoxaQuote>{
  if(!pool.enabled||!pool.authorized||!pool.ready||input<=0n||!Number.isInteger(slippageBps)||slippageBps<10||slippageBps>5000)throw Error('boxa-unavailable');
  const block=await client.getBlock();const deadline=block.timestamp+120n;
  const args=buy?[pool.token,1n,deadline]:[pool.token,input,1n,deadline];
- const result=await client.simulateContract({address:boxaAdapter,abi:abis.boxaAdapter,functionName:buy?'buy':'sell',args,account,value:buy?input:0n});
+ const result=await client.simulateContract({address:externalMarketAdapter(source),abi:externalAdapterAbi(source),functionName:buy?'buy':'sell',args,account,value:buy?input:0n});
  const output=result.result as bigint;
  if(typeof output!=='bigint'||output<=0n)throw Error('boxa-empty-quote');
  const minimum=BigInt(bn(output).times(bn(10000).minus(slippageBps)).div(10000).integerValue(BigNumber.ROUND_DOWN).toFixed(0));
@@ -84,26 +121,27 @@ export async function quoteBoxa(client:PublicClient,pool:BoxaPool,account:Addres
 async function checkWallet(wallet:WalletClient,account:Address){
  if(!wallet.account||!same(wallet.account.address,account)||wallet.chain?.id!==stands.chainId||await wallet.getChainId()!==stands.chainId||!same((await wallet.getAddresses())[0],account))throw Error('accountChanged');
 }
-export async function approveBoxa(client:PublicClient,wallet:WalletClient,token:Address,account:Address,amount:bigint){
+export async function approveBoxa(client:PublicClient,wallet:WalletClient,token:Address,account:Address,amount:bigint,source:ExternalMarketSource='boxa'){
  await checkWallet(wallet,account);
  if(amount<=0n)throw Error('amount');
- const pool=await inspectBoxaPool(client,token);
+ const pool=await inspectExternalPool(client,token,source);
  if(!pool.enabled||!pool.authorized||!pool.ready)throw Error('boxa-unavailable');
- const request=await client.simulateContract({address:token,abi:erc20Abi,functionName:'approve',args:[boxaAdapter,amount],account});
+ const request=await client.simulateContract({address:token,abi:erc20Abi,functionName:'approve',args:[externalMarketAdapter(source),amount],account});
  return wallet.writeContract({...request.request,account:wallet.account!,chain:wallet.chain});
 }
-export async function submitBoxa(client:PublicClient,wallet:WalletClient,quote:BoxaQuote){
+export async function submitBoxa(client:PublicClient,wallet:WalletClient,quote:BoxaQuote,source:ExternalMarketSource='boxa'){
  if(quote.input<=0n||quote.minimum<=0n||quote.minimum>quote.output)throw Error('boxa-empty-quote');
- await checkWallet(wallet,quote.account);const pool=await inspectBoxaPool(client,quote.token);
+ await checkWallet(wallet,quote.account);const pool=await inspectExternalPool(client,quote.token,source);
  if(!pool.enabled||!pool.authorized||!pool.ready||!same(pool.poolId,quote.poolId)||(await client.getBlock()).timestamp>=quote.deadline)throw Error('boxa-quote-expired');
- const request=await client.simulateContract({address:boxaAdapter,abi:abis.boxaAdapter,functionName:quote.buy?'buy':'sell',args:quote.buy?[quote.token,quote.minimum,quote.deadline]:[quote.token,quote.input,quote.minimum,quote.deadline],account:quote.account,value:quote.buy?quote.input:0n});
+ const request=await client.simulateContract({address:externalMarketAdapter(source),abi:externalAdapterAbi(source),functionName:quote.buy?'buy':'sell',args:quote.buy?[quote.token,quote.minimum,quote.deadline]:[quote.token,quote.input,quote.minimum,quote.deadline],account:quote.account,value:quote.buy?quote.input:0n});
  return wallet.writeContract({...request.request,account:wallet.account!,chain:wallet.chain});
 }
 
-export function boxaTradeResult(receipt:{logs:readonly {address:Address;data:Hex;topics:readonly Hex[]}[]},quote:BoxaQuote){
+export function boxaTradeResult(receipt:{logs:readonly {address:Address;data:Hex;topics:readonly Hex[]}[]},quote:BoxaQuote,source:ExternalMarketSource='boxa'){
+ const adapter=externalMarketAdapter(source);
  for(const log of receipt.logs){
-  if(!same(log.address,boxaAdapter))continue;
-  let event;try{event=decodeEventLog({abi:abis.boxaAdapter,data:log.data,topics:log.topics as [Hex,...Hex[]]});}catch{continue;}
+  if(!same(log.address,adapter))continue;
+  let event;try{event=decodeEventLog({abi:externalAdapterAbi(source),data:log.data,topics:log.topics as [Hex,...Hex[]]});}catch{continue;}
   if(event.eventName!=='ExternalTrade')continue;
   const a=event.args as unknown as {trader:Address;token:Address;poolId:Hex;buy:boolean;tokenAmount:bigint;grossHype:bigint;netHype:bigint;serviceFee:bigint};
   if(!same(a.trader,quote.account)||!same(a.token,quote.token)||!same(a.poolId,quote.poolId)||a.buy!==quote.buy)continue;

@@ -10,12 +10,12 @@ import {useHypePrice} from '../../hooks/useHypePrice';
 import {useProduct} from '../../hooks/useProduct';
 import {standsClient} from '../../lib/stands-client';
 import {bn,BigNumber,formatCompactNumber} from '../../lib/number';
-import {boxaAdapter,approveBoxa,boxaTradeResult,inspectBoxaPool,parseBoxaAmount,quoteBoxa,submitBoxa,type BoxaPool,type BoxaQuote} from '../../lib/boxa';
-import {boxaCandles, boxaDirectory, boxaMarketAsset} from '../../lib/boxa-directory';
+import {externalMarketAdapter,approveBoxa,boxaTradeResult,inspectExternalPool,parseBoxaAmount,quoteBoxa,submitBoxa,type BoxaPool,type BoxaQuote} from '../../lib/boxa';
+import {boxaCandles, boxaDirectory, boxaMarketAsset, externalMarketImage} from '../../lib/boxa-directory';
 import {assetValuation} from '../../lib/market-catalog';
 import {usdCompact, usdPrice} from '../../lib/market';
 import {short} from '../../lib/domain';
-import type {BoxaDirectoryToken} from '../../../shared/boxa-directory';
+import type {BoxaDirectoryToken,ExternalMarketSource} from '../../../shared/boxa-directory';
 import {Artwork} from '../ui/icons';
 import {Fact} from '../ui/Fact';
 import TokenLinks from '../token/TokenLinks';
@@ -27,22 +27,22 @@ import BoxaTrades from './BoxaTrades';
 import './boxa-trading.css';
 const show=(raw:bigint|undefined,decimals=18)=>raw===undefined?'—':formatCompactNumber(String(raw),{decimals});
 const PriceChart = lazy(() => import('../shared/PriceChart'));
-type BoxaTradingProps = { tokenAddress: string; theme: 'light' | 'dark'; onBack: () => void; backLabel: string };
+type BoxaTradingProps = { tokenAddress: string; source: ExternalMarketSource; theme: 'light' | 'dark'; onBack: () => void; backLabel: string };
 export default function BoxaTrading(props: BoxaTradingProps) {
   return runtime.mode === 'live' ? <LiveBoxaTrading {...props}/> : null;
 }
 
-function BoxaPrice({ data, theme }: { data: BoxaDirectoryToken; theme: BoxaTradingProps['theme'] }) {
+function BoxaPrice({ data, theme, source }: { data: BoxaDirectoryToken; theme: BoxaTradingProps['theme']; source: ExternalMarketSource }) {
   const { t, n } = useI18n();
   const { hypeUsd, stale } = useHypePrice(true);
   const [span, setSpan] = useState<'6h' | '24h'>('6h');
   const [paused, setPaused] = useState(false);
   const cache = useQueryClient();
   const history = useQuery({
-    queryKey: ['boxa-candles', data.address.toLowerCase(), span],
-    queryFn: ({ signal }) => boxaCandles(data.address, span, signal),
+    queryKey: ['boxa-candles', data.address.toLowerCase(), span, source],
+    queryFn: ({ signal }) => boxaCandles(data.address, span, signal, source),
     staleTime: 15_000,
-    refetchInterval: paused ? false : 20_000,
+    refetchInterval: paused ? false : source === 'ronspad' ? 35_000 : 20_000,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
@@ -59,7 +59,7 @@ function BoxaPrice({ data, theme }: { data: BoxaDirectoryToken; theme: BoxaTradi
     const volumes = history.data.candles.map(bar => ({ time: bar.time, value: toUsd(bar.volumeHype) }));
     return { candles, points, volumes };
   }, [history.data, hypeUsd, usdReady]);
-  const asset = boxaMarketAsset(data, hypeUsd);
+  const asset = boxaMarketAsset(data, hypeUsd, source);
   const stats = [
     { label: asset.valuation === 'MC' ? t('市值', 'Market cap') : 'FDV', value: assetValuation(asset), format: usdCompact },
     { label: t('24h 成交额', '24h volume'), value: asset.windows['24'].volumeUsd, format: usdCompact },
@@ -94,39 +94,41 @@ function BoxaPrice({ data, theme }: { data: BoxaDirectoryToken; theme: BoxaTradi
           history={chart.points} candleHistory={chart.candles} volumeHistory={chart.volumes} candleWidth={history.data?.candleWidth}
           empty={!chart.points.length} frozen defaultLine={false}
           onRangeChange={seconds => setSpan(seconds === 86400 ? '24h' : '6h')} onPauseChange={setPaused}
-          contextLabel={`${asset.symbol} / HYPE · Boxa`}
+          contextLabel={`${asset.symbol} / HYPE · ${asset.source}`}
         />
       </Suspense>
     </FeatureBoundary>
   </section>;
 }
 
-function LiveBoxaTrading({ tokenAddress, theme, onBack, backLabel }: BoxaTradingProps) {
+function LiveBoxaTrading({ tokenAddress, source, theme, onBack, backLabel }: BoxaTradingProps) {
   const { t } = useI18n();
   const { address } = useProduct();
   const [shared, setShared] = useState(false);
   const token = isAddress(tokenAddress) ? tokenAddress : undefined;
+  const adapter = externalMarketAdapter(source);
+  const venue = source === 'ronspad' ? 'Ronspad' : 'Boxa';
   const directory = useQuery({
-    queryKey: ['boxa-directory-token', token],
+    queryKey: ['boxa-directory-token', token, source],
     enabled: !!token,
-    queryFn: async ({ signal }) => (await boxaDirectory(token!, 'volume', '24', 0, signal)).items[0] ?? null,
+    queryFn: async ({ signal }) => (await boxaDirectory(token!, 'volume', '24', 0, signal, source)).items[0] ?? null,
     staleTime: 30_000,
   });
   const pool = useQuery({
-    queryKey: ['boxa-pool', boxaAdapter, token],
+    queryKey: ['boxa-pool', adapter, token],
     enabled: !!token,
-    queryFn: () => inspectBoxaPool(standsClient, token!),
+    queryFn: () => inspectExternalPool(standsClient, token!, source),
   });
   const data = directory.data;
-  const official = token && `https://boxa.club/asset?address=${token}`;
-  const name = (typeof data?.name === 'string' && data.name.trim()) || pool.data?.symbol || t('Boxa 代币', 'Boxa token');
+  const official = token && (source === 'ronspad' ? `https://ronspad.fun/token?token=${token}` : `https://boxa.club/asset?address=${token}`);
+  const name = (typeof data?.name === 'string' && data.name.trim()) || pool.data?.symbol || t(`${venue} 代币`, `${venue} token`);
   const symbol = (typeof data?.symbol === 'string' && data.symbol.trim()) || pool.data?.symbol;
   const creator = typeof data?.creator === 'string' && isAddress(data.creator, { strict: false }) ? data.creator : undefined;
-  const image = typeof data?.marketImage === 'string' && /^https:\/\//i.test(data.marketImage) ? data.marketImage : undefined;
+  const image = data && externalMarketImage(data, source);
   async function share() {
     try {
       const url = new URL(location.href);
-      url.search = '?from=markets&source=boxa';
+      url.search = new URLSearchParams({from:'markets',source}).toString();
       await navigator.clipboard.writeText(url.href);
       setShared(true);
     } catch {
@@ -141,7 +143,7 @@ function LiveBoxaTrading({ tokenAddress, theme, onBack, backLabel }: BoxaTrading
         <div><h1>{name}{symbol && <span>{'$' + symbol}</span>}</h1>
           <div className="detail-person">
             {creator && <span title={creator}>{t('创建者', 'By')} {short(creator)}</span>}
-            {official && <a href={official} className="external-source-badge" target="_blank" rel="noopener noreferrer">Boxa<ArrowUpRight size={12}/></a>}
+            {official && <a href={official} className="external-source-badge" target="_blank" rel="noopener noreferrer">{venue}<ArrowUpRight size={12}/></a>}
           </div>
         </div>
       </div>
@@ -154,26 +156,27 @@ function LiveBoxaTrading({ tokenAddress, theme, onBack, backLabel }: BoxaTrading
     {token && <TokenLinks contractFirst token={{ address: token, onchain: true, websiteUrl: data?.websiteUrl, xUrl: data?.xUrl, telegramUrl: data?.telegramUrl }}/>}
     <div className="detail-grid">
       <div className="detail-main">
-        {data && <BoxaPrice data={data} theme={theme}/>}
-        {pool.data?.ready && token && <BoxaTrades address={token} symbol={symbol}/>}
+        {data && <BoxaPrice data={data} theme={theme} source={source}/>}
+        {pool.data?.ready && token && <BoxaTrades address={token} symbol={symbol} source={source}/>}
       </div>
       <aside className="detail-side">
         {pool.isPending && token && <section className="panel trade-panel"><BrandState compact kind="loading" title={t('正在核验交易池', 'Verifying pool')}/></section>}
         {(!token || pool.isError) && <section className="panel trade-panel">
           <BrandState compact kind="error" title={t('站内交易暂不可用', 'Trading unavailable')}/>
-          {official && <a href={official} target="_blank" rel="noopener noreferrer">{t('在 Boxa 查看', 'View on Boxa')}</a>}
+          {official && <a href={official} target="_blank" rel="noopener noreferrer">{t(`在 ${venue} 查看`, `View on ${venue}`)}</a>}
         </section>}
-        {pool.data && <BoxaTrade key={`${pool.data.token}:${address.toLowerCase()}`} pool={pool.data}/>}
+        {pool.data && <BoxaTrade key={`${pool.data.token}:${address.toLowerCase()}`} pool={pool.data} source={source} venue={venue}/>}
       </aside>
     </div>
   </div>;
 }
 type Pending={hash:Hex;kind:'approve'|'trade';account:Address;quote?:Record<keyof BoxaQuote,string|boolean>};
-function BoxaTrade({pool}:{pool:BoxaPool}){
+function BoxaTrade({pool,source,venue}:{pool:BoxaPool;source:ExternalMarketSource;venue:string}){
  const {t}=useI18n(),{address,wallet,wrongChain,online,connect}=useProduct(),{data:walletClient}=useWalletClient(),cache=useQueryClient();
  const [buy,setBuy]=useState(() => new URLSearchParams(location.search).get('side') !== 'sell');
  const [amount,setAmount]=useState(''),[slip,setSlip]=useState('1'),[busy,setBusy]=useState(false),[issue,setIssue]=useState('');
- const storageKey=['stands-boxa',boxaAdapter,pool.token,address].join(':');
+ const adapter = externalMarketAdapter(source);
+ const storageKey=['stands-boxa',adapter,pool.token,address].join(':');
  const [pending,setPending]=useState<Pending|null>(() => {
   try {
    const value = JSON.parse(localStorage.getItem(storageKey) || 'null');
@@ -184,8 +187,8 @@ function BoxaTrade({pool}:{pool:BoxaPool}){
  const [result,setResult]=useState<{hash: Hex; actual?: ReturnType<typeof boxaTradeResult>; status: 'success' | 'approved' | 'reverted' | 'unverified'}>();
  const [syncingApproval,setSyncingApproval]=useState(false);
  function save(value:Pending|null){setPending(value);try{if(value)localStorage.setItem(storageKey,JSON.stringify(value));else localStorage.removeItem(storageKey);}catch{}}
- const balance=useQuery({queryKey:['boxa-balance',pool.token,address],enabled:wallet&&online&&!wrongChain,refetchInterval:5000,staleTime:5000,queryFn:async()=>{
-  const results=await standsClient.multicall({allowFailure:false,multicallAddress:MULTICALL3_ADDRESS,contracts:[{address:MULTICALL3_ADDRESS,abi:multicall3Abi,functionName:'getEthBalance',args:[address as Address]},{address:pool.token,abi:erc20Abi,functionName:'balanceOf',args:[address as Address]},{address:pool.token,abi:erc20Abi,functionName:'allowance',args:[address as Address,boxaAdapter]}]});
+ const balance=useQuery({queryKey:['boxa-balance',pool.token,address,adapter],enabled:wallet&&online&&!wrongChain,refetchInterval:5000,staleTime:5000,queryFn:async()=>{
+  const results=await standsClient.multicall({allowFailure:false,multicallAddress:MULTICALL3_ADDRESS,contracts:[{address:MULTICALL3_ADDRESS,abi:multicall3Abi,functionName:'getEthBalance',args:[address as Address]},{address:pool.token,abi:erc20Abi,functionName:'balanceOf',args:[address as Address]},{address:pool.token,abi:erc20Abi,functionName:'allowance',args:[address as Address,adapter]}]});
   return {hype:results[0] as bigint,tokens:results[1] as bigint,allowance:results[2] as bigint};
  }});
  let raw=0n,bps=0;try{raw=parseBoxaAmount(amount,buy?18:pool.decimals);bps=bn(slip).times(100).toNumber();}catch{}
@@ -202,9 +205,9 @@ function BoxaTrade({pool}:{pool:BoxaPool}){
  const canQuote = ready && wallet && online && !wrongChain && valid && raw === debouncedInput
   && funds !== undefined && !insufficient && !needsApproval && !pending;
  const quote=useQuery({
-  queryKey:['boxa-quote',pool.token,address,buy,amount,slip],
+  queryKey:['boxa-quote',pool.token,address,buy,amount,slip,adapter],
   enabled:canQuote,
-  queryFn:()=>quoteBoxa(standsClient,pool,address as Address,buy,raw,bps),
+  queryFn:()=>quoteBoxa(standsClient,pool,address as Address,buy,raw,bps,source),
   refetchInterval: review ? false : 30_000,
   refetchOnWindowFocus: false,
   retry: false,
@@ -220,14 +223,14 @@ function BoxaTrade({pool}:{pool:BoxaPool}){
     try {
      const actual = boxaTradeResult(receipt.data, { token: q.token as Address, account: q.account as Address,
       poolId: q.poolId as Hex, buy: q.buy === true, input: BigInt(q.input), output: BigInt(q.output),
-      minimum: BigInt(q.minimum), deadline: BigInt(q.deadline) });
+      minimum: BigInt(q.minimum), deadline: BigInt(q.deadline) }, source);
      outcome = { hash: pending.hash, status: 'success', actual };
     } catch { /* Keep the mined transaction visible when the trade event cannot be verified. */ }
    }
   }
   setPending(null);
   try { localStorage.removeItem(storageKey); } catch {}
-  const balanceRefresh = cache.invalidateQueries({queryKey:['boxa-balance',pool.token,address]});
+  const balanceRefresh = cache.invalidateQueries({queryKey:['boxa-balance',pool.token,address,adapter]});
   if (pending.kind === 'trade') {
    setResult(outcome);
    setReviewQuote(undefined);
@@ -242,7 +245,7 @@ function BoxaTrade({pool}:{pool:BoxaPool}){
    setSyncingApproval(true);
    void balanceRefresh.finally(() => setSyncingApproval(false));
   }
- }, [receipt.data,pending,cache,storageKey,pool.token,address,raw]);
+ }, [receipt.data,pending,cache,storageKey,pool.token,address,raw,adapter,source]);
  function closeReview() {
   if (busy) return;
   setReview(false);
@@ -262,13 +265,13 @@ function BoxaTrade({pool}:{pool:BoxaPool}){
   setIssue('');
   try {
    if (needsApproval) {
-    const hash = await approveBoxa(standsClient,walletClient,pool.token,address as Address,raw);
+    const hash = await approveBoxa(standsClient,walletClient,pool.token,address as Address,raw,source);
     save({hash,kind:'approve',account:address as Address});
     return;
    }
    const q = reviewQuote ?? quote.data;
    if (!q || q.input !== raw || q.buy !== buy || q.account.toLowerCase() !== address.toLowerCase()) return;
-   const hash = await submitBoxa(standsClient,walletClient,q);
+   const hash = await submitBoxa(standsClient,walletClient,q,source);
    save({hash,kind:'trade',account:address as Address,quote:{
     ...q,input:String(q.input),output:String(q.output),minimum:String(q.minimum),deadline:String(q.deadline),
    }});
@@ -326,7 +329,7 @@ function BoxaTrade({pool}:{pool:BoxaPool}){
       onClick={openReview}>
       {pending ? t('查看交易进度', 'View transaction status') : quoting ? t('报价中…', 'Quoting…') : t('预览交易', 'Review trade')}
     </button>}
-  <p className="micro">{t('Stands 服务费 1%，报价已计入 Boxa 协议费。', 'Stands service fee is 1%. Quotes include Boxa protocol fees.')}</p>
+  <p className="micro">{t(`Stands 服务费 1%，报价已计入 ${venue} 协议费。`, `Stands service fee is 1%. Quotes include ${venue} protocol fees.`)}</p>
   {insufficient && <p className="field-error" role="alert">{t('余额不足，请预留 Gas。', 'Insufficient balance. Leave enough for gas.')}</p>}
   {quote.isError && canQuote && <p className="field-error" role="alert">{t('报价失败，请检查数量和余额。', 'Quote failed. Check amount and balance.')} <button type="button" className="text-button" onClick={() => void quote.refetch()}>{t('重试', 'Retry')}</button></p>}
   {!review && result && <button type="button" className="text-button wide" onClick={() => setReview(true)}>{t('查看交易结果','View transaction result')}</button>}
