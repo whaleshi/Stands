@@ -1,3 +1,4 @@
+import {splitRpcUrls} from '../shared/rpc-pool.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { config } from 'dotenv';
@@ -21,5 +22,6 @@ export function loadDeployment(path = process.env.STANDS_DEPLOYMENT_PATH || 'con
     !Array.isArray(d.rpcUrls) || !d.rpcUrls.length || !d.rpcUrls.every(u => ['http:', 'https:'].includes(new URL(u).protocol)) ||
     (d.factoryAddress !== undefined && !isAddress(d.factoryAddress)) || (d.genesisHash !== undefined && !/^0x[0-9a-fA-F]{64}$/.test(d.genesisHash)) ||
     !Array.isArray(d.abi)) throw new Error('A real Stands deployment with chain ID, start block, RPCs, contract addresses and an ABI array (empty for raw indexing) is required');
+  if(process.env.RPC_URLS)d.rpcUrls=splitRpcUrls(process.env.RPC_URLS);
   return d;
 }

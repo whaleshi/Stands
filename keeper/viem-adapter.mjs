@@ -1,3 +1,4 @@
+import {createRpcPoolTransport,splitRpcUrls,ELYSIUM_RPC_URLS} from '../shared/rpc-pool.mjs';
 import { createPublicClient, createWalletClient, defineChain, http, encodeFunctionData, decodeEventLog, getAddress, keccak256, zeroAddress } from 'viem';
 import { foundry } from 'viem/chains';
 import { factoryAbi, revenueAbi, buybackAbi, accessAbi, tokenAbi } from './abi.mjs';
@@ -7,12 +8,15 @@ const equal=(a,b)=>a?.toLowerCase()===b?.toLowerCase();
 const blockArg=n=>n==='latest'||n==null?{}:{blockNumber:BigInt(n)};
 /** Only fee realization, fixed-payee flush, expiry and automatic buy-and-burn can be signed. */
 export class ViemKeeperAdapter {
-  constructor({rpcUrl,addresses,account=null,network='local',chainId}) {
-    this.policy=networkPolicy({network,chainId});assertRpcUrl(rpcUrl,network);this.addresses=addresses;this.account=account;
+  constructor({rpcUrl,addresses,account=null,network='local',chainId,rpcUrls,minIntervalMs=250,cooldownMs=30000}) {
+    this.policy=networkPolicy({network,chainId});
+    const urls=splitRpcUrls(rpcUrls?.length?rpcUrls:network==='elysium'?[rpcUrl,...ELYSIUM_RPC_URLS]:[rpcUrl]);
+    for(const url of urls)assertRpcUrl(url,network);this.addresses=addresses;this.account=account;
     this.chain=network==='local'?foundry:defineChain({id:this.policy.chainId,name:'Elysium',nativeCurrency:{name:'HYPE',symbol:'HYPE',decimals:18},rpcUrls:{default:{http:[rpcUrl]}}});
-    const transport=http(rpcUrl,{timeout:10000,retryCount:0});
+    const transport=createRpcPoolTransport(urls,{chainId:this.policy.chainId,genesisHash:this.policy.genesisHash,minIntervalMs,cooldownMs,
+      onSwitch:event=>console.warn(JSON.stringify({service:'keeper',rpc:event}))});
     this.public=createPublicClient({chain:this.chain,transport});
-    this.wallet=account?createWalletClient({chain:this.chain,account,transport:http(rpcUrl,{timeout:10000,retryCount:0})}):null;
+    this.wallet=account?createWalletClient({chain:this.chain,account,transport}):null;
   }
   async getChainId(){return this.public.getChainId();}
   async assertNetwork(){

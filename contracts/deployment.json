@@ -4,7 +4,9 @@
   "genesisHash": "0x14cd46a8e7cfd201c7a79d307c320213f984e7a2b3297cd4e2c4b514538db600",
   "startBlock": "361899",
   "rpcUrls": [
-    "https://rpc.eleos.fun"
+    "https://rpc.eleos.fun",
+    "https://rpc.thekleos.pro/rpc",
+    "https://rpc.styxn.fun"
   ],
   "addresses": [
     "0x3067DB655BfB661d021f47b72748954bc6211583",

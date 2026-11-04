@@ -1,8 +1,9 @@
+import {getServerRpc} from './rpc';
 import { randomBytes } from 'node:crypto';
 import { getAddress, type Address, type Hex, type PublicClient } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { abis, endorsementTypedData, stands } from '../src/lib/contracts';
-import { readLaunch, standsClient, verifyStandsChain } from '../src/lib/stands-client';
+import { readLaunch, verifyStandsChain } from '../src/lib/stands-client';
 export class EndorsementError extends Error {
   constructor(public status: number, public code: string) { super(code); }
 }
@@ -10,7 +11,7 @@ export async function issueEndorsement(input: { launchId: string; wallet: Addres
   if (!/^[1-9]\d{0,76}$/.test(input.launchId) || !/^[1-9]\d{0,76}$/.test(input.verifiedXId)) throw new EndorsementError(400, 'invalidRequest');
   const key = options.key ?? process.env.STANDS_IDENTITY_SIGNER_KEY ?? '';
   if (!/^0x[0-9a-fA-F]{64}$/.test(key)) throw new EndorsementError(503, 'endorsementSignerNotConfigured');
-  const signer = privateKeyToAccount(key as Hex), client = options.client ?? standsClient;
+  const signer = privateKeyToAccount(key as Hex), client = options.client ?? getServerRpc();
   await verifyStandsChain(client);
   const block = await client.getBlock({ blockTag: 'latest' });
   const read = (functionName: string) => client.readContract({ address: stands.addresses.access, abi: abis.access, functionName, blockNumber: block.number! });

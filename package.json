@@ -15,7 +15,7 @@
     "indexer:start": "tsx indexer/run.ts",
     "indexer:once": "tsx indexer/run.ts --once",
     "typecheck:server": "tsc -p tsconfig.server.json",
-    "test:integration": "tsx --test checks/integration/*.test.ts",
+    "test:integration": "tsx --test checks/integration/*.test.ts checks/integration/*.test.mjs",
     "deploy": "bash scripts/deploy.sh",
     "contracts:check": "tsx scripts/check-contracts.ts",
     "indexer:rebuild": "tsx indexer/rebuild-read-model.ts",

@@ -1,7 +1,9 @@
 import {processReadModel,rebuildReadModel} from './processor';
 import {createStandsClient} from '../src/lib/stands-client';
+import {createRpcPoolTransport} from '../shared/rpc-pool.mjs';
+import {MULTICALL_BATCH} from '../src/config/multicall';
 import { createHash } from 'node:crypto';
-import { createPublicClient, decodeEventLog, fallback, http, isAddress, type Address } from 'viem';
+import { createPublicClient, decodeEventLog, isAddress, type Address } from 'viem';
 import type { Pool, PoolClient } from 'pg';
 import type { Deployment } from '../server/config';
 export const json = (value: unknown) => JSON.stringify(value, (_, item) => typeof item === 'bigint' ? item.toString() : item);
@@ -16,8 +18,10 @@ export async function registerDeployment(db: PoolClient, d: Deployment) {
   if (rows[0].fingerprint !== fingerprint) throw new Error('Deployment configuration changed; use a new deploymentId or rebuild its index explicitly');
 }
 export function createRpc(d: Deployment) {
-  if(d.chainId===99901)return createStandsClient(d.rpcUrls);
-  return createPublicClient({ transport: fallback(d.rpcUrls.map(url => http(url, { timeout: 10000, retryCount: 2 })), { rank: false }) });
+  return createPublicClient({chain:d.chainId===99901?createStandsClient(d.rpcUrls).chain:undefined,
+    batch:{multicall:MULTICALL_BATCH},transport:createRpcPoolTransport(d.rpcUrls,{chainId:d.chainId,genesisHash:d.genesisHash,
+      minIntervalMs:Number(process.env.RPC_MIN_INTERVAL_MS||250),cooldownMs:Number(process.env.RPC_COOLDOWN_MS||30000),
+      onSwitch:event=>console.warn(JSON.stringify({service:'indexer',rpc: event}))})});
 }
 export async function indexOnce(pool: Pool, d: Deployment, confirmations: number, chunk: number, rpc = createRpc(d)) {
   if (await rpc.getChainId() !== d.chainId) throw new Error('RPC chain ID does not match deployment');
@@ -67,8 +71,8 @@ export async function indexOnce(pool: Pool, d: Deployment, confirmations: number
     const end = from + BigInt(chunk) - 1n < safe ? from + BigInt(chunk) - 1n : safe;
     // Pin the complete header chain first; verify every range log against these hashes.
     const blocks: Awaited<ReturnType<typeof rpc.getBlock>>[] = [];
-    for (let number = from; number <= end; number += 16n) {
-      const length = Number(end-number+1n < 16n ? end-number+1n : 16n);
+    for (let number = from; number <= end; number += 4n) {
+      const length = Number(end-number+1n < 4n ? end-number+1n : 4n);
       const batch = await Promise.all(Array.from({length},(_,i)=>rpc.getBlock({blockNumber:number+BigInt(i)})));
       for (const block of batch) {
         const parent = blocks.at(-1)?.hash ?? previous?.block_hash;

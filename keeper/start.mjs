@@ -1,3 +1,4 @@
+import {splitRpcUrls} from '../shared/rpc-pool.mjs';
 import {config as loadEnv} from 'dotenv';
 import {fileURLToPath} from 'node:url';
 import {privateKeyToAccount} from 'viem/accounts';
@@ -13,7 +14,7 @@ const deployment=JSON.parse(readFileSync(fileURLToPath(new URL('../contracts/ely
 const c={...deployment,network:'elysium',rpcUrl:process.env.KEEPER_RPC_URL||deployment.rpcUrl,startBlock:deployment.deploymentBlock,activationBlock:deployment.transactions.find(tx=>tx.name==='bindCore')?.blockNumber??deployment.deploymentBlock,database:resolve(process.env.KEEPER_DATABASE_PATH||'keeper/runtime/keeper-v2-99901.sqlite'),confirmations:2,pollMs:10000,minGasBalance:100000000000000n};
 const account=privateKeyToAccount(key.startsWith('0x')?key:'0x'+key);
 delete process.env.KEEPER_PRIVATE_KEY;
-const adapter=new ViemKeeperAdapter({...c,account});
+const adapter=new ViemKeeperAdapter({...c,account,rpcUrls:splitRpcUrls(process.env.KEEPER_RPC_URLS||process.env.RPC_URLS),minIntervalMs:Number(process.env.KEEPER_RPC_MIN_INTERVAL_MS||process.env.RPC_MIN_INTERVAL_MS||250),cooldownMs:Number(process.env.RPC_COOLDOWN_MS||30000)});
 await adapter.assertNetwork();
 const accessAbi=[{type:'function',name:'keeper',stateMutability:'view',inputs:[],outputs:[{name:'',type:'address'}]}];
 const expected=await adapter.public.readContract({address:c.addresses.access,abi:accessAbi,functionName:'keeper'});
@@ -28,7 +29,7 @@ try{
   try{
    const result=await runtime.runOnce();console.log(encode(result));
    if(result.state==='halted'){process.exitCode=1;break;}
-   if(result.state==='indexing')delay=100;
+   if(result.state==='indexing')delay=1000;
   }catch(e){console.error(JSON.stringify({state:'error',message:String(e.shortMessage??e.message).split('\n')[0]}));delay=Math.min(60000,c.pollMs*2**Math.min(store.get('service')?.consecutiveFailures??0,5));}
   if(stopping)break;
   await new Promise(resolve=>{const stop=()=>{clearTimeout(timer);process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);resolve();};const timer=setTimeout(stop,delay);process.once('SIGINT',stop);process.once('SIGTERM',stop);});

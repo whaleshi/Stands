@@ -1,6 +1,7 @@
+import {getServerRpc} from './rpc';
 import { ipfsImageUri } from '../src/lib/ipfs';
 import { stands } from '../src/lib/contracts';
-import { readLaunch, standsClient } from '../src/lib/stands-client';
+import { readLaunch } from '../src/lib/stands-client';
 import { normalizeProjectLink } from '../src/lib/project-links';
 import { issueEndorsement, EndorsementError } from './endorsement';
 import { xAvatarUrl } from './x-users';
@@ -129,7 +130,7 @@ export function authHandler(pool: Pool, config?: AuthConfig) {
       const args = { address: challenge.address as Hex, message: input.message, signature: input.signature as Hex };
       let valid = await verifyMessage(args).catch(() => false);
       if (!valid) {
-        const client = createPublicClient({ transport: http(config.rpcUrl, { timeout: 5000, retryCount: 0 }) });
+        const client = config.chainId===99901 ? getServerRpc() : createPublicClient({ transport: http(config.rpcUrl, { timeout: 5000, retryCount: 0 }) });
         valid = await client.getChainId().then(id => id === config.chainId ? client.verifyMessage(args) : false).catch(() => false);
       }
       if (!valid) throw new AuthError(401, 'invalidSignature');
@@ -227,7 +228,7 @@ export function authHandler(pool: Pool, config?: AuthConfig) {
       const current = await requireSession(req); checkCsrf(req,current.token);
       const input = await body(req, 1024 * 1024);
       if (typeof input.launchId !== 'string' || !/^[1-9]\d{0,76}$/.test(input.launchId) || typeof input.description !== 'string' || input.description.length>280) throw new AuthError(400,'invalidRequest');
-      const launch = await readLaunch(standsClient, BigInt(input.launchId));
+      const launch = await readLaunch(getServerRpc(), BigInt(input.launchId));
       if (launch.dev.toLowerCase() !== current.address) throw new AuthError(403,'invalidCreator');
       const image = ipfsImageUri(input.image) ?? null;
       if (input.image && !image) throw new AuthError(400,'invalidRequest');

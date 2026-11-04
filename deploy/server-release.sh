@@ -4,7 +4,7 @@ BASE=/var/www/stands
 : "${1:?Pass a committed Git SHA}"
 SHA="$1"
 [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
-export GIT_SSH_COMMAND='ssh -i /home/light/.ssh/stands_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes'
+export GIT_SSH_COMMAND='ssh -p 443 -o Hostname=ssh.github.com -i /home/light/.ssh/stands_github_v2 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes'
 exec 9>"$BASE/shared/deploy.lock"
 flock -n 9 || { echo 'Stands deployment already running'; exit 1; }
 git -C "$BASE/repo" fetch origin master
