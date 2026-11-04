@@ -45,7 +45,7 @@ const shapes: Record<Shape, number[][]> = {
 export function MorphIcon({
   shape,
   size = 20,
-  strokeWidth = 1.8,
+  strokeWidth,
   drawIn = false,
 }: {
   shape: Shape;
@@ -61,8 +61,9 @@ export function MorphIcon({
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={strokeWidth}
+      strokeWidth={strokeWidth ?? "var(--icon-stroke-width)"}
       strokeLinecap="round"
+      strokeLinejoin="round"
       aria-hidden="true"
     >
       {shapes[shape].map(([x1, y1, x2, y2, opacity], i) => (
@@ -80,6 +81,24 @@ export function MorphIcon({
     </svg>
   );
 }
+export function StandsLogoIcon({ size = 24 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="var(--icon-stroke-width)"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 8.1c0-1 .6-1.7 1.6-2.2l7.9-3.6a2.6 2.6 0 0 1 2.3.1l2.9 1.5c.9.5 1.3 1.2 1.3 2.1v2.6c0 1.3-1.4 2-2.6 1.5l-4.1-1.8c-.9-.4-1.2-.9-1.2-1.8V6l-2.3 1.3c-1.2.7-1.2 1.7.1 2.3l8.4 3.3c1.1.5 1.7 1.3 1.7 2.3v1c0 1-.6 1.7-1.6 2.2l-7.5 3.2a2.5 2.5 0 0 1-2.2-.1l-3.4-1.8c-.9-.5-1.3-1.1-1.3-2v-2.6c0-1.3 1.4-2 2.6-1.5l4.1 1.8c.9.4 1.2.9 1.2 1.8v.6l2.1-1.2c1.1-.7 1.1-1.8-.1-2.3l-8.2-3.4C4.6 10.4 4 9.6 4 8.6Z" />
+    </svg>
+  );
+}
+
 export function Artwork({
   kind,
   color,

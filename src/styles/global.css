@@ -24,10 +24,17 @@
   --blue: #397bd6;
   --wallet: #e4efff;
   --wallet-ink: #225ba9;
+  --icon-stroke-width: 1.5;
   --radius: 26px;
   --tray: 34px;
   --header-height: 91px;
   --ease: cubic-bezier(0.22, 0.8, 0.2, 1);
+}
+/* Shared line weight for product controls. Scene icons have their own sizing. */
+svg.lucide:not(.ss-icon) {
+  stroke-width: var(--icon-stroke-width);
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
