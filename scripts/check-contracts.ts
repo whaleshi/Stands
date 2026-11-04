@@ -15,4 +15,4 @@ const [count,signer,epoch,signingEnabled,paused]=await Promise.all([
 const typed=endorsementTypedData({launchId:1n,targetXId:1n,recipientWallet:stands.addresses.factory,nonce:0n,deadline:block.timestamp+300n,signerEpoch:epoch as bigint});
 const digest=await read(stands.addresses.revenue,abis.revenue,'endorsementDigest',[typed.message]);
 if(digest!==hashTypedData(typed))throw new Error('Endorsement digest mismatch');
-console.log(JSON.stringify({readOnly:true,chainId:stands.chainId,genesisMatched:true,codeHashesMatched:8,coreBindingsMatched:true,endorsementDigestMatched:true,block:String(block.number),launchCount:String(count),identitySigner:signer,signingEnabled,newLaunchPaused:paused}));
+console.log(JSON.stringify({readOnly:true,chainId:stands.chainId,genesisMatched:true,codeHashesMatched:Object.keys(stands.addresses).length,coreBindingsMatched:true,endorsementDigestMatched:true,block:String(block.number),launchCount:String(count),identitySigner:signer,signingEnabled,newLaunchPaused:paused}));

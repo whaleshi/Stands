@@ -9,6 +9,7 @@ import token from '../../contracts/abi/StandsToken.json';
 import buyback from '../../contracts/abi/StandsBuyback.json';
 import vault from '../../contracts/abi/StandsLPVault.json';
 import manager from '../../contracts/abi/PoolManager.json';
+import boxaAdapter from '../../contracts/abi/StandsBoxaAdapter.json';
 export const stands = {
   chainId: deployment.chainId,
   genesisHash: deployment.genesisHash,
@@ -16,7 +17,7 @@ export const stands = {
   addresses: deployment.addresses as Record<keyof typeof deployment.addresses, Address>,
   codeHashes: deployment.codeHashes,
 };
-export const abis = { factory, access, revenue, router, hook, token, buyback, vault, manager } as Record<'factory'|'access'|'revenue'|'router'|'hook'|'token'|'buyback'|'vault'|'manager', Abi>;
+export const abis = { factory, access, revenue, router, hook, token, buyback, vault, manager, boxaAdapter } as Record<'factory'|'access'|'revenue'|'router'|'hook'|'token'|'buyback'|'vault'|'manager'|'boxaAdapter', Abi>;
 export const endorsementTypes = { Endorsement: [
   { name: 'launchId', type: 'uint256' }, { name: 'targetXId', type: 'uint256' },
   { name: 'recipientWallet', type: 'address' }, { name: 'nonce', type: 'uint256' },

@@ -11,6 +11,7 @@ export const GAS = 0.00012;
 export const WALLET = "0x71C4A3c9e52D6f83b1aE8640C35209dE6a7B8a2F";
 export const SECOND_WALLET = "0x831eD4b7C2a69E58e4a60247fC9266C81151b9D3";
 export type Identity = { avatarUrl?: string; id: string; handle: string; name: string; art: string; color: string };
+export const isPlatformToken=(token:{platformToken?:boolean;onchain?:{platformToken?:boolean}})=>token.platformToken===true||token.onchain?.platformToken===true;
 export type Mode = "self" | "invite";
 export type TokenStatus = "self" | "pending" | "expired" | "endorsed";
 export type IncomeRole = "creator" | "recipient";
@@ -20,8 +21,8 @@ export type Ledger = {
 };
 export type Trade = { id: string; wallet: string; side: "buy" | "sell"; hype: number; quantity: number; fee: number; at: number };
 export type Token = {
-  onchain?: { market?:PoolMarket; holderCount?:number; walletBalance?:string; launchId: string; claimable?: string; blockNumber: string; metadataReady: boolean; historyReady?: boolean; holders?: {address:string;amount:number;creator:boolean}[]; totalFees?: number; poolTokens?:number; burned?:number };
-  id: string; name: string; symbol: string; description: string; descriptionEn?: string;
+  onchain?: { platformToken?:boolean; platformConfiguredAt?:number; market?:PoolMarket; holderCount?:number; walletBalance?:string; launchId: string; claimable?: string; blockNumber: string; metadataReady: boolean; historyReady?: boolean; holders?: {address:string;amount:number;creator:boolean}[]; totalFees?: number; poolTokens?:number; burned?:number };
+  id: string; name: string; symbol: string; metadataURI?:string; description: string; descriptionEn?: string;
   color: string; art: string; image?: string; mode: Mode; target?: Identity;
   rulesVersion?: typeof RULES_VERSION | "legacy";
   creator: string; creatorName: string; address: string; createdAt: number; endorsedAt?: number;
@@ -35,6 +36,7 @@ export type Withdrawal = { id: string; tokenId: string; role: IncomeRole; amount
 export type EventName = "view" | "wallet" | "first-trade" | "revisit" | "share" | "create" | "claim" | "late-claim";
 export type AttributionEvent = { id: string; name: EventName; tokenId?: string; source?: string; at: number };
 export type Store = {
+  platformFunding?:import('./platform-funding').PlatformFunding;
   version: 2; revision: number; tokens: Token[]; balance: number; holdings: Record<string, number>;
   withdrawals: Withdrawal[]; identity?: Identity; payoutWallet?: string; events: AttributionEvent[];
 };

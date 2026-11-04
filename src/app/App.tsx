@@ -71,7 +71,8 @@ export default function App() {
     }
     setSheet(next);
   }
-  function go(page: Page, selected?: Pick<Token,"address">) {
+  function go(page: Page, selected?: Pick<Token,"address"|"onchain">&{platformToken?:boolean}) {
+    if(page==="detail"&&(selected?.onchain?.platformToken||selected?.platformToken)){page="platform";selected=undefined;}
     const params = new URLSearchParams();
     if (page === "detail" && selected && current.id === selected.address.toLowerCase()) {
       const ref = new URLSearchParams(location.search).get("ref");
@@ -92,6 +93,7 @@ export default function App() {
     else go("discover");
   }
   function goMarketAsset(asset: MarketAsset, sell = false) {
+    if(asset.platformToken){go("platform");return;}
     const from = current.page === "profile" ? "assets" : "markets";
     const params = new URLSearchParams({ from });
     if (sell) {

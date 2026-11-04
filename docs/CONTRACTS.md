@@ -1,29 +1,29 @@
 # Elysium 合约 ABI 接入
 
-交付来源：`Stands-Contracts-Keeper-2026-11-03`。仅导入公共部署资料与完整 ABI，未导入私钥、Keeper 数据库或启动 Keeper。ABI 文件校验值见 `contracts/abi-manifest.json`。
+交付来源：`Stands-V2-Deployed-Handoff-2026-11-04`。仅导入公共部署资料与完整 ABI，私钥及 Keeper 数据库仅在运行环境配置，不进入 Git。ABI 文件校验值见 `contracts/abi-manifest.json`。
 
 ## 公共部署
 
 - 网络：Elysium，chain ID `99901`，原生 HYPE，18 decimals。
 - 原 RPC 当前本机超时；以交付包 `https://rpc.eleos.fun` 为主，保留 `https://rpc.thekleos.xyz/rpc` 备用。
-- 原始公共清单：`contracts/elysium.json`，包含固定创世哈希、8 个核心地址与字节码哈希。
-- 索引配置：`contracts/deployment.json`，从 `290193` 扫描，2 个后继区块确认，完整事件 ABI，自动发现 Token / LPVault。
+- 原始公共清单：`contracts/elysium.json`，包含固定创世哈希、9 个部署地址（含 Boxa 适配器）与字节码哈希。
+- 索引配置：`contracts/deployment.json`，从 `361899` 扫描，2 个后继区块确认，完整事件 ABI，自动发现 Token / LPVault。
 - 浏览器和服务端共享注册表：`src/lib/contracts.ts`。请求、模拟、交易与回执适配：`src/lib/stands-client.ts`。
 
-运行 `npm run contracts:check` 只读核对链 ID、创世哈希、8 份字节码、核心绑定和 EIP-712 摘要，不创建钱包客户端、不签发凭证、不发送链上交易。
+运行 `npm run contracts:check` 只读核对链 ID、创世哈希、9 份字节码、核心绑定和 EIP-712 摘要，不创建钱包客户端、不签发凭证、不发送链上交易。
 
 ## 四个服务
 
 1. 前端：`npm run dev`，本地 `http://localhost:5173/`。生产构建由 Nginx 提供静态文件。
 2. API：`npm run api:dev`，钱包认证、X OAuth、身份凭证、元数据和只读快照。
 3. 索引器：`npm run indexer:start`，写入独立 PostgreSQL，确认/幂等/重组回滚。
-4. Keeper：独立交付和运行，不由此前端项目启动。原实例仍在原运行机运行；迁移时协调旧实例及其持久化交易状态。
+4. Keeper：`npm run keeper:start`，独立持久化 SQLite；读取服务端 `KEEPER_PRIVATE_KEY`，`KEEPER_EXECUTE=true` 开启受限执行。保持单实例，不与其他版本共享数据库。
 
 前后端配置统一 `.env`。先执行 `npm run indexer:migrate`；不要以旧的空 `deployment.example.json` 覆盖已交付的实际清单。
 
 ## 用户写操作
 
-- 创建：`Factory.createToken`，自主模式 targetXId=0，邀请模式使用已查询的 X ID。百分比转换为整数 bps，所有链上数量和 ID 使用 bigint/十进制字符串。先模拟、用户钱包发送，再等待成功回执及 `LaunchCreated`，从事件获取 launchId。图片、描述、项目链接在确认后由已登录的链上创建者保存到 `stands_token_metadata`，不假定 Factory 会保存这些字段。元数据失败保留草稿，并明确区分交易已成功。
+- 创建：`Factory.createToken`，必填 `metadataURI`（IPFS JSON），自主模式 targetXId=0，邀请模式使用已查询的 X ID。百分比转换为整数 bps，所有链上数量和 ID 使用 bigint/十进制字符串。先模拟、用户钱包发送，再等待成功回执及 `LaunchCreated`，从事件获取 launchId。图片先上传 IPFS，完整资料 JSON 固定后将 URI 传入 Factory；链上 URI 不可修改。确认后由创建者写入数据库缓存，索引器也可从 URI 读取资料。元数据失败保留草稿，并明确区分交易已成功。
 - 首买：确认弹窗不再要求手填最低接收数量。Factory 要求带首买时 `firstBuyMinOut` 非零，因此默认传最小有效原始单位 `1`（不提供有效的首买滑点下限）；无首买传 `0`。保留整笔创建模拟和短 deadline，SDK 调用方仍可显式指定更高的下限。
 - 交易：读取 `Factory.poolKey`，以实际钱包 eth_call 模拟 `Router.quoteExactInput`，以 bigint 计算最低到账。报价本身不发交易。卖出时仅向 Router 授权本笔数量，授权成功后再模拟并发送 swap。只在成功回执后展示交易完成。
 - 站台：先签名登录并完成 X OAuth；服务端根据登录会话和数据库已验证身份读取链上 targetXId，签发 EIP-712 Endorsement。客户端提交确认交易，检查 `EndorsementConfirmed`。第一次确认永久锁定收款钱包，网站没有迁移入口。

@@ -58,6 +58,11 @@
         "internalType": "string"
       },
       {
+        "name": "metadataURI",
+        "type": "string",
+        "internalType": "string"
+      },
+      {
         "name": "firstBuyMinOut",
         "type": "uint256",
         "internalType": "uint256"
@@ -88,6 +93,11 @@
       },
       {
         "name": "symbol",
+        "type": "string",
+        "internalType": "string"
+      },
+      {
+        "name": "metadataURI",
         "type": "string",
         "internalType": "string"
       },
@@ -246,6 +256,25 @@
         "name": "",
         "type": "address",
         "internalType": "contract IPoolManager"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "metadataURIOf",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "string",
+        "internalType": "string"
       }
     ],
     "stateMutability": "view"
@@ -429,6 +458,12 @@
         "type": "uint64",
         "indexed": false,
         "internalType": "uint64"
+      },
+      {
+        "name": "metadataURI",
+        "type": "string",
+        "indexed": false,
+        "internalType": "string"
       }
     ],
     "anonymous": false
@@ -441,6 +476,11 @@
   {
     "type": "error",
     "name": "InvalidCreation",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidMetadataURI",
     "inputs": []
   },
   {

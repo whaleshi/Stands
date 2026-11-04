@@ -1,14 +1,15 @@
 {
-  "source": "Stands-Contracts-Keeper-2026-11-03",
+  "source": "Stands-V2-Deployed-Handoff-2026-11-04",
   "files": {
     "LocalCreate2.json": "b1615a2fb8ef84f34678e832d26ef95302f2666c2024ae7f4853d80c064596f1",
     "StandsBuyback.json": "40db167d3e14ba894273492c3f14199453ac3c6cc1b4d36572d0c5828c90e016",
+    "StandsBoxaAdapter.json": "ffc0ed96a39c092b49f22a4b3c1c2d7a1e4519b6c1d7a1493704cef8f57f5cf6",
     "StandsLPVault.json": "68edce299311eb1b19e2fcfd2325ca5e389d5f1752486157f7d8ba37159bdb8e",
     "StandsHook.json": "6ea24cea7f8bbab2b50fd5a32c3114921f2e04f4e24cff99b44b2afa9f1e520f",
     "StandsAccess.json": "c4f96856d9d5a9cf8f84170eadb12aa848dfee6fe9cea57e2d38f256699b788e",
     "StandsRevenue.json": "b3de9c965a91215c1921ba57df3e2e508a22a94daab25cff2e5b21cab254f146",
     "PoolManager.json": "83db8be4e85c7d37e0551191c8326ff1b715f6946bc7dabc8e039f6727092f38",
-    "StandsFactory.json": "677d9a109daed7c6c971469c86e8d46e65a097662ae33afb9f9350580bd30f13",
+    "StandsFactory.json": "f92b49778e50220edc00a563193a7a2adbacd2c511a238550a11710a3caf942b",
     "StandsToken.json": "50b0aca96383bfd1a28a57191f6b38f47b787c65a9d07acf45f012389e36f90c",
     "StandsRouter.json": "d6ec6ba3ddaef2fbafce325ff8d0e7370495c52f71f3b91e0132af95cbfe64a6"
   }

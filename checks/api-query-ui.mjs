@@ -11,7 +11,7 @@ try{
  assert((await page.locator('.token-card').count())>0);
  assert(!requests.some(r=>r.url.includes('/snapshot')));
  assert(!requests.some(r=>/\/tokens\/0x/.test(r.url)));
- await page.locator('.token-card').first().click();
+ await page.locator('.token-card:not([data-platform])').first().click();
  await page.waitForURL(/\/token\/0x/);
  await page.locator('.detail-page').waitFor({timeout:30000});
  await page.waitForResponse(r=>/\/chart$/.test(r.url())&&r.ok(),{timeout:30000});

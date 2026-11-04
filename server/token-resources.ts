@@ -16,11 +16,11 @@ export function compactMarket(market:PoolMarket|undefined,extended=true):PoolMar
 export function tokenSummary(token:Token,extended=false):TokenSummary{
  const {id,address,name,symbol,image,art,color,mode,createdAt,endorsedAt,target,creator,creatorName,buyTax,sellTax}=token;
  const {creator:earned,recipient,pending,expired}=token.ledger;
- return {id,address,name,symbol,image,art,color,mode,createdAt,endorsedAt,target,creator,creatorName,buyTax,sellTax,ledger:{creator:earned,recipient,pending,expired},market:compactMarket(token.onchain?.market,extended),...(extended?{holderCount:token.onchain?.holderCount??token.onchain?.holders?.length,top10:sum((token.onchain?.holders||[]).slice(0,10).map(h=>h.amount)).div(1e9).times(100).toFixed()}:{})};
+ return {id,address,name,symbol,image,art,color,mode,createdAt,endorsedAt,target,creator,creatorName,buyTax,sellTax,platformToken:token.onchain?.platformToken,ledger:{creator:earned,recipient,pending,expired},market:compactMarket(token.onchain?.market,extended),...(extended?{holderCount:token.onchain?.holderCount??token.onchain?.holders?.length,top10:sum((token.onchain?.holders||[]).slice(0,10).map(h=>h.amount)).div(1e9).times(100).toFixed()}:{})};
 }
 export function tokenDetail(token:Token):Token{
  return {...token,trades:[],onchain:token.onchain?{...token.onchain,market:compactMarket(token.onchain.market),holders:token.onchain.holders?.slice(0,10),holderCount:token.onchain.holderCount??token.onchain.holders?.length}:undefined} as Token;
 }
 export function platformStats(store:Store){
- return {ready:store.tokens.every(t=>t.onchain?.historyReady),native:platformTotals(store.tokens),protocolFees:sum(store.tokens.map(t=>t.onchain?.totalFees??NaN)).toNumber()};
+ return {funding:store.platformFunding,ready:store.tokens.every(t=>t.onchain?.historyReady),native:platformTotals(store.tokens.filter(t=>!t.onchain?.platformToken)),token:store.tokens.find(t=>t.onchain?.platformToken)?tokenDetail(store.tokens.find(t=>t.onchain?.platformToken)!):null,revision:store.revision,protocolFees:sum(store.tokens.map(t=>t.onchain?.totalFees??NaN)).toNumber()};
 }

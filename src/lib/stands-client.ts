@@ -2,6 +2,7 @@ import {MULTICALL3_ADDRESS,MULTICALL_BATCH} from '../config/multicall';
 import { bn, BigNumber } from './number';
 import { createPublicClient, defineChain, decodeEventLog, fallback, http, keccak256, parseEther, type Address, type Hex, type PublicClient, type WalletClient } from 'viem';
 import { abis, stands, type Endorsement } from './contracts';
+import {isIpfsCid} from './ipfs';
 export type Launch = { token: Address; dev: Address; vault: Address; poolId: Hex; createdAt: bigint; targetXId: bigint; buyBps: number; sellBps: number; mode: number };
 export type PoolKey = { currency0: Address; currency1: Address; fee: number; tickSpacing: number; hooks: Address };
 export const createStandsClient = (urls: readonly string[] = ['https://rpc.eleos.fun', 'https://rpc.thekleos.xyz/rpc']) => createPublicClient({chain:defineChain({id:stands.chainId,name:'Elysium',nativeCurrency:{name:'HYPE',symbol:'HYPE',decimals:18},rpcUrls:{default:{http:[...urls]}},contracts:{multicall3:{address:MULTICALL3_ADDRESS}}}),batch:{multicall:MULTICALL_BATCH}, transport: fallback(urls.map(url => http(url, { timeout: 6000, retryCount: 0 }))) });
@@ -45,14 +46,15 @@ export async function executeStands(client: PublicClient, wallet: WalletClient, 
   if (receipt.status !== 'success') throw new Error('transactionFailed');
   return receipt;
 }
-export async function createStandsToken(client: PublicClient, wallet: WalletClient, params: { name: string; symbol: string; targetXId: string; buyPercent: number; sellPercent: number; initialBuy: string; firstBuyMinOut?: bigint; deadline?: bigint }) {
+export async function createStandsToken(client: PublicClient, wallet: WalletClient, params: { name: string; symbol: string; metadataURI:string; targetXId: string; buyPercent: number; sellPercent: number; initialBuy: string; firstBuyMinOut?: bigint; deadline?: bigint }) {
+  if(!params.metadataURI?.startsWith('ipfs://')||!isIpfsCid(params.metadataURI.slice(7))||new TextEncoder().encode(params.metadataURI).length>512)throw new Error('invalidMetadataURI');
   if (![params.buyPercent, params.sellPercent].every(v => Number.isInteger(v) && v >= 1 && v <= 10) || !/^\d+$/.test(params.targetXId)) throw new Error('fields');
   if (!params.name.trim() || new TextEncoder().encode(params.name).length > 96 || !params.symbol.trim() || new TextEncoder().encode(params.symbol).length > 24) throw new Error('fields');
   const value = parseEther(params.initialBuy);
   // The factory requires a nonzero bound whenever an initial buy is funded.
   const firstBuyMinOut=params.firstBuyMinOut??(value>0n?1n:0n);
   if (value < 0n || firstBuyMinOut < 0n || (value > 0n && firstBuyMinOut === 0n)) throw new Error('amount');
-  const receipt = await executeStands(client, wallet, stands.addresses.factory, abis.factory, 'createToken', [params.name, params.symbol, BigInt(params.targetXId), bn(params.buyPercent).times(100).toNumber(), bn(params.sellPercent).times(100).toNumber(), firstBuyMinOut, params.deadline ?? shortDeadline()], value);
+  const receipt = await executeStands(client, wallet, stands.addresses.factory, abis.factory, 'createToken', [params.name, params.symbol, params.metadataURI, BigInt(params.targetXId), bn(params.buyPercent).times(100).toNumber(), bn(params.sellPercent).times(100).toNumber(), firstBuyMinOut, params.deadline ?? shortDeadline()], value);
   for (const log of receipt.logs) {
     if (log.address.toLowerCase() !== stands.addresses.factory.toLowerCase()) continue;
     try {

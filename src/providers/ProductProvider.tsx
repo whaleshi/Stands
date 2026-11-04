@@ -3,9 +3,12 @@ import { readStore, STORAGE_KEY, validStore } from "../lib/demo-data";
 import { ProductError, settle, WALLET, type Store } from "../lib/domain";
 import { ProductContext as Context } from '../stores/product-context';
 import { runtime } from '../config/runtime';
+import BrandState from '../components/ui/BrandState';
+import {useI18n} from '../hooks/useI18n';
 const LiveProviders = lazy(() => import('./LiveProviders'));
 export function ProductProvider({ children }: { children: ReactNode }) {
-  return runtime.mode === 'live' ? <Suspense fallback={<p role="status">Connecting services…</p>}><LiveProviders>{children}</LiveProviders></Suspense> : <DemoProductProvider>{children}</DemoProductProvider>;
+  const {t}=useI18n();
+  return runtime.mode === 'live' ? <Suspense fallback={<div className="app-startup-loading"><BrandState kind="loading" title={t('正在加载','Loading')}/></div>}><LiveProviders>{children}</LiveProviders></Suspense> : <DemoProductProvider>{children}</DemoProductProvider>;
 }
 function DemoProductProvider({ children }: { children: ReactNode }) {
   const [loaded] = useState(readStore);

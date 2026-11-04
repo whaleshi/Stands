@@ -3,7 +3,7 @@ import {hypePerToken,poolVolumeHype,poolChange} from './token-market';
 import {lockedPoolAmounts} from './token-market';
 import { bn, sum, type BigNumber } from "./number";
 import { runtime } from "../config/runtime";
-import { poolHype, price, SUPPLY, type Token } from "./domain";
+import { isPlatformToken, poolHype, price, SUPPLY, type Token } from "./domain";
 import { HYPE_USD, ordinaryHolders, tokenVolumeHype, tokenChange } from "./market";
 export type MarketSource = "Stands" | "Boxa" | "ElysPump" | "Kleos";
 export type MarketWindow = "1" | "6" | "24";
@@ -11,7 +11,7 @@ export type TradingState = "available" | "pending" | "restricted" | "paused";
 export type WindowStats = { volumeUsd: number; change: number; buys: number; sells: number };
 export type MarketVenue = { id: string; name: string; pool: string; protocol: string; state: TradingState; hasSnapshot: boolean };
 export type MarketAsset = {
-  id: string; network: "Elysium"; address: string; name: string; symbol: string; source: MarketSource; tokenId?: string;
+  platformToken?:boolean; id: string; network: "Elysium"; address: string; name: string; symbol: string; source: MarketSource; tokenId?: string;
   art: string; color: string; image?: string; priceUsd: number; totalSupply: number; circulatingSupply?: number;
   valuation: "MC" | "FDV"; liquidityUsd: number; hypeReserve: number; holders: number; top10: number;
   createdAt: number; updatedAt: number; state: TradingState; venues: MarketVenue[];
@@ -56,7 +56,7 @@ export function standsMarketAsset(token: Token, hypeUsd: BigNumber.Value = HYPE_
   const stats = ordinaryHolders(token);
   const lastTrade = Math.max(token.createdAt, ...token.trades.map(trade => trade.at));
   return { id: assetKey(token.address), network: "Elysium", address: token.address, tokenId: token.id, name: token.name, symbol: token.symbol,
-    source: "Stands", art: token.art, color: token.color, image: token.image, priceUsd: bn(price(token)).times(hypeUsd).toNumber(), totalSupply: SUPPLY, circulatingSupply: SUPPLY, valuation: "MC",
+    platformToken:isPlatformToken(token),source: "Stands", art: token.art, color: token.color, image: token.image, priceUsd: bn(price(token)).times(hypeUsd).toNumber(), totalSupply: SUPPLY, circulatingSupply: SUPPLY, valuation: "MC",
     liquidityUsd: bn(poolHype(token)).plus((token.onchain?lockedPoolAmounts(token.onchain.market).tokens:bn(SUPPLY).minus(token.sold)).times(price(token))).times(hypeUsd).toNumber(), hypeReserve: poolHype(token), holders: stats.length,
     top10: sum(stats.slice(0, 10).map(holder => holder.amount)).div(SUPPLY).times(100).toNumber(),
     createdAt: token.createdAt, updatedAt: lastTrade, state: "available",
@@ -70,7 +70,7 @@ export function standsMarketAsset(token: Token, hypeUsd: BigNumber.Value = HYPE_
 }
 export function summaryMarketAsset(token:TokenSummary,hypeUsd:BigNumber.Value):MarketAsset{
  const market=token.market,unit=market?hypePerToken(market.sqrtPriceX96):bn(NaN),locked=lockedPoolAmounts(market);
- return {id:assetKey(token.address),network:'Elysium',address:token.address,tokenId:token.id,name:token.name,symbol:token.symbol,source:'Stands',art:token.art,color:token.color,image:token.image,priceUsd:unit.times(hypeUsd).toNumber(),totalSupply:SUPPLY,circulatingSupply:SUPPLY,valuation:'MC',liquidityUsd:locked.hype.plus(locked.tokens.times(unit)).times(hypeUsd).toNumber(),hypeReserve:locked.hype.toNumber(),holders:token.holderCount??NaN,top10:Number(token.top10??NaN),createdAt:token.createdAt,updatedAt:market?.asOf??token.createdAt,state:'available',venues:[{id:'stands-'+token.id,name:'Stands · V4',protocol:'Stands V4',pool:'',state:'available',hasSnapshot:!!market}],windows:Object.fromEntries(['1','6','24'].map(key=>[key,{volumeUsd:poolVolumeHype(market,Number(key)).times(hypeUsd).toNumber(),change:poolChange(market,Number(key)),buys:market?.windows?.[key]?.buys??0,sells:market?.windows?.[key]?.sells??0}])) as Record<MarketWindow,WindowStats>,description:['','']};
+ return {id:assetKey(token.address),network:'Elysium',address:token.address,tokenId:token.id,name:token.name,symbol:token.symbol,platformToken:isPlatformToken(token),source:'Stands',art:token.art,color:token.color,image:token.image,priceUsd:unit.times(hypeUsd).toNumber(),totalSupply:SUPPLY,circulatingSupply:SUPPLY,valuation:'MC',liquidityUsd:locked.hype.plus(locked.tokens.times(unit)).times(hypeUsd).toNumber(),hypeReserve:locked.hype.toNumber(),holders:token.holderCount??NaN,top10:Number(token.top10??NaN),createdAt:token.createdAt,updatedAt:market?.asOf??token.createdAt,state:'available',venues:[{id:'stands-'+token.id,name:'Stands · V4',protocol:'Stands V4',pool:'',state:'available',hasSnapshot:!!market}],windows:Object.fromEntries(['1','6','24'].map(key=>[key,{volumeUsd:poolVolumeHype(market,Number(key)).times(hypeUsd).toNumber(),change:poolChange(market,Number(key)),buys:market?.windows?.[key]?.buys??0,sells:market?.windows?.[key]?.sells??0}])) as Record<MarketWindow,WindowStats>,description:['','']};
 }
 export function catalog(tokens: (Token|TokenSummary)[], hypeUsd: BigNumber.Value = HYPE_USD): MarketAsset[] {
   // A token is one network+contract entry, even with multiple venues or names.

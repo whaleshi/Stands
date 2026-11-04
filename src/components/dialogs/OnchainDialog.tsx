@@ -1,3 +1,4 @@
+import {api} from '../../lib/api';
 import {useQueryClient} from '@tanstack/react-query';
 import {runtime} from '../../config/runtime';
 import { formatCompactNumber } from '../../lib/number';
@@ -35,7 +36,8 @@ export default function OnchainDialog({sheet,close,open,onCreated}:{sheet:Sheet;
         const d=sheet.draft;
         if(!authenticated)await login();
         const first=d.initialBuyText??String(d.initialBuy);
-        const result=await createStandsToken(standsClient,walletClient,{name:d.name,symbol:d.symbol,targetXId:d.mode==='self'?'0':d.target?.id||'',buyPercent:d.buyTax,sellPercent:d.sellTax,initialBuy:first});
+        const metadata=await api.pinMetadata({name:d.name,symbol:d.symbol,description:d.description,image:d.image,x:d.xUrl,telegram:d.telegramUrl,website:d.websiteUrl});
+        const result=await createStandsToken(standsClient,walletClient,{name:d.name,symbol:d.symbol,metadataURI:metadata.uri,targetXId:d.mode==='self'?'0':d.target?.id||'',buyPercent:d.buyTax,sellPercent:d.sellTax,initialBuy:first});
         setHash(result.receipt.transactionHash);setCreatedId(result.launchId.toString());setCreatedToken({id:result.launchId.toString(),address:result.token});targetAddress=result.token;
         confirmedBlock=result.receipt.blockNumber;launchId=result.launchId.toString();
         metadataTask=(async()=>{try{

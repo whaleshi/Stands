@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Search } from "lucide-react";
 import { useProduct } from "../../hooks/useProduct";
 import { useI18n } from "../../hooks/useI18n";
-import { status, type Token } from "../../lib/domain";
+import { status, isPlatformToken, type Token } from "../../lib/domain";
 import { TokenCard } from "./TokenCard";
 import BrandState from "../ui/BrandState";
 import SortMenu from "./SortMenu";
@@ -17,7 +17,7 @@ export default function Discover({ onToken, onCreate, onRules }: { onToken: (t: 
   const loading=live&&summaries===undefined&&serviceError==="loading";
   const unavailable=live&&summaries===undefined&&!loading;
   const tokens:(Token|TokenSummary)[]=live?summaries??[]:store.tokens;
-  const isInFilter = (p: Token|TokenSummary, kind: string) => kind === "all" || (kind === "pending" ? ["pending", "expired"].includes(status(p, now)) : status(p, now) === kind);
+  const isInFilter = (p: Token|TokenSummary, kind: string) => kind === "all" || (!isPlatformToken(p) && (kind === "pending" ? ["pending", "expired"].includes(status(p, now)) : status(p, now) === kind));
   const list = tokens.filter(p => isInFilter(p, filter)).filter(p =>
     [p.name, p.symbol, p.target?.name || "", p.target?.handle || "", p.creatorName, p.address].join(" ").toLowerCase().includes(search.toLowerCase().trim()))
     .sort((a, b) => sort === "fees" ?

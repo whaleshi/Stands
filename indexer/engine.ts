@@ -54,9 +54,9 @@ export async function indexOnce(pool: Pool, d: Deployment, confirmations: number
         } catch (error) { await db.query('ROLLBACK'); throw error; }
       }
     }
-    if(previous&&d.deploymentId==='stands-elysium-v1'){
+    if(previous&&d.deploymentId==='stands-elysium-v2'){
       const state=(await db.query('SELECT block_number,version FROM stands_read_model_state WHERE deployment_id=$1',[d.deploymentId])).rows[0];
-      if(!state||state.version!==1||BigInt(state.block_number)!==BigInt(previous.block_number)){
+      if(!state||state.version!==3||BigInt(state.block_number)!==BigInt(previous.block_number)){
         await db.query('BEGIN');
         try{await rebuildReadModel(db,d,BigInt(previous.block_number),rpc);await db.query('COMMIT');}
         catch(error){await db.query('ROLLBACK');throw error;}

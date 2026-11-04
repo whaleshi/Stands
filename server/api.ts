@@ -126,7 +126,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     projection = await import(pathToFileURL(resolve(process.env.STANDS_PROJECTION_MODULE)).href);
     if (typeof projection?.snapshot !== 'function') throw new Error('Projection module must export snapshot');
   }
-  if (!projection && deployment?.deploymentId === 'stands-elysium-v1') projection = createDatabaseProjection();
+  if (!projection && deployment?.deploymentId === 'stands-elysium-v2') projection = createDatabaseProjection();
   const server = createApi(pool, deployment, projection);
   server.listen(integer(process.env.API_PORT, 3001, 1), process.env.API_HOST || '127.0.0.1', () => console.log('Stands API listening'));
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { server.close(() => { void pool.end(); }); });

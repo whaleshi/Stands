@@ -1,4 +1,7 @@
 ALTER TABLE stands_events ADD COLUMN IF NOT EXISTS block_timestamp bigint;
+CREATE TABLE IF NOT EXISTS stands_platform_funding (
+ deployment_id text PRIMARY KEY, data jsonb NOT NULL
+);
 CREATE TABLE IF NOT EXISTS stands_token_basics (
  deployment_id text NOT NULL, token_address text NOT NULL, data jsonb NOT NULL,
  PRIMARY KEY(deployment_id,token_address)

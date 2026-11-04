@@ -7,3 +7,9 @@ qa/
 .deploy.env
 *.log
 .DS_Store
+
+# Keeper persistent state and local deployment credentials
+keeper/runtime/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

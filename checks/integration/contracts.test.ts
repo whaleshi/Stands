@@ -9,9 +9,10 @@ import { issueEndorsement } from '../../server/endorsement';
 const walletAccount = privateKeyToAccount(generatePrivateKey());
 const launch: Launch = {token:'0x1111111111111111111111111111111111111111',dev:walletAccount.address,vault:'0x2222222222222222222222222222222222222222',poolId:('0x'+'a'.repeat(64)) as Hex,createdAt:1n,targetXId:2107509187345575936n,buyBps:100,sellBps:200,mode:1};
 const key={currency0:zeroAddress,currency1:launch.token,fee:0,tickSpacing:60,hooks:stands.addresses.hook};
+const metadataURI='ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3ucene3bdvoyqgfc6q7kp27di';
 const tx=('0x'+'b'.repeat(64)) as Hex;
 const launchTopics=encodeEventTopics({abi:abis.factory,eventName:'LaunchCreated',args:{launchId:1n,token:launch.token,dev:launch.dev}});
-const launchData=encodeAbiParameters([{type:'address'},{type:'bytes32'},{type:'uint256'},{type:'uint8'},{type:'uint16'},{type:'uint16'},{type:'uint64'}],[launch.vault,launch.poolId,launch.targetXId,1,100,200,1n]);
+const launchData=encodeAbiParameters([{type:'address'},{type:'bytes32'},{type:'uint256'},{type:'uint8'},{type:'uint16'},{type:'uint16'},{type:'uint64'},{type:'string'}],[launch.vault,launch.poolId,launch.targetXId,1,100,200,1n,metadataURI]);
 function fixture() {
  const requests:Record<string,unknown>[]=[],writes:Record<string,unknown>[]=[],reads:string[]=[];
  const receipt={status:'success',transactionHash:tx,logs:[{address:stands.addresses.factory,data:launchData,topics:launchTopics}]};
@@ -21,12 +22,12 @@ function fixture() {
  return{client,wallet,requests,writes,reads,receipt};
 }
 test('creation uses exact X ID and basis points; launch ID comes from a confirmed factory event',async()=>{
- const f=fixture();const result=await createStandsToken(f.client,f.wallet,{name:'Real launch',symbol:'REAL',targetXId:launch.targetXId.toString(),buyPercent:1,sellPercent:2,initialBuy:'0',firstBuyMinOut:0n});
+ const f=fixture();const result=await createStandsToken(f.client,f.wallet,{name:'Real launch',symbol:'REAL',metadataURI,targetXId:launch.targetXId.toString(),buyPercent:1,sellPercent:2,initialBuy:'0',firstBuyMinOut:0n});
  assert.equal(result.launchId,1n);assert.equal(result.token,launch.token);
- const p=f.requests[0];assert.equal(p.address,stands.addresses.factory);assert.deepEqual(p.args,['Real launch','REAL',launch.targetXId,100,200,0n,(p.args as unknown[])[6]]);assert.equal(p.value,0n);
- await createStandsToken(f.client,f.wallet,{name:'Initial buy',symbol:'BUY',targetXId:'0',buyPercent:1,sellPercent:1,initialBuy:'0.001'});
- assert.equal(f.requests[1].value,parseEther('0.001'));assert.equal((f.requests[1].args as unknown[])[5],1n);
- await assert.rejects(createStandsToken(f.client,f.wallet,{name:'x',symbol:'X',targetXId:'0',buyPercent:1,sellPercent:1,initialBuy:'0.001',firstBuyMinOut:0n}),/amount/);
+ const p=f.requests[0];assert.equal(p.address,stands.addresses.factory);assert.deepEqual(p.args,['Real launch','REAL',metadataURI,launch.targetXId,100,200,0n,(p.args as unknown[])[7]]);assert.equal(p.value,0n);
+ await createStandsToken(f.client,f.wallet,{name:'Initial buy',symbol:'BUY',metadataURI,targetXId:'0',buyPercent:1,sellPercent:1,initialBuy:'0.001'});
+ assert.equal(f.requests[1].value,parseEther('0.001'));assert.equal((f.requests[1].args as unknown[])[6],1n);
+ await assert.rejects(createStandsToken(f.client,f.wallet,{name:'x',symbol:'X',metadataURI,targetXId:'0',buyPercent:1,sellPercent:1,initialBuy:'0.001',firstBuyMinOut:0n}),/amount/);
 });
 test('router quotes are eth_call simulations; sell approvals use exact amount and Router spender',async()=>{
  const f=fixture();const q=await quoteStands(f.client,walletAccount.address,1n,true,100n);

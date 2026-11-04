@@ -60,7 +60,7 @@ test('PostgreSQL indexing: atomic batches, idempotence, reorg rollback, locking,
     const dynamic:Deployment={...d,deploymentId:'dynamic-test',factoryAddress:stands.addresses.factory,addresses:[stands.addresses.factory],abi:[...abis.factory,...abis.token]};
     const coreLog={address:stands.addresses.factory,blockNumber:10n,blockHash:hash(10),transactionHash:hash(123),logIndex:1,
       topics:encodeEventTopics({abi:abis.factory,eventName:'LaunchCreated',args:{launchId:1n,token,dev:token}}),
-      data:encodeAbiParameters([{type:'address'},{type:'bytes32'},{type:'uint256'},{type:'uint8'},{type:'uint16'},{type:'uint16'},{type:'uint64'}],[vault,hash(5),1234567890123456789n,1,100,100,1n])};
+      data:encodeAbiParameters([{type:'address'},{type:'bytes32'},{type:'uint256'},{type:'uint8'},{type:'uint16'},{type:'uint16'},{type:'uint64'},{type:'string'}],[vault,hash(5),1234567890123456789n,1,100,100,1n,'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3ucene3bdvoyqgfc6q7kp27di'])};
     const mint={address:token,blockNumber:10n,blockHash:hash(10),transactionHash:hash(123),logIndex:0,
       topics:encodeEventTopics({abi:abis.token,eventName:'Transfer',args:{from:zeroAddress,to:vault}}),data:encodeAbiParameters([{type:'uint256'}],[10n**27n])};
     let mismatch=false;

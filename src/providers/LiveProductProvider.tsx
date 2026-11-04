@@ -26,9 +26,11 @@ export default function LiveProduct({children}:{children:ReactNode}){
  const tokenKey=['token',runtime.chainId,route.id,address];
  const detail=useQuery({queryKey:tokenKey,queryFn:({signal})=>api.token(route.id!,address,signal,minimumBlock.current),enabled:!!available&&route.page==='detail'&&!!route.id});
  const portfolio=useQuery({queryKey:['portfolio',runtime.chainId,address],queryFn:({signal})=>api.portfolio(address!,signal,minimumBlock.current),enabled:!!available&&route.page==='profile'&&!!address});
- const active=route.page==='detail'?detail:route.page==='profile'&&address?portfolio:route.page==='discover'||route.page==='markets'?list:health;
+ const platform=useQuery({queryKey:['platform',runtime.chainId],queryFn:({signal})=>api.platform(signal),enabled:!!available&&route.page==='platform'});
+ const active=route.page==='platform'?platform:route.page==='detail'?detail:route.page==='profile'&&address?portfolio:route.page==='discover'||route.page==='markets'?list:health;
  let store=route.page==='profile'&&address&&portfolio.data?portfolio.data:blank();
  if(route.page==='detail'&&detail.data)store={...blank(),revision:detail.data.revision,tokens:[detail.data.token]};
+ if(route.page==='platform'&&platform.data?.token)store={...blank(),revision:platform.data.revision,tokens:[platform.data.token]};
  const walletData=useWalletTokenData(store,account.address,account.isConnected&&account.chainId===runtime.chainId&&online);
  store=walletData.store;
  const serviceError=health.isPending?'loading':health.isError?health.error.message:

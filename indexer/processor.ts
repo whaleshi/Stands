@@ -1,3 +1,5 @@
+import {processFunding} from './funding';
+import {readIpfsMetadata,type IpfsMetadata} from '../server/token-metadata';
 import type {PoolClient} from 'pg';
 import {formatEther,zeroAddress,type Address,type PublicClient} from 'viem';
 import {abis,stands} from '../src/lib/contracts';
@@ -39,7 +41,7 @@ export function revenueState(events:MarketEvent[],launchId:string){
 async function basics(db:PoolClient,d:Deployment,launch:TimedEvent,rpc:PublicClient){
  const a=launch.args,token=String(a.token).toLowerCase();
  const existing=await db.query('SELECT data FROM stands_token_basics WHERE deployment_id=$1 AND token_address=$2',[d.deploymentId,token]);
- if(existing.rows[0])return existing.rows[0].data as {name:string;symbol:string;position:{liquidity:string;lowerTick:number}};
+ if(existing.rows[0])return existing.rows[0].data as {name:string;symbol:string;position:{liquidity:string;lowerTick:number};metadata?:IpfsMetadata};
  const blockNumber=BigInt(launch.block_number);
  const [name,symbol,liquidity,lower]=await Promise.all([
   rpc.readContract({address:token as Address,abi:abis.token,functionName:'name',blockNumber}),
@@ -47,21 +49,21 @@ async function basics(db:PoolClient,d:Deployment,launch:TimedEvent,rpc:PublicCli
   rpc.readContract({address:String(a.vault) as Address,abi:abis.vault,functionName:'initialLiquidity',blockNumber}),
   rpc.readContract({address:String(a.vault) as Address,abi:abis.vault,functionName:'LOWER',blockNumber}),
  ]);
- const value={name:String(name),symbol:String(symbol),position:{liquidity:String(liquidity),lowerTick:Number(lower)}};
+ const metadata=await readIpfsMetadata(a.metadataURI);
+ const value={name:String(name),symbol:String(symbol),position:{liquidity:String(liquidity),lowerTick:Number(lower)},metadata};
  await db.query('INSERT INTO stands_token_basics VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[d.deploymentId,token,JSON.stringify(value)]);
  return value;
 }
 // Runs in the same transaction as raw events and the cursor. Only launches touched
 // by a new batch are replayed; API requests never replay events or query the chain.
 export async function processReadModel(db:PoolClient,d:Deployment,through:bigint,at:bigint,rpc:PublicClient,from?:bigint){
- if(d.deploymentId!=='stands-elysium-v1')return;
+ if(d.deploymentId!=='stands-elysium-v2')return;
  const launches=(await db.query("SELECT * FROM stands_events WHERE deployment_id=$1 AND address=$2 AND event_name='LaunchCreated' AND block_number<=$3 ORDER BY block_number,log_index",[d.deploymentId,stands.addresses.factory.toLowerCase(),through.toString()])).rows as TimedEvent[];
  let changed:TimedEvent[]|undefined;
  if(from!==undefined)changed=(await db.query('SELECT * FROM stands_events WHERE deployment_id=$1 AND block_number BETWEEN $2 AND $3',[d.deploymentId,from.toString(),through.toString()])).rows;
  if(from===undefined)await db.query('DELETE FROM stands_tokens WHERE deployment_id=$1',[d.deploymentId]);
  for(const launch of launches){
   const a=launch.args,id=String(a.launchId),token=String(a.token).toLowerCase(),poolId=String(a.poolId).toLowerCase();
-  if(Number(a.mode)===2)continue;
   const touched=!changed||changed.some(e=>e.args.launchId===id||e.address.toLowerCase()===token||String(e.args.id).toLowerCase()===poolId);
   if(!touched)continue;
   const events=(await db.query(`SELECT * FROM stands_events WHERE deployment_id=$1 AND block_number<=$2 AND (address=$3 OR args->>'launchId'=$4 OR lower(args->>'id')=$5) ORDER BY block_number,log_index`,[d.deploymentId,through.toString(),token,id,poolId])).rows as TimedEvent[];
@@ -71,8 +73,8 @@ export async function processReadModel(db:PoolClient,d:Deployment,through:bigint
   const market=await poolMarket(events,stands.addresses.manager,poolId,Number(at)*1000,createdAt,async event=>Number((event as TimedEvent).block_timestamp)*1000,{token,hook:stands.addresses.hook,launchId:id});
   if(market)market.position=info.position;
   const data:Token={id,name:info.name,symbol:info.symbol,address:token,creator:String(a.dev),creatorName:String(a.dev).slice(0,6)+'…'+String(a.dev).slice(-4),mode:Number(a.mode)===0?'self':'invite',createdAt,...state,
-   buyTax:Number(a.buyBps)/100,sellTax:Number(a.sellBps)/100,description:'',art:'brand',color:'#eee',sold:0,volume:0,totalVolume:0,change:0,firstBuy:history.firstBuy,creatorHolding:display(indexedTokenBalance(events,token,String(a.dev))),trades:[],openingBought:{},
-   onchain:{launchId:id,blockNumber:through.toString(),metadataReady:false,historyReady:true,totalFees:history.fees,poolTokens:display(indexedTokenBalance(events,token,stands.addresses.manager)),burned:display(indexedTokenBalance(events,token,'0x000000000000000000000000000000000000dEaD')),market:market?{...market,swaps:[]}:undefined},
+   buyTax:Number(a.buyBps)/100,sellTax:Number(a.sellBps)/100,metadataURI:String(a.metadataURI),description:'',art:'brand',color:'#eee',sold:0,volume:0,totalVolume:0,change:0,firstBuy:history.firstBuy,creatorHolding:display(indexedTokenBalance(events,token,String(a.dev))),trades:[],openingBought:{},...info.metadata,
+   onchain:{platformToken:Number(a.mode)===2,platformConfiguredAt:events.filter(e=>e.address===stands.addresses.buyback.toLowerCase()&&e.event_name==='PlatformConfigured').map(e=>Number(e.args.configuredAt)*1000).at(-1),launchId:id,blockNumber:through.toString(),metadataReady:!!info.metadata,historyReady:true,totalFees:history.fees,poolTokens:display(indexedTokenBalance(events,token,stands.addresses.manager)),burned:display(indexedTokenBalance(events,token,'0x000000000000000000000000000000000000dEaD')),market:market?{...market,swaps:[]}:undefined},
   };
   await db.query(`INSERT INTO stands_tokens VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(deployment_id,token_address) DO UPDATE SET recipient_wallet=$6,data=$8`,[d.deploymentId,id,token,String(a.dev).toLowerCase(),String(a.targetXId),state.recipientWallet?.toLowerCase()??null,launch.block_number,JSON.stringify(data)]);
   await db.query('DELETE FROM stands_holders WHERE deployment_id=$1 AND token_address=$2',[d.deploymentId,token]);
@@ -91,7 +93,9 @@ export async function processReadModel(db:PoolClient,d:Deployment,through:bigint
    }
   }
  }
- await db.query(`INSERT INTO stands_read_model_state VALUES($1,$2,$3,1,now()) ON CONFLICT(deployment_id) DO UPDATE SET block_number=$2,block_timestamp=$3,version=1,updated_at=now()`,[d.deploymentId,through.toString(),at.toString()]);
+ if(!changed||changed.some(e=>[stands.addresses.revenue.toLowerCase(),stands.addresses.buyback.toLowerCase()].includes(e.address)))await processFunding(db,d.deploymentId,through,at);
+ else await db.query('UPDATE stands_platform_funding SET data=jsonb_set(data,\'{updatedAt}\',to_jsonb($2::bigint)) WHERE deployment_id=$1',[d.deploymentId,Number(at)*1000]);
+ await db.query(`INSERT INTO stands_read_model_state VALUES($1,$2,$3,3,now()) ON CONFLICT(deployment_id) DO UPDATE SET block_number=$2,block_timestamp=$3,version=3,updated_at=now()`,[d.deploymentId,through.toString(),at.toString()]);
 }
 
 export async function rebuildReadModel(db:PoolClient,d:Deployment,through:bigint,rpc:PublicClient){
