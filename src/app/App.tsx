@@ -1,12 +1,11 @@
 import { readRoute, routePath, type Page } from "./routes";
-import { runtime } from "../config/runtime";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { Coins, Compass, Moon, Sun, UserRound, Wallet, Info, ArrowLeftRight } from "lucide-react";
+import { Compass, Moon, Sun, UserRound, Wallet, Info, ArrowLeftRight } from "lucide-react";
 import { useI18n } from "../hooks/useI18n";
 import { useProduct } from "../hooks/useProduct";
 import { ProductError, type Token } from "../lib/domain";
-import { MorphIcon } from "../components/ui/icons";
+import { MorphIcon, StandsLogoIcon } from "../components/ui/icons";
 import { XMark } from "../components/ui/XMark";
 import type { ActionSheet } from "../types/actions";
 import Discover from "../components/discover/Discover";
@@ -110,20 +109,27 @@ export default function App() {
     { id: "discover" as Page, label: t("发现", "Discover"), icon: Compass },
     { id: "markets" as Page, label: t("行情", "Markets"), icon: ArrowLeftRight },
     { id: "create" as Page, label: t("创建", "Create"), icon: null },
-    { id: "platform" as Page, label: t("平台币", "Platform token"), icon: Coins },
+    { id: "platform" as Page, label: t("平台币", "Platform token"), mobileLabel: t("平台币", "Stands"), icon: StandsLogoIcon },
     { id: "profile" as Page, label: t("个人中心", "Profile"), icon: UserRound },
   ];
   return <MotionConfig reducedMotion="user"><div className="app-shell" data-page={current.page}>
     <a href="#main-content" className="skip-link">{t("跳到内容", "Skip to content")}</a>
     <aside className="rail"><button className="rail-logo" aria-label={t("Stands 首页", "Stands home")} onClick={() => go("discover")}><img src="/assets/logo.png" alt="Stands"/></button>
-      <nav aria-label={t("主导航", "Main navigation")}>{nav.map(item => <button key={item.id} title={item.label} aria-label={item.label} aria-current={activePage === item.id ? "page" : undefined} className={activePage === item.id ? "nav-active" : ""} onClick={() => go(item.id)}>{item.icon ? <item.icon size={23}/> : <MorphIcon shape="plus" size={25}/>}<span>{item.label}</span></button>)}</nav>
+      <nav aria-label={t("主导航", "Main navigation")}>{nav.map(item => <button key={item.id} title={item.label} aria-label={item.mobileLabel ?? item.label} aria-current={activePage === item.id ? "page" : undefined} className={activePage === item.id ? "nav-active" : ""} onClick={() => go(item.id)}>{item.icon ? <item.icon size={23}/> : <MorphIcon shape="plus" size={25}/>}<span>{item.mobileLabel ?? item.label}</span></button>)}</nav>
       <button className="rail-about" aria-current={current.page === "rules" ? "page" : undefined} aria-label={t("玩法规则", "How it works")} title={t("玩法规则", "How it works")} onClick={() => openSheet({ type: "rules" })}><Info size={21}/></button>
     </aside>
     <div className="main-shell"><header className="topbar"><button className="wordmark" onClick={() => go("discover")} aria-label={t("Stands 首页", "Stands home")}><img src="/assets/logo.png" alt=""/>stands<span>.social</span></button>
-      <div className="top-actions"><span className={"network" + (online ? "" : " offline")}><i/>{runtime.chainName}</span><button className="language-toggle" aria-label={language === "zh" ? "Switch to English" : "切换为中文"} title={language === "zh" ? "English" : "中文"} onClick={() => setLanguage(language === "zh" ? "en" : "zh")}>{language === "zh" ? "EN" : "中"}</button>
-        <button className="icon-button theme-toggle" aria-label={theme === "light" ? t("切换到暗色", "Switch to dark theme") : t("切换到亮色", "Switch to light theme")} onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={20}/> : <Sun size={20}/>}</button>
+      <div className="top-actions">
+        <div className="header-switch language-switch" role="group" aria-label={t("语言", "Language")}>
+          <button type="button" lang="zh-CN" aria-pressed={language === "zh"} onClick={() => setLanguage("zh")}>中文</button>
+          <button type="button" lang="en" aria-pressed={language === "en"} onClick={() => setLanguage("en")}>EN</button>
+        </div>
+        <div className="header-switch appearance-switch" role="group" aria-label={t("外观", "Appearance")}>
+          <button type="button" aria-label={t("亮色", "Light theme")} aria-pressed={theme === "light"} onClick={() => setTheme("light")}><Sun size={19} aria-hidden="true"/></button>
+          <button type="button" aria-label={t("暗色", "Dark theme")} aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}><Moon size={19} aria-hidden="true"/></button>
+        </div>
         <a className="icon-button x-link" href="https://x.com/standssocial" target="_blank" rel="noopener noreferrer" aria-label={t("Stands 官方 X", "Stands on X")}><XMark size={18}/></a>
-        <button className={"wallet-button " + (wallet ? "connected" : "")} onClick={() => openSheet({ type: "wallet" })}><Wallet size={17}/><span>{wallet ? (online && !storageError && balanceReady ? n(store.balance) : "—") + " HYPE" : t("连接钱包", "Connect wallet")}</span></button></div>
+        <button className={"wallet-button " + (wallet ? "connected" : "")} onClick={() => openSheet({ type: "wallet" })}><Wallet size={17}/><span>{wallet ? (online && !storageError && balanceReady ? n(store.balance) : "—") + " HYPE" : <><span className="wallet-connect-full">{t("连接钱包", "Connect")}</span><span className="wallet-connect-short">{t("连接", "Connect")}</span></>}</span></button></div>
     </header>
     <main id="main-content">
       {walletError && <div className="connection-state"><BrandState kind="error" compact horizontal title={t("钱包操作未完成", "Wallet action incomplete")} description={t("请检查已安装的钱包、连接授权与目标网络后重试。", "Check your installed wallet, connection approval and target network, then retry.")}/></div>}

@@ -3,9 +3,12 @@
 .skip-link:focus{top:12px}
 button,a,input,textarea,select{touch-action:manipulation}
 a.primary{text-decoration:none}
+.wallet-connect-short{display:none}
 .top-actions{gap:10px}
-.language-toggle{height:36px;min-width:36px;border-radius:99px;font-size:12px;font-weight:700}
-.language-toggle:hover{background:var(--surface)}
+.header-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:2px;flex:none;padding:4px;border-radius:12px;background:var(--surface)}
+.header-switch>button{display:grid;place-items:center;min-width:36px;height:32px;padding:0 8px;border-radius:8px;color:var(--muted);font-size:13px;font-weight:700;white-space:nowrap}
+.header-switch>button:hover{color:var(--ink)}
+.header-switch>button[aria-pressed=true]{background:var(--ground);color:var(--ink)}
 .topbar{isolation:isolate}
 .verified-mark{position:relative;display:inline-flex;width:19px;height:19px;flex:none;align-items:center;justify-content:center;vertical-align:middle}
 .verified-mark>svg:first-child{position:absolute;inset:0;width:100%;height:100%;fill:#1d9bf0}
@@ -128,6 +131,7 @@ h1{font-size:28px}
 .mode-options svg{position:absolute;right:17px;top:18px}
 .optional{font-weight:400;color:var(--muted);font-size:12px}
 .counter{text-align:right}
+.create-form .endorser-help{display:block;margin-top:12px}
 .resolve-input{display:flex;gap:9px;align-items:center;width:100%}
 .create-form .x-handle-input{display:flex;flex-direction:row;align-items:center;gap:0;flex:1;min-width:0;margin:0;padding-left:16px;border-radius:16px;background:var(--ground);color:var(--ink);font-size:var(--field-font-size,14px);font-weight:var(--field-font-weight,450)}
 .create-form .x-handle-input>span{flex:none}
@@ -145,6 +149,8 @@ h1{font-size:28px}
 .unit-input>span{font-size:13px}
 .create-form .consent,.consent{display:flex;flex-direction:row;gap:11px;align-items:flex-start;font-size:13px;font-weight:450;line-height:1.7;margin:20px 0}
 .consent input{width:17px;height:17px;flex:none;accent-color:var(--ink);margin:3px 0 0}
+.create-form .consent{align-items:center}
+.create-form .consent input{margin:0}
 .launch-preview{padding:26px}
 .launch-preview>svg{width:72px;height:72px;margin-bottom:16px}
 .launch-preview h2{font-size:22px;overflow-wrap:anywhere}
@@ -223,6 +229,20 @@ h1{font-size:28px}
 .wallet-content>.secondary{margin-top:24px}
 .account-content .account-person{background:var(--surface);margin:20px 0}
 .account-content .micro{font-size:12px;line-height:1.7;margin-top:20px}
+.live-account-content > .account-mark {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  margin: 4px auto 16px;
+}
+.live-account-content > p + p { margin-top: 8px; }
+.live-account-content > p + .primary { margin-top: 16px; }
+.live-account-content > .account-person { margin: 16px 0; }
+.live-account-content > .primary + .text-button {
+  margin-top: 8px;
+  min-height: 40px;
+}
+.live-account-content > .micro { margin-top: 16px; }
 .action-error{font-size:13px;text-align:left;line-height:1.65}
 .action-note{font-size:12px;margin:16px 0}
 .claim-review{font-size:12px}
@@ -261,8 +281,12 @@ h1{font-size:28px}
 .wordmark>span{display:none}
 .wordmark img{width:27px;height:27px;margin-right:7px}
 .top-actions{gap:2px}
-.language-toggle{min-width:29px;width:29px;height:36px;font-size:12px}
-.theme-toggle,.x-link{width:30px;height:36px}
+.header-switch{padding:3px;border-radius:10px}
+.header-switch>button{min-width:27px;height:30px;padding:0 4px;font-size:11px;border-radius:7px}
+.header-switch svg{width:15px;height:15px}
+.x-link{width:30px;height:36px}
+.wallet-connect-full{display:none}
+.wallet-connect-short{display:inline}
 .wallet-button{height:37px;font-size:11px;padding:0 11px;gap:6px}
 .wallet-button svg{width:15px}
 main{padding:17px 16px 0}
@@ -400,8 +424,8 @@ main{padding:17px 16px 0}
 .wordmark img{display:none}
 .top-actions{gap:0}
 .wallet-button{font-size:11px;padding:0 9px;gap:5px}
-.language-toggle{width:27px;min-width:27px}
-.theme-toggle,.x-link{width:28px}
+.header-switch>button{min-width:24px;padding:0 3px}
+.x-link{width:26px}
 .discovery-filters button{padding:9px 7px;font-size:11px}
 .card-top{gap:10px}
 .card-name h3{font-size:16px}
