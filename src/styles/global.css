@@ -24,7 +24,7 @@
   --blue: #397bd6;
   --wallet: #e4efff;
   --wallet-ink: #225ba9;
-  --icon-stroke-width: 1.5;
+  --icon-stroke-width: 1.65;
   --radius: 26px;
   --tray: 34px;
   --header-height: 91px;
@@ -3555,31 +3555,63 @@ main {
   gap: 8px;
   margin: -8px 0 22px;
 }
-.token-social-links a {
+.token-social-links > a,
+.token-contract-chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
   background: var(--raised);
   border-radius: 999px;
-  padding: 10px 14px;
   min-height: 38px;
-  text-decoration: none;
   font-size: 12px;
   font-weight: 600;
+}
+.token-social-links > a {
+  gap: 7px;
+  padding: 10px 14px;
+  text-decoration: none;
   transition:
     background 0.18s,
     color 0.18s;
 }
-.token-social-links a:hover {
+.token-social-links > a:hover {
   background: var(--ground);
+}
+.token-contract-chip {
+  align-items: stretch;
+  white-space: nowrap;
+  transition: background 0.18s;
+}
+@media (hover: hover) {
+  .token-contract-chip:hover {
+    background: var(--surface);
+  }
+}
+.token-contract-chip > * {
+  display: inline-flex;
+  align-items: center;
+}
+.token-contract-chip > button {
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+  border-radius: 999px 0 0 999px;
+}
+.token-contract-chip > :is(a, span) {
+  gap: 7px;
+  padding: 0 14px 0 2px;
+  border-radius: 0 999px 999px 0;
+  text-decoration: none;
 }
 @media (max-width: 760px) {
   .project-link-inputs {
     grid-template-columns: 1fr;
     gap: 0;
   }
-  .token-social-links a {
+  .token-social-links > a,
+  .token-contract-chip {
     min-height: 44px;
+  }
+  .token-social-links > a {
     padding: 11px 15px;
   }
 }

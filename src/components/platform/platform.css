@@ -70,8 +70,8 @@
 .platform-records .inline-tabs{gap:24px;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
 .platform-records .inline-tabs>button{font-size:13px;flex:none}
 .platform-records>.facts{margin-top:24px;font-size:12px}
-.platform-contract-address>button{display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border-radius:50%;color:var(--muted)}
-.platform-contract-address>button:hover{background:var(--raised);color:var(--ink)}
+.platform-copy-address>button{display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border-radius:50%;color:var(--muted)}
+.platform-copy-address>button:hover{background:var(--raised);color:var(--ink)}
 .platform-records>.section-note{font-size:12px;line-height:1.85;color:var(--muted);margin-top:18px}
 .platform-records>.text-button{font-size:12px;margin-top:18px}
 .platform-record-filter{display:flex;gap:8px;margin-top:24px}

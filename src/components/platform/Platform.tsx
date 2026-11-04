@@ -38,13 +38,16 @@ export default function Platform({ open, theme }: { open: OpenSheet; theme: "lig
       <Fact label={t("代币名称 / 简称", "Name / symbol")}>{token?`${token.name} / ${token.symbol}`:t("待公布", "To be announced")}</Fact>
       <Fact label={t("网络 / 官方池", "Network / official pool")}>Elysium / V4</Fact>
       <Fact label={t("合约地址", "Contract address")}>
-        {token ? <span className="platform-contract-address">
+        {token ? <span className="platform-copy-address">
           <span title={token.address}>{short(token.address)}</span>
           <CopyButton key={token.address} value={token.address} label={t("复制平台币合约地址", "Copy platform contract address")}/>
         </span> : "—"}
       </Fact>
       <Fact label={t("创建者", "Creator")}>
-        {token?.creator ? <span title={token.creator}>{short(token.creator)}</span> : "—"}
+        {token?.creator ? <span className="platform-copy-address">
+          <span title={token.creator}>{short(token.creator)}</span>
+          <CopyButton key={token.creator} value={token.creator} label={t("复制创建者地址", "Copy creator address")}/>
+        </span> : "—"}
       </Fact>
       <Fact label={t("初始总量", "Initial supply")}>1,000,000,000</Fact>
       <Fact label={t("初始分配", "Initial allocation")}>{t("100% 官方池单边代币流动性", "100% token-only official-pool liquidity")}</Fact>
@@ -71,7 +74,16 @@ export default function Platform({ open, theme }: { open: OpenSheet; theme: "lig
         <h2>{token ? `$${token.symbol}` : t("Stands 平台币", "Stands platform token")}</h2>
         <div className="platform-token-meta">
           <span>{token?.name ?? (loading ? t("正在加载", "Loading") : t("尚未发行", "Not issued"))}</span>
-          <button type="button" disabled={!token} title={token?.address} onClick={() => { if (token) void navigator.clipboard.writeText(token.address).catch(() => {}); }} aria-label={t("复制平台币合约", "Copy platform contract")}><Copy size={13}/>{token ? short(token.address) : t("合约待公布", "Contract pending")}</button>
+          <button
+            type="button"
+            disabled={!token}
+            title={token?.address}
+            onClick={() => { if (token) void navigator.clipboard.writeText(token.address).catch(() => {}); }}
+            aria-label={t("复制平台币合约", "Copy platform contract")}
+          >
+            <span>{token ? short(token.address) : t("合约待公布", "Contract pending")}</span>
+            <Copy size={13} aria-hidden="true"/>
+          </button>
         </div>
       </div>
       {token && <button type="button" className="icon-button platform-token-share" onClick={() => open({ type: "share", tokenId: token.id })} aria-label={t("分享代币", "Share token")} title={t("分享代币", "Share token")}><Share2 size={18} aria-hidden="true"/></button>}

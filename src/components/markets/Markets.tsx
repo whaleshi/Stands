@@ -72,7 +72,7 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
         <span className="market-volume"><small className="mobile-metric-label">{period} {t("成交额", "volume")}</small><b>{usdCompact(asset.windows[filters.window].volumeUsd)}</b></span>
         <span className="market-liquidity"><small className="mobile-metric-label">{t("双侧流动性", "Liquidity")}</small><b>{usdCompact(asset.liquidityUsd)}</b><small>{n(asset.hypeReserve, 2)} HYPE</small></span>
         <span className="market-counts"><b><i className="positive">{n(asset.windows[filters.window].buys, 0)}</i><small>/</small><i className="negative">{n(asset.windows[filters.window].sells, 0)}</i></b><small>{t("买入 / 卖出", "Buys / sells")}</small></span>
-        <span className="market-holders"><b>{n(asset.holders, 0)}</b><small>{t("持有者", "Holders")} · {relative(asset.createdAt)}</small></span>
+        <span className="market-holders"><b>{n(asset.holders, 0)}</b><small>{relative(asset.createdAt)}</small></span>
         <span className="market-row-status"><TradeState state={asset.state}/><ArrowUpRight size={13}/></span>
       </div>) : <BrandState kind={online ? "search" : "offline"} title={t("没有找到代币", "No tokens found")} description={t("试试完整合约地址，或更换来源。", "Try the full contract or another source.")} actionLabel={t("清除筛选", "Clear filters")} onAction={() => setFilters({ source: "all", search: "", window: "24", sort: "volume" })}/>}
     </section>

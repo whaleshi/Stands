@@ -8,13 +8,14 @@ import {useI18n} from '../../hooks/useI18n';
 import {bn} from '../../lib/number';
 import {short,type Token} from '../../lib/domain';
 import BrandState,{EmptyState} from '../ui/BrandState';
-export default function OnchainTrades({token}:{token:Token}){
+export default function OnchainTrades({ token }: { token: Token }) {
  const {t,n,date,relative}=useI18n();
  const [pagination,setPagination]=useState({page:1,anchor:null as string|null});
  const query=useQuery({queryKey:['trades',runtime.chainId,token.address.toLowerCase(),pagination.page,pagination.anchor],queryFn:({signal})=>api.trades(token.address,pagination.page,pagination.anchor,signal)});
  const rows=query.data?.items??[];
  if(!query.data)return query.isError?<BrandState compact kind="error" title={t('加载失败','Unable to load')} actionLabel={t('重试','Retry')} onAction={()=>void query.refetch()}/>:<TradesSkeleton/>;
- return <><p className="section-note">{t('买入显示收币地址，卖出显示支付地址。','Buys show the receiving address; sells show the paying address.')}</p>{rows.length?<div className="trade-records"><div className="trade-record header"><span>{t('交易地址','Trading address')}</span><span>{t('方向','Side')}</span><span>{t('金额 / 数量','HYPE / tokens')}</span><span>{t('时间','Time')}</span></div>{rows.map((row,index)=>{
+ return <>
+ {rows.length?<div className="trade-records"><div className="trade-record header"><span>{t('交易地址','Trading address')}</span><span>{t('方向','Side')}</span><span>{t('金额 / 数量','HYPE / tokens')}</span><span>{t('时间','Time')}</span></div>{rows.map((row,index)=>{
  const buy=bn(row.amount0).lt(0);
  return <div className="trade-record" key={row.txHash ? row.txHash + ':' + row.logIndex : index}>
    <span title={row.account}>{row.account ? short(row.account) : '—'}</span>
