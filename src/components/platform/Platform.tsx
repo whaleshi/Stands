@@ -9,11 +9,12 @@ import OnchainTradePanel from '../token/OnchainTradePanel';
 import OnchainTrades from '../token/OnchainTrades';
 import { bn } from "../../lib/number";
 import { lazy, Suspense, useMemo, useState } from "react";
-import { ArrowRight, ArrowUpRight, ChevronDown, Copy } from "lucide-react";
+import { ArrowRight, Copy, Share2 } from "lucide-react";
 import { useI18n } from "../../hooks/useI18n";
 import { useProduct } from "../../hooks/useProduct";
 import { SUPPLY } from "../../lib/domain";
 import PlatformFunding, { BuybackRecords, CollectionRecords, useFunding } from "./PlatformFunding";
+import { CopyButton } from "../ui/CopyButton";
 import { Fact } from "../ui/Fact";
 import BrandState, { EmptyState } from "../ui/BrandState";
 import type { OpenSheet } from "../../types/actions";
@@ -36,7 +37,15 @@ export default function Platform({ open, theme }: { open: OpenSheet; theme: "lig
     <dl className="facts">
       <Fact label={t("代币名称 / 简称", "Name / symbol")}>{token?`${token.name} / ${token.symbol}`:t("待公布", "To be announced")}</Fact>
       <Fact label={t("网络 / 官方池", "Network / official pool")}>Elysium / V4</Fact>
-      <Fact label={t("合约地址", "Contract address")}>{token?<span title={token.address}>{short(token.address)}</span>:"—"}</Fact>
+      <Fact label={t("合约地址", "Contract address")}>
+        {token ? <span className="platform-contract-address">
+          <span title={token.address}>{short(token.address)}</span>
+          <CopyButton key={token.address} value={token.address} label={t("复制平台币合约地址", "Copy platform contract address")}/>
+        </span> : "—"}
+      </Fact>
+      <Fact label={t("创建者", "Creator")}>
+        {token?.creator ? <span title={token.creator}>{short(token.creator)}</span> : "—"}
+      </Fact>
       <Fact label={t("初始总量", "Initial supply")}>1,000,000,000</Fact>
       <Fact label={t("初始分配", "Initial allocation")}>{t("100% 官方池单边代币流动性", "100% token-only official-pool liquidity")}</Fact>
       <Fact label={t("首买前 HYPE 储备", "Pre-buy HYPE reserve")}>0 HYPE</Fact>
@@ -55,8 +64,18 @@ export default function Platform({ open, theme }: { open: OpenSheet; theme: "lig
     <button className="text-button" onClick={() => open({ type: "rules" })}>{t("完整玩法规则", "Read the full rules")}<ArrowRight size={15}/></button>
   </>;
   return <div className="platform-page platform-market-page">
-    <div className="page-heading"><h1>{t("平台币", "Platform token")}</h1><button className="text-button" onClick={() => open({ type: "rules" })}>{t("玩法规则", "How it works")}<ArrowUpRight size={15}/></button></div>
-    <header className="platform-token-header"><img src="/assets/logo.png" alt=""/><div><h2>{token?`${token.name} · $${token.symbol}`:t("Stands 平台币", "Stands platform token")}</h2><div className="platform-token-meta"><span>Elysium</span><span>{token?(token.onchain?.platformConfiguredAt?t("回购目标已设置", "Buyback target configured"):t("已发行", "Issued")):loading?t("正在加载", "Loading"):t("尚未发行", "Not issued")}</span><button disabled={!token} title={token?.address} onClick={()=>{if(token)void navigator.clipboard.writeText(token.address).catch(()=>{});}} aria-label={t("复制平台币合约", "Copy platform contract")}><Copy size={13}/>{token?short(token.address):t("合约待公布", "Contract pending")}</button></div></div></header>
+    <div className="page-heading"><h1>{t("平台币", "Platform token")}</h1></div>
+    <header className="platform-token-header">
+      <img src="/assets/logo.png" alt=""/>
+      <div className="platform-token-identity">
+        <h2>{token ? `$${token.symbol}` : t("Stands 平台币", "Stands platform token")}</h2>
+        <div className="platform-token-meta">
+          <span>{token?.name ?? (loading ? t("正在加载", "Loading") : t("尚未发行", "Not issued"))}</span>
+          <button type="button" disabled={!token} title={token?.address} onClick={() => { if (token) void navigator.clipboard.writeText(token.address).catch(() => {}); }} aria-label={t("复制平台币合约", "Copy platform contract")}><Copy size={13}/>{token ? short(token.address) : t("合约待公布", "Contract pending")}</button>
+        </div>
+      </div>
+      {token && <button type="button" className="icon-button platform-token-share" onClick={() => open({ type: "share", tokenId: token.id })} aria-label={t("分享代币", "Share token")} title={t("分享代币", "Share token")}><Share2 size={18} aria-hidden="true"/></button>}
+    </header>
     <div className="platform-market-grid">
       <section className="panel platform-price-panel"><div className="platform-price-head"><span>{t("价格 · USD", "Price · USD")}</span><strong>{usdPrice(unit.times(hypeUsd))}</strong><small className={change>=0?"positive":"negative"}>{Number.isFinite(change)?`${change>=0?"+":""}${n(change,2)}%`:"—"} 24h</small></div>
         <dl className="platform-market-facts"><div><dt>FDV</dt><dd>{usdCompact(unit.times(SUPPLY).times(hypeUsd))}</dd></div><div><dt>{t("24h 成交额", "24h volume")}</dt><dd>{usdCompact(poolVolumeHype(market).times(hypeUsd))}</dd></div><div><dt>{t("实际 HYPE 储备", "Actual HYPE reserve")}</dt><dd>{market?n(pool.hype,4):"—"} HYPE</dd></div></dl>

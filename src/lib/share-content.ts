@@ -1,5 +1,5 @@
 import { formatCompactNumber, formatBigNumberDown, type BigNumber } from "./number";
-import { deadline, status, type Identity, type Token } from './domain';
+import { deadline, isPlatformToken, status, type Identity, type Token } from './domain';
 import { HYPE_USD, marketCapUsd, tokenChange, usdCompact } from './market';
 import { assetValuation, type MarketAsset } from './market-catalog';
 export type ShareIntent = 'market' | 'endorsement';
@@ -12,10 +12,11 @@ export type ShareContent = {
 const nonnegative = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
 export function tokenShareContent(token: Token, now: number, intent: ShareIntent = 'market', known = true, marketKnown = true, hypeUsd: BigNumber.Value = HYPE_USD): ShareContent {
   const state = status(token, now);
+  const platform = isPlatformToken(token);
   const kind = intent === 'endorsement' && token.mode === 'invite' && token.target ? 'endorsement' : 'market';
-  return { id: token.id, name: token.name, symbol: token.symbol, source: 'Stands', art: token.art, color: token.color, image: token.image,
+  return { id: token.id, name: token.name, symbol: token.symbol, source: 'Stands', art: token.art, color: token.color, image: token.image || (platform ? '/assets/logo.png' : undefined),
     kind, state, verified: token.mode === 'invite' && state === 'endorsed', target: token.target,
-    valuation: 'MC', valuationUsd: marketKnown ? nonnegative(marketCapUsd(token, hypeUsd)) : null,
+    valuation: platform ? 'FDV' : 'MC', valuationUsd: marketKnown ? nonnegative(marketCapUsd(token, hypeUsd)) : null,
     change24h: marketKnown && Number.isFinite(tokenChange(token)) ? tokenChange(token) : null,
     // recipient is cumulative earned income; withdrawals do NOT reduce it.
     reward: !known ? null : state === 'endorsed' ? nonnegative(token.ledger.recipient) : state === 'pending' ? nonnegative(token.ledger.pending) : null,

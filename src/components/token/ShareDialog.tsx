@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { useI18n } from '../../hooks/useI18n';
 import { useProduct } from '../../hooks/useProduct';
-import { status, type Token } from '../../lib/domain';
+import { isPlatformToken, status, type Token } from '../../lib/domain';
 import { assetShareContent, shareCopy, tokenShareContent, type ShareIntent } from '../../lib/share-content';
 import type { MarketAsset } from '../../lib/market-catalog';
 import { routePath } from '../../app/routes';
@@ -23,7 +23,9 @@ export default function ShareDialog({ token, asset, close, sourceRole, intent = 
   if (source) params.set('ref', source);
   if (content.kind === 'endorsement') params.set('share', 'endorsement');
   if (asset) params.set('from', 'markets');
-  const link = location.origin + routePath('detail', token?.address || asset!.address, params);
+  const link = location.origin + (token && isPlatformToken(token)
+    ? routePath('platform', null, params)
+    : routePath('detail', token?.address || asset!.address, params));
   const generatedDraft = shareCopy(content, link, language);
   const [draft, setDraft] = useState(generatedDraft), [copied, setCopied] = useState(false), [copyFailed, setCopyFailed] = useState(false);
   // Preserve edits between renders, but refresh when the token, language, or shared facts change.
