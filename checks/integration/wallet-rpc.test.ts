@@ -23,3 +23,12 @@ test('relay rejection is surfaced accurately through ethers and viem error wrapp
  const cycle:Record<string,unknown>={message:'unknown error'};cycle.cause=cycle;
  assert.equal(contractError(cycle),'contractTransactionFailed');
 });
+
+
+test('Eleos relay policy and exhausted RPC pools have specific actionable errors',()=>{
+ const restriction='This RPC relays eleos transactions only (launches, trades on eleos.fun, bridge, claims). For other apps use their own RPC. Nothing was sent.';
+ assert.equal(contractError({shortMessage:'Missing or invalid parameters.',cause:{code:-32000,message:restriction}}),'rpcRelayRestricted');
+ assert.equal(contractError(new Error('could not coalesce error '+restriction)),'rpcRelayRestricted');
+ assert.equal(contractError({cause:{message:'All RPC endpoints are cooling down or unavailable'}}),'rpcUnavailable');
+ assert.equal(contractError({cause:{details:'rate limited; server busy, retry shortly'}}),'rpcUnavailable');
+});

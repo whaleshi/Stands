@@ -4,7 +4,7 @@ export const splitRpcUrls = value => [...new Set((Array.isArray(value)?value:Str
 const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
 const transient = e => e.retryable || e.status===429 || e.status>=500 || e.code===-32005 || /rate.?limit|too many requests|timeout|timed out|fetch failed|network|busy|exceeds defined limit|header not found|block not found|missing trie node|historical state (?:is )?(?:unavailable|not available)/i.test(e.message);
 export function createRpcPool(urls,{chainId,genesisHash,minIntervalMs=250,cooldownMs=30000,timeoutMs=10000,fetcher=fetch,now=Date.now,sleep=delay,onSwitch=()=>{}}={}) {
-  const nodes=splitRpcUrls(urls).map(url=>{const u=new URL(url);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Invalid RPC URL');return {url,until:0,verified:false,disabled:false,failures:0};});
+  const nodes=splitRpcUrls(urls).map(url=>{const u=new URL(url);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Invalid RPC URL');return {url,until:0,verified:false,disabled:false,failures:0,lastError:null};});
   if(!nodes.length||!Number.isFinite(minIntervalMs)||minIntervalMs<0||!Number.isFinite(cooldownMs)||cooldownMs<1)throw Error('Invalid RPC pool configuration');
   let cursor=0,last= -Infinity,serial=Promise.resolve(),id=0,highest=0n;
   async function raw(node,method,params) {
@@ -35,12 +35,14 @@ export function createRpcPool(urls,{chainId,genesisHash,minIntervalMs=250,cooldo
         node.failures=0;cursor=index;return result;
       }catch(error){
         if(!transient(error))throw error;
+        node.lastError={host:new URL(node.url).host,code:error.code,status:error.status,message:String(error.message).replace(/https?:\/\/[^\s"'<>]+/g,'[RPC]').replace(/0x[a-fA-F0-9]{64,}/g,'[redacted]').slice(0,240)};
         node.failures++;node.until=now()+Math.min(300000,cooldownMs*2**Math.min(node.failures-1,3));
         onSwitch({host:new URL(node.url).host,reason:'unavailable',cooldownMs:node.until-now()});
       }
     }
     const ready=nodes.filter(n=>!n.disabled).map(n=>Math.max(0,n.until-now()));
-    throw Object.assign(Error('All RPC endpoints are cooling down or unavailable'),{name:'RpcUnavailableError',retryAfterMs:ready.length?Math.min(...ready):cooldownMs});
+    const failures=nodes.filter(n=>!n.disabled&&n.lastError).map(n=>n.lastError);
+    throw Object.assign(Error('All RPC endpoints are cooling down or unavailable'),{name:'RpcUnavailableError',details:failures.map(e=>`${e.host}: ${e.status??''} ${e.code??''} ${e.message}`).join(' | '),failures,retryAfterMs:ready.length?Math.min(...ready):cooldownMs});
   }
   return {request(args){const pending=serial.then(()=>requestOne(args));serial=pending.catch(()=>{});return pending;}};
 }

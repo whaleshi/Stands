@@ -1,13 +1,14 @@
 import { BaseError, ContractFunctionRevertedError } from 'viem';
-function relayRestricted(cause: unknown, seen = new Set<object>()): boolean {
-  if (typeof cause === 'string') return /Kleos relay|only Kleos,? ElysPump and BOXA|trades are relayed/i.test(cause);
+function relayRestricted(cause: unknown, seen = new Set<object>(), pattern = /Kleos relay|only Kleos,? ElysPump and BOXA|trades are relayed|relays .+ transactions only|For other apps use their own RPC/i): boolean {
+  if (typeof cause === 'string') return pattern.test(cause);
   if (!cause || typeof cause !== 'object' || seen.has(cause) || seen.size >= 12) return false;
   seen.add(cause);
   const error = cause as Record<string, unknown>;
-  return ['message','shortMessage','details','cause','error'].some(key => relayRestricted(error[key],seen));
+  return ['message','shortMessage','details','cause','error'].some(key => relayRestricted(error[key],seen,pattern));
 }
 export function contractError(cause: unknown) {
   if (relayRestricted(cause)) return 'rpcRelayRestricted';
+  if (relayRestricted(cause,new Set<object>(),/All RPC endpoints are cooling down|Too many requests|rate limited|Request exceeds defined limit|RPC network failure|server busy/i)) return 'rpcUnavailable';
   if (cause instanceof BaseError) {
     const reverted=cause.walk(e=>e instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError|undefined;
     const name=reverted?.data?.errorName;

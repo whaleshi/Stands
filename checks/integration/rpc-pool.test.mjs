@@ -63,3 +63,12 @@ test('pruned historical state fails over without changing the requested block',a
  assert.deepEqual(reads.map(c=>c.url),['https://one.test','https://two.test']);
  assert.ok(reads.every(c=>JSON.stringify(c.params)===JSON.stringify(params)));
 });
+
+
+test('exhausted pools retain safe per-endpoint reasons instead of hiding 429 and network errors',async()=>{
+ const raw='0x'+'ab'.repeat(100);
+ const s=setup((url,m)=>m==='eth_blockNumber'?new Response(JSON.stringify({error:{code:-32005,message:'rate limited; '+raw+' https://rpc.test/private-key'}}),{status:429}):null);
+ await assert.rejects(s.pool.request({method:'eth_blockNumber'}),e=>{
+   assert.equal(e.name,'RpcUnavailableError');assert.equal(e.failures.length,2);assert.ok(e.details.includes('one.test'));assert.ok(e.details.includes('429'));assert.ok(e.details.includes('rate limited'));assert.ok(!e.details.includes(raw));assert.ok(!e.details.includes('private-key'));return true;
+ });
+});
