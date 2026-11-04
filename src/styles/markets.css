@@ -23,10 +23,15 @@
 .market-table-head>span:not(:first-child){text-align:right}
 .market-row{position:relative;width:100%;padding:18px 0;text-align:right;border-top:1px solid var(--border);font-size:12px;line-height:1.6;cursor:pointer}
 .market-row:hover{background:color-mix(in srgb,var(--ink) 2%,transparent)}
+.market-platform-outline{position:absolute;inset:0;pointer-events:none}
 @media(min-width:761px){
-  .market-table{padding-inline:0}
+  .market-table{padding-inline:0;container-type:inline-size}
   .market-table-head,.market-row{min-width:1135px;padding-inline:20px}
-  .market-row>.platform-card-border{display:none}
+  .market-platform-outline>.platform-card-border{
+    --platform-border-radius:1px;
+    position:sticky;inset:auto;left:0;display:block;width:100cqw;max-width:100%;
+  }
+  .market-platform-outline .platform-card-border-runner{stroke-dasharray:7 93;stroke-linecap:butt;animation-duration:6.8s}
   .market-row[data-platform="true"]{background:color-mix(in srgb,var(--blue) 5%,transparent)}
   .market-row[data-platform="true"]:hover{background:color-mix(in srgb,var(--blue) 8%,transparent)}
 }

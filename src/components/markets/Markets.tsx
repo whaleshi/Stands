@@ -27,17 +27,17 @@ export function TradeState({ state }: { state: TradingState }) {
   return <span className={"market-trade-state " + state}><i/>{label}</span>;
 }
 type Filters = { source: typeof sourceFilters[number]; search: string; window: MarketWindow; sort: string };
+const defaultFilters: Filters = { source: "all", search: "", window: "24", sort: "valuation" };
 function loadFilters(): Filters {
-  const blank: Filters = { source: "all", search: "", window: "24", sort: "volume" };
   try {
     const saved = JSON.parse(sessionStorage.getItem("stands-market-filters") || "null");
-    if (!saved || !["1", "6", "24"].includes(saved.window) || !["volume", "change", "liquidity", "new", "valuation"].includes(saved.sort)) return blank;
+    if (!saved || !["1", "6", "24"].includes(saved.window)) return defaultFilters;
     return {
       source: sourceFilters.includes(saved.source) ? saved.source : "all",
       search: typeof saved.search === "string" ? saved.search : "",
-      window: saved.window, sort: saved.sort,
+      window: saved.window, sort: saved.version === 2 && ["volume", "change", "liquidity", "new", "valuation"].includes(saved.sort) ? saved.sort : defaultFilters.sort,
     };
-  } catch { return blank; }
+  } catch { return defaultFilters; }
 }
 function useDirectory(source: ExternalMarketSource, search: string, sort: string, window: MarketWindow, enabled: boolean, selected: boolean) {
   return useInfiniteQuery({
@@ -78,7 +78,7 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
     }
     return [...byAddress.values()];
   }, [store.tokens, summaries, live, hypeUsd, boxaPages, ronsPages, kleosPages]);
-  useEffect(() => { try { sessionStorage.setItem("stands-market-filters", JSON.stringify(filters)); } catch {} }, [filters]);
+  useEffect(() => { try { sessionStorage.setItem("stands-market-filters", JSON.stringify({ ...filters, version: 2 })); } catch {} }, [filters]);
   const set = (value: Partial<typeof filters>) => setFilters((current: typeof filters) => ({ ...current, ...value }));
   const matches = filterMarketSearch(assets, filters.search);
   const list = selectMarkets(matches, '', filters.source, filters.window, filters.sort), totals = marketTotals(list, filters.window);
@@ -125,7 +125,7 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
     </div>
     <section className="market-table panel" aria-label={t("代币行情列表", "Token markets")}><div className="market-table-head" aria-hidden="true"><span>{t("代币 / 来源", "Token / source")}</span><span>{t("价格 / 市值", "Price / market cap")}</span><span>{period} {t("涨跌", "change")}</span><span>{period} {t("成交额", "volume")}</span><span>{t("双侧流动性", "Total liquidity")}</span><span>{t("买入 / 卖出", "Buys / sells")}</span><span>{t("持有者 / 上线", "Holders / listed")}</span><span>{t("交易状态", "Trading status")}</span></div>
       {list.length ? list.map(asset => <div className="market-row" data-market={asset.id} data-platform={asset.platformToken || undefined} key={asset.id}>
-        {asset.platformToken && <PlatformCardBorder/>}
+        {asset.platformToken && <div className="market-platform-outline"><PlatformCardBorder/></div>}
         <button type="button" className="market-row-open" aria-label={t("查看 ", "View ") + asset.name + " · " + asset.source} onClick={() => onAsset(asset)}/>
         <span className="market-mobile-card">
           <span className="market-mobile-identity"><Artwork kind={asset.art} color={asset.color} image={asset.image}/><span><b title={asset.name}>{asset.symbol}</b><small className="market-launch-badge">{asset.platformToken?t("平台币","Platform token"):asset.source}</small></span></span>
@@ -141,7 +141,7 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
         <span className="market-holders"><b>{n(asset.holders, 0)}</b><small>{Number.isFinite(asset.createdAt) ? relative(asset.createdAt) : '—'}</small></span>
         <span className="market-row-status"><TradeState state={asset.state}/><ArrowUpRight size={13}/></span>
       </div>) : loading ? <BrandState kind="loading" title={t("正在加载代币", "Loading tokens")}/> :
-        externalFeeds.some(({query}) => query.isError) ? null : <BrandState kind={online ? "search" : "offline"} title={t("没有找到代币", "No tokens found")} description={filters.source !== "all" && filters.source !== "Stands" && !search && online ? t("这里只收录可在站内买卖的 HYPE 报价池。", "Only HYPE pools available for trading on Stands are listed here.") : t("试试完整合约地址，或更换来源。", "Try the full contract or another source.")} actionLabel={t("清除筛选", "Clear filters")} onAction={() => setFilters({ source: "all", search: "", window: "24", sort: "volume" })}/>}
+        externalFeeds.some(({query}) => query.isError) ? null : <BrandState kind={online ? "search" : "offline"} title={t("没有找到代币", "No tokens found")} description={filters.source !== "all" && filters.source !== "Stands" && !search && online ? t("这里只收录可在站内买卖的 HYPE 报价池。", "Only HYPE pools available for trading on Stands are listed here.") : t("试试完整合约地址，或更换来源。", "Try the full contract or another source.")} actionLabel={t("清除筛选", "Clear filters")} onAction={() => setFilters(defaultFilters)}/>}
     </section>
     {externalFeeds.map(({label, query}) => query.isError
       ? <BrandState key={label} kind="error" compact title={t(`${label} 目录暂不可用`, `${label} directory unavailable`)} actionLabel={t("重试", "Retry")} onAction={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }}/>

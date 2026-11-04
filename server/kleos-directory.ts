@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { isAddress, padHex, parseAbi, toEventSelector, zeroAddress, type Address, type Hex } from 'viem';
 import { MULTICALL3_ADDRESS } from '../src/config/multicall';
 import { externalMarketAdapter, verifyKleos } from '../src/lib/boxa';
@@ -18,6 +19,8 @@ const windows = ['1h', '6h', '24h'] as const;
 const sorts = ['volume', 'change', 'liquidity', 'newest', 'mcap'];
 const pageSize = 50;
 const ttl = 45_000;
+const maxSnapshotAge = 5 * 60_000;
+const maxSnapshotBytes = 8 * 1024 * 1024;
 type Json = Record<string, unknown>;
 type Candidate = { row: BoxaDirectoryToken; address: Address; pool: Hex; kind: number; emitter: string };
 type Stats = { volume: number; buys: number; sells: number; firstPrice?: number; firstAt: number };
@@ -33,6 +36,9 @@ const tapeCache: Cache<Json> = new Map();
 const tradesCache: Cache<BoxaMarketTrade[] | null> = new Map();
 let verified: { at: number; rows: Candidate[] } | undefined;
 let verification: Promise<Candidate[]> | undefined;
+let tradeIndex: TradeIndex | undefined;
+let snapshotFile: string | undefined;
+let restoring: Promise<void> | undefined;
 let retryAt = 0;
 
 function cached<T>(cache: Cache<T>, key: string, ms: number, load: () => Promise<T>) {
@@ -117,18 +123,54 @@ async function check(rows: Candidate[]) {
   if (!rows.length) return [];
   const client = getServerRpc();
   await verifyKleos(client);
-  const results = await client.multicall({
-    multicallAddress: MULTICALL3_ADDRESS, batchSize: 16_384, allowFailure: false,
-    contracts: rows.map(row => ({ address: externalMarketAdapter('kleos'), abi: routeAbi, functionName: 'marketPool', args: [row.address, row.kind] })),
-  });
-  return rows.filter((row, i) => results[i][0].toLowerCase() === (row.kind === 4 ? padHex(row.pool, { size: 32 }) : row.pool));
+  const adapter = externalMarketAdapter('kleos'), matches: Candidate[] = [];
+  // Submit one batch at a time so the full catalogue does not monopolize the shared RPC queue.
+  for (let start = 0; start < rows.length; start += 160) {
+    const batch = rows.slice(start, start + 160);
+    const results = await client.multicall({
+      multicallAddress: MULTICALL3_ADDRESS, batchSize: 16_384, allowFailure: false,
+      contracts: batch.map(row => ({ address: adapter, abi: routeAbi, functionName: 'marketPool', args: [row.address, row.kind] })),
+    });
+    matches.push(...batch.filter((row, i) => results[i][0].toLowerCase() === (row.kind === 4 ? padHex(row.pool, { size: 32 }) : row.pool)));
+  }
+  return matches;
+}
+const currentIndex = () => tradeIndex && Date.now() - tradeIndex.at * 1000 < maxSnapshotAge ? tradeIndex : undefined;
+const snapshotIdentity = () => `${stands.chainId}:${stands.kleosAdapter?.address}:${stands.kleosAdapter?.codeHash}`;
+async function saveSnapshot(file: string, snapshot: NonNullable<typeof verified>) {
+  const temporary = file + '.' + process.pid + '.tmp';
+  const index = currentIndex();
+  const rows = index ? snapshot.rows.map(item => ({ ...item, row: withStats(item.row, index) })) : snapshot.rows;
+  const body = JSON.stringify({ version: 1, deployment: snapshotIdentity(), at: snapshot.at, rows });
+  if (Buffer.byteLength(body) > maxSnapshotBytes) return;
+  try {
+    await writeFile(temporary, body, { mode: 0o600 });
+    await rename(temporary, file);
+  } finally { await rm(temporary, { force: true }); }
+}
+async function restoreSnapshot(file: string) {
+  try {
+    if ((await stat(file)).size > maxSnapshotBytes) return;
+    const snapshot = obj(JSON.parse(await readFile(file, 'utf8')));
+    const at = num(snapshot.at), now = Date.now();
+    if (snapshot.version !== 1 || snapshot.deployment !== snapshotIdentity() || !at || at > now || now - at >= maxSnapshotAge
+      || !Array.isArray(snapshot.rows) || snapshot.rows.length > 10_000 || verified) return;
+    verified = { at, rows: snapshot.rows as Candidate[] };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') console.warn('Could not restore Kleos market snapshot');
+  }
 }
 function refresh(load: () => Promise<Candidate[]>) {
   if (verification) return verification;
   if (Date.now() < retryAt) return;
   const result = load();
   verification = result;
-  void result.then(rows => { verified = { at: Date.now(), rows }; verification = undefined; }, error => {
+  void result.then(rows => {
+    const snapshot = { at: Date.now(), rows };
+    verified = snapshot;
+    verification = undefined;
+    if (snapshotFile) void saveSnapshot(snapshotFile, snapshot).catch(() => console.warn('Could not save Kleos market snapshot'));
+  }, error => {
     verification = undefined;
     retryAt = Date.now() + 6000;
     console.warn('Kleos directory refresh failed:', error instanceof Error ? error.message.split('\n')[0] : 'unknown');
@@ -163,7 +205,7 @@ function stats() {
       }
       totals.set(token, row);
     }
-    return { tokens: totals, at: at / 1000, oldest };
+    return tradeIndex = { tokens: totals, at: at / 1000, oldest };
   });
 }
 function withStats(row: BoxaDirectoryToken, index: TradeIndex | undefined) {
@@ -238,25 +280,25 @@ async function detail(row: Candidate, summary: BoxaDirectoryToken): Promise<Boxa
 }
 
 async function directory(search: string, sort: string, window: BoxaMarketWindow, offset: number) {
-  const statsLoad = stats().catch(() => undefined);
-  const index = await Promise.race([statsLoad, new Promise<undefined>(resolve => {
-    const timer = setTimeout(() => resolve(undefined), 900);
-    void statsLoad.then(() => clearTimeout(timer));
-  })]);
-  const map = (rows: Candidate[]) => rows.map(({ row }) => withStats(row, index));
+  void stats().catch(() => undefined);
+  await restoring;
+  const map = (rows: Candidate[]) => {
+    const index = currentIndex();
+    return rows.map(({ row }) => withStats(row, index));
+  };
   const token = address(search);
   if (token) {
     const row = await selectedMarket(token);
     if (!row) return pageFrom([], offset);
-    return pageFrom([await detail(row, withStats(row.row, index))], offset);
+    return pageFrom([await detail(row, withStats(row.row, currentIndex()))], offset);
   }
   const matching = (row: BoxaDirectoryToken) => [row.name, row.symbol, row.address].some(value => value?.toLowerCase().includes(search));
-  const metric = (row: BoxaDirectoryToken) => (sort === 'volume' ? row.windows?.volumeHype?.[window]
+  const metric = (row: BoxaDirectoryToken) => (sort === 'volume' ? currentIndex() || row.windows ? row.windows?.volumeHype?.[window] : row.reserveHype
     : sort === 'change' ? row.windows?.changePct?.[window] : sort === 'liquidity' ? row.reserveHype
     : sort === 'newest' ? row.createdAt : row.fdvHype) ?? -Infinity;
   const order = (a: BoxaDirectoryToken, b: BoxaDirectoryToken) => metric(b) - metric(a) || a.address.localeCompare(b.address);
   const snapshot = verified;
-  if (snapshot && Date.now() - snapshot.at < 120_000) {
+  if (snapshot && Date.now() - snapshot.at < maxSnapshotAge) {
     if (Date.now() - snapshot.at >= ttl) refresh(async () => check(await board()));
     return pageFrom(map(snapshot.rows).filter(matching).sort(order), offset);
   }
@@ -267,6 +309,7 @@ async function directory(search: string, sort: string, window: BoxaMarketWindow,
   }
   return cached(previews, JSON.stringify([search, sort, window]), 12_000, async () => {
     const all = await board();
+    const index = currentIndex();
     const top = all.filter(({row}) => matching(row)).map(candidate => ({ candidate, ranked: withStats(candidate.row, index) }));
     top.sort((a, b) => order(a.ranked, b.ranked));
     const first = top.slice(0, pageSize * 2).map(row => row.candidate);
@@ -277,6 +320,28 @@ async function directory(search: string, sort: string, window: BoxaMarketWindow,
     }
     return pageFrom(map(checked), offset, top.length === first.length);
   });
+}
+
+export function warmKleosDirectory(file?: string) {
+  if (!stands.kleosAdapter) return () => {};
+  if (file) {
+    snapshotFile = file;
+    restoring = restoreSnapshot(file).finally(() => { restoring = undefined; });
+  }
+  const warm = async () => {
+    await restoring;
+    void stats().catch(() => undefined);
+    if (!verified || Date.now() - verified.at >= maxSnapshotAge) {
+      // Warm the default page before processing the remaining candidates.
+      void directory('', 'mcap', '24h', 0).catch(() => undefined);
+    } else if (Date.now() - verified.at >= ttl) {
+      refresh(async () => check(await board()));
+    }
+  };
+  void warm();
+  const timer = setInterval(() => void warm(), 15_000);
+  timer.unref();
+  return () => clearInterval(timer);
 }
 
 async function candles(token: Address, day: boolean) {
