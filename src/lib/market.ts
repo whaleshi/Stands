@@ -26,8 +26,8 @@ export function tokenMarketStats(token: Token, walletHolding = 0, hypeUsd: BigNu
     top10: sum(holders.slice(0, 10).map(row => row.amount)).div(SUPPLY).times(100).toNumber(),
     liquidity: bn(poolHype(token)).plus((token.onchain?lockedPoolAmounts(token.onchain.market).tokens:bn(SUPPLY).minus(token.sold)).times(price(token))).times(hypeUsd).toNumber() };
 }
-export function usdCompact(value: BigNumber.Value): string {
-  return !bn(value).isFinite() ? "—" : "$" + formatCompactNumber(value);
+export function usdCompact(value: BigNumber.Value, maximumFractionDigits?: number): string {
+  return !bn(value).isFinite() ? "—" : "$" + formatCompactNumber(value, { maximumFractionDigits });
 }
 
 export const tokenVolumeHype=(token:Token|TokenSummary,hours=24)=>!("sold" in token)?poolVolumeHype(token.market,hours):token.onchain?poolVolumeHype(token.onchain.market,hours):bn(token.volume);

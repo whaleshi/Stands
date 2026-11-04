@@ -33,13 +33,13 @@ export function TokenCard({ token: p, now, onClick }: { token: Token|TokenSummar
       </div>
     </div>
     <div className="card-market">
-      {platform ? <span>MC <b>{usdCompact(marketCapUsd(p, hypeUsd))}</b></span> :
-        <span>{label} <b title={n(value, 4) + " HYPE"}>{usdCompact(bn(value).times(hypeUsd))}</b></span>}
+      {platform ? <span>MC <b>{usdCompact(marketCapUsd(p, hypeUsd), 2)}</b></span> :
+        <span>{label} <b title={n(value, 4) + " HYPE"}>{usdCompact(bn(value).times(hypeUsd), 2)}</b></span>}
       <span>{t("买", "Buy")} {p.buyTax}% <i>·</i> {t("卖", "Sell")} {p.sellTax}%</span>
     </div>
     <div className="card-metrics">
-      <div><span>{platform ? label : "MC"}</span><strong>{platform ? usdPrice(market ? hypePerToken(market.sqrtPriceX96).times(hypeUsd) : NaN) : usdCompact(marketCapUsd(p, hypeUsd))}</strong></div>
-      <div><span>{t("24h 成交额", "24h volume")}</span><b title={n(tokenVolumeHype(p), 4) + " HYPE"}>{usdCompact(tokenVolumeHype(p).times(hypeUsd))}</b></div></div>
+      <div><span>{platform ? label : "MC"}</span><strong>{platform ? usdPrice(market ? hypePerToken(market.sqrtPriceX96).times(hypeUsd) : NaN) : usdCompact(marketCapUsd(p, hypeUsd), 2)}</strong></div>
+      <div><span>{t("24h 成交额", "24h volume")}</span><b title={n(tokenVolumeHype(p), 4) + " HYPE"}>{usdCompact(tokenVolumeHype(p).times(hypeUsd), 2)}</b></div></div>
     <div className="card-footer"><span>{relative(p.createdAt, now)}</span><span className={change > 0 ? "positive" : change < 0 ? "negative" : "muted"}>{!Number.isFinite(change)?"—":(change>0?"+":"")+n(change)+"%"} <ArrowUpRight size={12}/></span></div>
   </motion.article>;
 }
