@@ -8,7 +8,7 @@ const equal=(a,b)=>a?.toLowerCase()===b?.toLowerCase();
 const blockArg=n=>n==='latest'||n==null?{}:{blockNumber:BigInt(n)};
 /** Only fee realization, fixed-payee flush, expiry and automatic buy-and-burn can be signed. */
 export class ViemKeeperAdapter {
-  constructor({rpcUrl,addresses,account=null,network='local',chainId,rpcUrls,minIntervalMs=250,cooldownMs=30000}) {
+  constructor({rpcUrl,addresses,account=null,network='local',chainId,rpcUrls,broadcastRpcUrls,minIntervalMs=250,cooldownMs=30000}) {
     this.policy=networkPolicy({network,chainId});
     const urls=splitRpcUrls(rpcUrls?.length?rpcUrls:network==='elysium'?[rpcUrl,...ELYSIUM_RPC_URLS]:[rpcUrl]);
     for(const url of urls)assertRpcUrl(url,network);this.addresses=addresses;this.account=account;
@@ -16,12 +16,15 @@ export class ViemKeeperAdapter {
     const transport=createRpcPoolTransport(urls,{chainId:this.policy.chainId,genesisHash:this.policy.genesisHash,minIntervalMs,cooldownMs,
       onSwitch:event=>console.warn(JSON.stringify({service:'keeper',rpc:event}))});
     this.public=createPublicClient({chain:this.chain,transport});
+    const writeUrls=splitRpcUrls(broadcastRpcUrls);
+    for(const url of writeUrls)assertRpcUrl(url,network);
+    this.broadcastClient=writeUrls.length?createPublicClient({chain:this.chain,transport:createRpcPoolTransport(writeUrls,{chainId:this.policy.chainId,genesisHash:this.policy.genesisHash,minIntervalMs,cooldownMs})}):null;
     this.wallet=account?createWalletClient({chain:this.chain,account,transport}):null;
   }
   async getChainId(){return this.public.getChainId();}
-  async assertNetwork(){
-    if(await this.getChainId()!==this.policy.chainId)throw new Error('RPC chain does not match the configured network');
-    if(this.policy.genesisHash){const genesis=await this.public.getBlock({blockNumber:0n});if(genesis.hash!==this.policy.genesisHash)throw new Error('Elysium genesis does not match the pinned network');}
+  async assertNetwork(client=this.public){
+    if(await client.getChainId()!==this.policy.chainId)throw new Error('RPC chain does not match the configured network');
+    if(this.policy.genesisHash){const genesis=await client.getBlock({blockNumber:0n});if(genesis.hash!==this.policy.genesisHash)throw new Error('Elysium genesis does not match the pinned network');}
   }
   async deploymentFingerprint() {
     const genesis=await this.public.getBlock({blockNumber:0n}),codes={};
@@ -146,16 +149,26 @@ export class ViemKeeperAdapter {
   async estimateCost(call){await this.#validateCall(call);const [gas,fees]=await Promise.all([this.public.estimateGas({account:this.account,to:call.to,data:call.data,value:0n}),this.public.estimateFeesPerGas()]);const price=fees.maxFeePerGas??fees.gasPrice;return gas*price*12n/10n;}
   async getBalance(){if(!this.account)throw new Error('No keeper account');return this.public.getBalance({address:this.account.address});}
   async getLatestNonce(){return this.public.getTransactionCount({address:this.account.address,blockTag:'latest'});}
-  async getPendingNonce(){return this.public.getTransactionCount({address:this.account.address,blockTag:'pending'});}
+  async getPendingNonce(){
+    const request={address:this.account.address,blockTag:'pending'};
+    const values=await Promise.all([this.public,...(this.broadcastClient?[this.broadcastClient]:[])].map(client=>client.getTransactionCount(request)));
+    return Math.max(...values);
+  }
   async sign(call,nonce) {
     await this.#validateCall(call);
+    if(this.broadcastClient)await this.assertNetwork(this.broadcastClient);
     const request=await this.wallet.prepareTransactionRequest({account:this.account,chain:this.chain,to:getAddress(call.to),data:call.data,value:0n,nonce});
     const raw=await this.wallet.signTransaction(request);
     return {nonce,raw,hash:keccak256(raw)};
   }
-  async broadcast(raw){await this.assertNetwork();return this.public.sendRawTransaction({serializedTransaction:raw});}
+  async broadcast(raw){const client=this.broadcastClient??this.public;await this.assertNetwork(client);return client.sendRawTransaction({serializedTransaction:raw});}
   async getReceipt(hash){try{return await this.public.getTransactionReceipt({hash});}catch(e){if(e.name==='TransactionReceiptNotFoundError')return null;throw e;}}
-  async getTransaction(hash){try{return await this.public.getTransaction({hash});}catch(e){if(e.name==='TransactionNotFoundError')return null;throw e;}}
+  async getTransaction(hash){
+    for(const client of [this.public,...(this.broadcastClient?[this.broadcastClient]:[])]){
+      try{return await client.getTransaction({hash});}catch(e){if(e.name!=='TransactionNotFoundError')throw e;}
+    }
+    return null;
+  }
   async verifyReceipt(plan,receipt) {
     if(plan.kind==='realizeFees') {
       const events=receipt.logs.flatMap(log=>{if(!equal(log.address,this.addresses.revenue))return [];try{return [decodeEventLog({abi:revenueAbi,data:log.data,topics:log.topics,strict:true})];}catch{return [];}});

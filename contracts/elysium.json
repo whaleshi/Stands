@@ -1,9 +1,9 @@
 {
   "network": "elysium",
   "chainId": 99901,
-  "rpcUrl": "https://rpc.eleos.fun",
+  "rpcUrl": "https://rpc-elysium.perpme.fun",
   "genesisHash": "0x14cd46a8e7cfd201c7a79d307c320213f984e7a2b3297cd4e2c4b514538db600",
-  "deploymentBlock": 424279,
+  "deploymentBlock": 471601,
   "addresses": {
     "manager": "0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1",
     "router": "0x1B341FDD55d56F8E08409A2C25DDFad93Eb03C1a",
@@ -11,18 +11,18 @@
     "stateView": "0x27eD73aE0652fdCf71d6793412A7525f32bE9dfE",
     "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
     "permissionsAdapterFactory": "0xdCD9f4e8972F619B325B0C3109412dFC4D184734",
-    "access": "0x2582dCFF1c9AA8Bb9508a6f651EBF473f6C08416",
-    "revenue": "0x9d0C30C3CA67C7Dd8Ca85bD4d10DaE54bC7AeFD4",
-    "create2": "0xb48145E0F9feA57999367f801E99F1d12d3739f2",
-    "factory": "0xde25a42E1d2CE5aC1e856257eBefC48c0136143a",
-    "buyback": "0x29530964B820F067b3E109eF1dB464Ad3554911c",
-    "hook": "0x050A7676dF43E3c99DA7FeA35eD78beA4eebEaeC",
-    "boxaAdapter": "0xDEEb719302Fc76bc3Bd15897bf753Cf8491c8A70"
+    "access": "0xa260Cebec23300c35d83310bF23006Cd2e733a66",
+    "revenue": "0xd2CdA8E473658D3De3b7afFDB4637Ed071fC4405",
+    "create2": "0x66A6A2b927eB473D5891c1B7e0b3454C6E646ce3",
+    "factory": "0x9a7e5Cb0916c0686E32577135EcB2398cdE8BB38",
+    "buyback": "0xFBcb2003b0FB7007d410A85aDaf4a0d0Ee64e34b",
+    "hook": "0x8ee201F8B23c898556F658f922879E7758e06aec",
+    "boxaAdapter": "0x9Bb553d9bA97b52D6086122739e7e15dBEA1B730"
   },
-  "administrator": "0xECE1ee20b0c1f0E1478De59d82515D79c327f8e6",
-  "platformWallet": "0x603e133112e14449c68AC425C982b3De089AE9c2",
-  "keeperAddress": "0xf400d3797510ef25975a5b9880cF993bb9491B75",
-  "identitySigner": "0xECE1ee20b0c1f0E1478De59d82515D79c327f8e6",
+  "administrator": "0x6c3BDb99021f07272e00767fbA13417d09fc6D5f",
+  "platformWallet": "0x7d89968D7544f3608C74e59Ec3dDe7d37927F87F",
+  "keeperAddress": "0xEdb75Aa49bD3cD5BaBDb003c0E627dAAe6CDb372",
+  "identitySigner": "0x6c3BDb99021f07272e00767fbA13417d09fc6D5f",
   "uniswapV4": {
     "manager": {
       "address": "0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1",
@@ -55,88 +55,88 @@
     "launcherCodeHash": "0x12af81e64d83e293892fbad2d30f4012e260e28323c891c3ebc200b4c097f1dd",
     "routerCodeHash": "0x823e984b3bf70dad4e7d2d73f3f53acbb8f8040288d60a4402294526af7c7368"
   },
-  "hookSalt": "0x00000000000000000000000000000000000000000000000000000000000020f4",
+  "hookSalt": "0x0000000000000000000000000000000000000000000000000000000000005bfd",
   "artifactHash": "6e064db286a5e3e8b1d902b1b05f1bf2733f5d9ca70b721fb6c7b50fc0077bb0",
   "transactions": [
     {
       "name": "access",
-      "nonce": 50,
-      "hash": "0xa6402648e021bb4f6b758b741a6d25892cdcfcc0666fba9e6316bd274c819442",
+      "nonce": 2,
+      "hash": "0xc5e3560e0bce33b256dff23b9b30eb9f8cf3784e636ab5c04224fc71807fd992",
       "status": "confirmed",
-      "blockNumber": 424279,
-      "blockHash": "0x831f13809e6572610e3a58faa56d90aba14a16d698946573ffb56095b2872235",
-      "gasUsed": "875769"
+      "blockNumber": 471601,
+      "blockHash": "0xb27c1b61ab759808b895dca9338f577c16455b8bbffcd6cad225cbfc41abb887",
+      "gasUsed": "875745"
     },
     {
       "name": "revenue",
-      "nonce": 51,
-      "hash": "0x5c34758929c61b9c312534c68fcee84d8d155464df965f5e063cc27586ae592d",
+      "nonce": 3,
+      "hash": "0xa341d61c2d3e5c793b6fcb55b92e243fdf2e0b96546942983b5d4cfddb20775d",
       "status": "confirmed",
-      "blockNumber": 424397,
-      "blockHash": "0x2673e7e69483b238dce06c7f9c4397ed8bf2f7c26e3a6714cf21b2b8dec539f2",
-      "gasUsed": "2967918"
+      "blockNumber": 471770,
+      "blockHash": "0x09329de15c2fe79d439e285a759926a0478aba9ac90ad155212ae37a0311a4e4",
+      "gasUsed": "2967906"
     },
     {
       "name": "create2",
-      "nonce": 52,
-      "hash": "0xf528fafc91d60abad2cb7e8e4827b920034b413d2139299cbebea73feb61e1c3",
+      "nonce": 4,
+      "hash": "0x8ed06dd6a0127a64a88f647fd10c63580d0dba1693a70d4980276c3d056c4fc4",
       "status": "confirmed",
-      "blockNumber": 424486,
-      "blockHash": "0x91a9c3ce784ab76b62fd22a9da31b08b692145343a6d153373bb9df243f3de15",
+      "blockNumber": 471900,
+      "blockHash": "0xe874b89398d27b45399861e5917dd53faff2769b1610c62ed2b326b120bbd317",
       "gasUsed": "126931"
     },
     {
       "name": "hook",
-      "nonce": 53,
-      "hash": "0x925c169be53c947ec6d2e2f4b81186c5eddebe551c559d9d95b49b708da0fe9d",
+      "nonce": 5,
+      "hash": "0x30b3dadb80b452b79303e52fa2f2ed62723564a843760632bef81f9924c726fc",
       "status": "confirmed",
-      "blockNumber": 424594,
-      "blockHash": "0x95e8ab1eff0f017408a5dc788306d87a5f9ff4a13d17060e986d81be5be46cb7",
-      "gasUsed": "1715240"
+      "blockNumber": 472068,
+      "blockHash": "0x310aef7b331dc0034381b2f603fc1098f09b3924abeacd7364c8a2d920d2f87a",
+      "gasUsed": "1715228"
     },
     {
       "name": "factory",
-      "nonce": 54,
-      "hash": "0x14c85b3004e74c757e31a833ecb98d641815de49b5cda238235d93af21bfb697",
+      "nonce": 6,
+      "hash": "0xd118a0b26a385c71c048a0c77817cd4237e3c7e0fe972e0c821322005e66ab0b",
       "status": "confirmed",
-      "blockNumber": 424723,
-      "blockHash": "0xf80f4fc4885160ba68c05182840c6d4f4434e34a76f45bac0a7d8b0f6e3b8d71",
-      "gasUsed": "4224614"
+      "blockNumber": 472273,
+      "blockHash": "0x878b45f19f527596edcdb4d353c722a2d6385fe196c1ccbcd03ac4502a547f04",
+      "gasUsed": "4224602"
     },
     {
       "name": "buyback",
-      "nonce": 55,
-      "hash": "0x2f81d9117a7e26264b1e9c9a7e43b7e03be266b61f1025b0579e078b3391f15f",
+      "nonce": 7,
+      "hash": "0x6a29302f444727bce54dcb688104593dfded05841eb3d201bf0ccd0da47d5ff9",
       "status": "confirmed",
-      "blockNumber": 424807,
-      "blockHash": "0xea43f8d90f003ae69391724e0609cac57f8ccc200c378a3f45777126abc5a6e3",
-      "gasUsed": "3487859"
+      "blockNumber": 472507,
+      "blockHash": "0xf0dfbd37c4caa74e7685a8f9436759af8ab5f87a8ebbbeb61ea162c08ed60bb1",
+      "gasUsed": "3487847"
     },
     {
       "name": "bindCore",
-      "nonce": 56,
-      "hash": "0xe807c2715d530dcc628414d29ad471b009e6e3c42705d9fe0d4d875d26dc5bb9",
+      "nonce": 8,
+      "hash": "0x24a57313ef8ff8d50c46e1ad46c549382e23fd74cb5cbde52751d60330a0828c",
       "status": "confirmed",
-      "blockNumber": 424870,
-      "blockHash": "0x97eb2aa5458c77f837a1f40237deca63b5743ad1feb7d56c8666ad29ea22ffff",
+      "blockNumber": 472668,
+      "blockHash": "0xd8952850765c863ab1073a7fde5e21fe93126a38579fdd376bd2235ea312d5b7",
       "gasUsed": "151964"
     },
     {
       "name": "boxaAdapter",
-      "nonce": 57,
-      "hash": "0x2c6ee319ef7b9b0e1c8e303047e8b19b2f5aa2041c43996f8e7f7cc9e03dbba4",
+      "nonce": 9,
+      "hash": "0xe9ba65caca860602cca525577dc3aea4b173167c7343476d5121e365c45b3df8",
       "status": "confirmed",
-      "blockNumber": 424965,
-      "blockHash": "0x6bd3e3db9d30f45a0c61600dc42604103c09df1f8f7df1646868c7f2eea2e9e7",
-      "gasUsed": "933552"
+      "blockNumber": 472808,
+      "blockHash": "0xa8da9f196c588f5fb3c443aad6ef0aacbc787b37489be172a793db65ff5302f4",
+      "gasUsed": "933540"
     },
     {
       "name": "authorizeBoxaCollector",
-      "nonce": 58,
-      "hash": "0xc52bcd58c3fbdf732f69590eb12403bb4e4a8a08de477cc67fde2b4292e57cc1",
+      "nonce": 10,
+      "hash": "0x5033782f91690a0dd86a811c81248d4a349c50808381572e969a8289e0a211c0",
       "status": "confirmed",
-      "blockNumber": 425044,
-      "blockHash": "0x6dae572ff04ebba03ccfa0e310dff564724ff3e2b5b97365165703299f93b8d6",
+      "blockNumber": 472954,
+      "blockHash": "0x7e18d045252baad42723f3d544b6f3ec2187dad8907915a6d0cb4221f1728403",
       "gasUsed": "50865"
     }
   ],
@@ -148,11 +148,11 @@
     "permit2": "0xecc8810a534829aab9326a3f868a21ed05f1c62b57dcc82429c8a78b3a27cfdc",
     "permissionsAdapterFactory": "0xbf7c9b17dbbd25323081824351249db7a19a9ab9dd955a2e12306fd6c4aefda2",
     "access": "0xaee45b778693b82bfa3542f0f54c3d553b8eb76d42238b93b5bf62200f22d8bb",
-    "revenue": "0x5eb0dec122d7fb1a92abf31ce64416b9f120b73ba5bab4a0ec7cd6f7c98ea6d8",
+    "revenue": "0x9d411d15f3c145d08d3a444562b9a09c60ec804d311fa942306dec3f0d77475e",
     "create2": "0xf0318aa75b7e7bf4874596f100b6b9db08bebca56fbab1f8bf14af2da1790da9",
-    "hook": "0x5f3291975395008efee3c304ce7cfe003942e0302f8683cf668f212537722518",
-    "factory": "0xe51ab347e8fcf0fd9a0cb8a4d5c4ec06eff5f752b049b3e3795aa31f06df0e49",
-    "buyback": "0x512b45c18c99f8edcd46cb869e601c0de5b2c9eeb57f88187d5da2191ca6a9c5",
-    "boxaAdapter": "0x56b4dde0005ad402f6fdcc5f1957d97c8f48817aeab5dc3c5d6e02f6cd6740ac"
+    "hook": "0x2a4c1cc7c380474ac557d9e485913db38e30fb35784b5d9d794f8e63a5556c5b",
+    "factory": "0x0735a0c51390a706044f16e93919f9c592e4a6d0871ec1e8b01126cbaadcf937",
+    "buyback": "0xc30ba41968e7f54f85f5a3014856d80da175ff9c4bfa4670107d9d17d48d3636",
+    "boxaAdapter": "0xc1e057f3a8937e96ff3f78ac56cd2c08a8a27ec3c0c040bdf0b715b7cafe8753"
   }
 }

@@ -33,3 +33,20 @@ test('public adapter selects 99901 and refuses wrong chain or genesis before bro
   await assert.rejects(adapter.broadcast('0x00'),/genesis/);assert.equal(sends,0);
   adapter.public.getBlock=async()=>({hash:ELYSIUM_GENESIS});await adapter.broadcast('0x00');assert.equal(sends,1);
 });
+test('separate broadcaster receives the unchanged signed bytes after network verification',async()=>{
+  const adapter=new ViemKeeperAdapter({network:'elysium',chainId:99901,rpcUrl:'https://read.example.com',broadcastRpcUrls:['https://write.example.com'],addresses:{}});
+  let sends=0;
+  adapter.public={sendRawTransaction:async()=>assert.fail('reader must not broadcast')};
+  adapter.broadcastClient={getChainId:async()=>99901,getBlock:async()=>({hash:ELYSIUM_GENESIS}),sendRawTransaction:async({serializedTransaction})=>{sends++;assert.equal(serializedTransaction,'0x1234');return '0xhash';}};
+  assert.equal(await adapter.broadcast('0x1234'),'0xhash');assert.equal(sends,1);
+  adapter.broadcastClient.getChainId=async()=>999;
+  await assert.rejects(adapter.broadcast('0x1234'),/chain/);assert.equal(sends,1);
+});
+test('pending nonce includes the broadcaster queue and propagates uncertainty',async()=>{
+  const adapter=new ViemKeeperAdapter({network:'elysium',chainId:99901,rpcUrl:'https://read.example.com',addresses:{},account:{address:'0x0000000000000000000000000000000000000001'}});
+  adapter.public={getTransactionCount:async()=>7};
+  adapter.broadcastClient={getTransactionCount:async()=>9};
+  assert.equal(await adapter.getPendingNonce(),9);
+  adapter.broadcastClient.getTransactionCount=async()=>{throw Error('unavailable')};
+  await assert.rejects(adapter.getPendingNonce(),/unavailable/);
+});
