@@ -3,7 +3,7 @@ import {config as loadEnv} from 'dotenv';
 import {fileURLToPath} from 'node:url';
 import {privateKeyToAccount} from 'viem/accounts';
 import {KeeperStore,encode} from './store.mjs';
-import {KeeperRuntime} from './runtime.mjs';
+import {KeeperRuntime,rpcErrorDetail} from './runtime.mjs';
 import {ViemKeeperAdapter} from './viem-adapter.mjs';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
@@ -31,7 +31,7 @@ try{
    const result=await runtime.runOnce();console.log(encode(result));
    if(result.state==='halted'){process.exitCode=1;break;}
    if(result.state==='indexing')delay=1000;
-  }catch(e){console.error(JSON.stringify({state:'error',message:String(e.shortMessage??e.message).split('\n')[0]}));delay=Math.min(60000,c.pollMs*2**Math.min(store.get('service')?.consecutiveFailures??0,5));}
+  }catch(e){console.error(JSON.stringify({state:'error',message:rpcErrorDetail(e)}));delay=Math.min(60000,c.pollMs*2**Math.min(store.get('service')?.consecutiveFailures??0,5));}
   if(stopping)break;
   await new Promise(resolve=>{const stop=()=>{clearTimeout(timer);process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);resolve();};const timer=setTimeout(stop,delay);process.once('SIGINT',stop);process.once('SIGTERM',stop);});
  }

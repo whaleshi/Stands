@@ -80,7 +80,7 @@ export const assetValuation = (asset: MarketAsset) => bn(asset.priceUsd).times(a
 export function selectMarkets(assets: MarketAsset[], query: string, source: string, window: MarketWindow, sort: string) {
   const search = query.trim().toLowerCase(), exact = /^0x[0-9a-f]{40}$/.test(search);
   return assets.filter(asset => (source === "all" || asset.source === source) && (!search || (exact ? asset.address.toLowerCase() === search : [asset.name, asset.symbol, asset.address].some(value => value.toLowerCase().includes(search)))))
-    .sort((a, b) => (sort === "change" ? b.windows[window].change - a.windows[window].change : sort === "liquidity" ? b.liquidityUsd - a.liquidityUsd : sort === "new" ? b.createdAt - a.createdAt : sort === "valuation" ? assetValuation(b) - assetValuation(a) : b.windows[window].volumeUsd - a.windows[window].volumeUsd) || a.id.localeCompare(b.id));
+    .sort((a, b) => (source === "all" ? Number(Boolean(b.platformToken)) - Number(Boolean(a.platformToken)) : 0) || (sort === "change" ? b.windows[window].change - a.windows[window].change : sort === "liquidity" ? b.liquidityUsd - a.liquidityUsd : sort === "new" ? b.createdAt - a.createdAt : sort === "valuation" ? assetValuation(b) - assetValuation(a) : b.windows[window].volumeUsd - a.windows[window].volumeUsd) || a.id.localeCompare(b.id));
 }
 export function marketTotals(assets: MarketAsset[], window: MarketWindow) {
   return assets.reduce((sum, asset) => ({ count: sum.count + 1, volumeUsd: bn(sum.volumeUsd).plus(asset.windows[window].volumeUsd).decimalPlaces(2).toNumber(), trades: sum.trades + asset.windows[window].buys + asset.windows[window].sells }), { count: 0, volumeUsd: 0, trades: 0 });

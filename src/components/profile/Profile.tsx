@@ -49,8 +49,6 @@ export default function Profile({ open, onToken, onAsset }: { open: OpenSheet; o
   const needsX = !me && (tab === "invites" || (!live && tab === "endorsed"));
   const needsWallet = !wallet && tab === "created";
   const history = store.withdrawals.filter(record => live ? wallet && record.wallet.toLowerCase() === WALLET.toLowerCase() : record.role === "creator" ? wallet : store.tokens.find(p => p.id === record.tokenId)?.target?.id === me?.id);
-  const ownIds = new Set([...created, ...myEndorsements].map(p => p.id));
-  const ownEvents = store.events.filter(event => event.tokenId && ownIds.has(event.tokenId));
   return <div className="profile-page"><div className="page-heading"><h1>{t("个人中心", "Profile")}</h1>{me && !live && <button className="text-button" onClick={() => open({ type: "payout" })}>{t("收款钱包", "Payout wallet")}<ArrowUpRight size={15}/></button>}</div>
     <div className="profile-overview"><section className="profile-id panel">
       <div className="profile-identity-main"><Artwork kind={me?.art || "brand"} color={me?.color || "#eee"} image={me?.avatarUrl}/><div><h2>{me?.name || t("关联 X 账号", "Link X account")}</h2><p>{me ? "@" + me.handle : t("查看属于你的站台邀请", "Find your endorsement invitations")}</p>{wallet && <WalletAddress key={WALLET} address={WALLET}/>}</div></div>
@@ -77,6 +75,5 @@ export default function Profile({ open, onToken, onAsset }: { open: OpenSheet; o
         </div>) : <EmptyState/>}
     </section>
     {me && <p className="profile-note">{t("每个币独立确认。已归属收入长期保留，超时奖励不追回。", "Each token needs its own endorsement. Earned income stays available; expired rewards cannot be reclaimed.")}</p>}
-    {ownIds.size > 0 && <details className="attribution-details"><summary>{t("传播数据", "Sharing insights")}</summary><div className="insight-strip">{[["view", t("详情访问", "Visits")], ["wallet", t("连接钱包", "Connections")], ["first-trade", t("首次交易", "First trades")], ["revisit", t("七日回访", "7-day returns")]].map(([name, label]) => <div key={name}><span>{label}</span><b>{ownEvents.filter(e => e.name === name).length}</b></div>)}</div></details>}
   </div>;
 }

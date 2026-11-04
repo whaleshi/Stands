@@ -9,12 +9,13 @@ import OnchainTradePanel from '../token/OnchainTradePanel';
 import OnchainTrades from '../token/OnchainTrades';
 import { bn } from "../../lib/number";
 import { lazy, Suspense, useMemo, useState } from "react";
-import { ArrowRight, Copy, Share2 } from "lucide-react";
+import { ArrowRight, Copy, Send, Share2 } from "lucide-react";
 import { useI18n } from "../../hooks/useI18n";
 import { useProduct } from "../../hooks/useProduct";
 import { SUPPLY } from "../../lib/domain";
 import PlatformFunding, { BuybackRecords, CollectionRecords, useFunding } from "./PlatformFunding";
 import { CopyButton } from "../ui/CopyButton";
+import { XMark } from "../ui/XMark";
 import { Fact } from "../ui/Fact";
 import BrandState, { EmptyState } from "../ui/BrandState";
 import type { OpenSheet } from "../../types/actions";
@@ -67,11 +68,14 @@ export default function Platform({ open, theme }: { open: OpenSheet; theme: "lig
     <button className="text-button" onClick={() => open({ type: "rules" })}>{t("完整玩法规则", "Read the full rules")}<ArrowRight size={15}/></button>
   </>;
   return <div className="platform-page platform-market-page">
-    <div className="page-heading"><h1>{t("平台币", "Platform token")}</h1></div>
     <header className="platform-token-header">
       <img src="/assets/logo.png" alt=""/>
       <div className="platform-token-identity">
-        <h2>{token ? `$${token.symbol}` : t("Stands 平台币", "Stands platform token")}</h2>
+        <div className="platform-token-title">
+          <h1>{token ? `$${token.symbol.toUpperCase()}` : t("Stands 平台币", "Stands platform token")}</h1>
+          <a href="https://x.com/standssocial" target="_blank" rel="noopener noreferrer" aria-label="X" title="X"><XMark size={15}/></a>
+          <a href="https://t.me/standssocial" target="_blank" rel="noopener noreferrer" aria-label="Telegram" title="Telegram"><Send size={15} aria-hidden="true"/></a>
+        </div>
         <div className="platform-token-meta">
           <span>{token?.name ?? (loading ? t("正在加载", "Loading") : t("尚未发行", "Not issued"))}</span>
           <button

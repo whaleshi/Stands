@@ -6,6 +6,15 @@ import { networkPolicy } from './network.mjs';
 const min = (...values) => values.reduce((a,b) => a < b ? a : b);
 const asNumber = n => { const x=Number(n); if (!Number.isSafeInteger(x)) throw new Error('Unsafe integer'); return x; };
 const errText = error => String(error?.shortMessage ?? error?.message ?? error).slice(0, 1500);
+export const rpcErrorDetail=error=>{
+ const parts=[];
+ for(let depth=0;error&&depth<5;depth++,error=error.cause){
+  const value=String(error.details??error.shortMessage??error.message??'').split('\n')[0]
+    .replace(/https?:\/\/[^\s"'<>]+/gi,'[RPC]').replace(/0x[0-9a-f]{64,}/gi,'[redacted]').slice(0,220);
+  if(value&&!parts.includes(value))parts.push(value);
+ }
+ return parts.join(' | ');
+};
 export class SafetyHalt extends Error {}
 
 /** Adapter methods are injected; this engine never constructs an unrestricted contract call. */
@@ -227,9 +236,12 @@ export class KeeperRuntime {
       const fresh=await this.adapter.getAutoState(head.number);
       if(fresh.platformReady===false||!fresh.config.enabled||String(fresh.config.revision)!==plan.revision){this.store.remove('schedule');return {state:'configuration-changed'};}
       if(BigInt(fresh.availableBudget)<plan.amount)return {state:'available-budget-changed'};
-      // Use latest chain time for the transaction deadline; confirmed indexing can lag it.
-      // Simulation and the on-chain live quote still enforce current price/amount protection.
-      plan={...plan,deadline:Number(head.timestamp)+120};
+      // The contract rejects quotes below its live slippage floor, even if the
+      // price moved in our favor. Refresh the quote after confirmed scheduling.
+      const quote=await this.adapter.quoteAuto(plan.amount,'latest');
+      const quotedOut=BigInt(quote?.amountOut??0), minimumOut=quotedOut*BigInt(10000-Number(fresh.config.slippageBps))/10000n;
+      if(!quote||minimumOut<=0n||BigInt(quote.impactBps)>BigInt(fresh.config.maxImpactBps))return {state:'quote-changed'};
+      plan={...plan,quotedOut,minOut:minimumOut,impactBps:quote.impactBps,deadline:asNumber((await this.adapter.getHead()).timestamp)+300};
     }
     const call=await this.adapter.buildCall(plan);
     try{await this.adapter.simulate(call);}catch(error){
@@ -274,8 +286,9 @@ export class KeeperRuntime {
     } catch(error) {
       if(error instanceof SafetyHalt)throw error;
       // A timeout is ambiguous: preserve signed bytes and nonce and reconcile next cycle.
-      this.store.updateJob(job.id,{error:errText(error)},this.now());
-      return {state:'broadcast-unknown',id:job.id,hash:job.tx_hash};
+      const reason=rpcErrorDetail(error);
+      this.store.updateJob(job.id,{error:reason},this.now());
+      return {state:'broadcast-unknown',id:job.id,hash:job.tx_hash,error:reason};
     }
   }
   async reconcile(job,head,observedReceipt) {
@@ -324,6 +337,31 @@ export class KeeperRuntime {
       if(found.some((transaction,index)=>!transaction||transaction.hash?.toLowerCase()!==queue[index].tx_hash.toLowerCase())){if(await this.nonceSnapshotChanged(head,latest,pending))return {state:'chain-changed',hash:job.tx_hash};this.halt('Unknown transaction in persisted nonce queue',{hash:job.tx_hash,nonce:job.nonce,pending});}
     }
     if(known)return {state:'pending',hash:job.tx_hash};
+    // After the deadline a dropped auto swap can only revert. Stop replaying it
+    // once a confirmed block has passed the deadline and neither RPC sees it or
+    // any pending use of this nonce. Keep the original bytes and audit trail.
+    const deadline=job.plan.deadline;
+    if(this.executeLocal&&job.kind==='autoBuyAndBurn'&&Number.isSafeInteger(deadline)&&
+       pending===job.nonce&&Number(head.timestamp)>deadline) {
+      const number=asNumber(head.number)-this.confirmations;
+      const anchor=number>=0?await this.adapter.getBlock(number):null;
+      if(anchor&&Number(anchor.timestamp)>deadline) {
+        const clear=await this.canonicalSnapshot(anchor,async()=>{
+          const [l,p,tx,receipt]=await Promise.all([
+            this.adapter.getLatestNonce(),this.adapter.getPendingNonce(),
+            this.adapter.getTransaction(job.tx_hash),this.adapter.getReceipt(job.tx_hash),
+          ]);
+          return l===job.nonce&&p===job.nonce&&!tx&&!receipt;
+        });
+        if(!clear)return {state:'chain-changed',hash:job.tx_hash};
+        this.assertLease();
+        this.store.transaction(()=>{
+          this.store.updateJob(job.id,{status:'cancelled',error:'expired without receipt or pending nonce'},this.now());
+          this.store.audit('tx.expired-unseen',{id:job.id,hash:job.tx_hash,nonce:job.nonce,deadline,block:anchor.number},this.now());
+        });
+        return {state:'expired-unsent',id:job.id,hash:job.tx_hash,nonce:job.nonce};
+      }
+    }
     return this.broadcast(job);
   }
 }

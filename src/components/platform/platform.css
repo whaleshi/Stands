@@ -1,11 +1,23 @@
 .platform-market-page{max-width:1240px;margin:0 auto;min-width:0}
-.platform-token-header{display:flex;align-items:center;gap:16px;margin:0 0 24px}
+.platform-token-header{
+  display:flex;align-items:center;gap:16px;margin:0 0 24px;padding:24px 28px;
+  min-height:112px;border-radius:26px;color:#fff;background-color:#111;
+  background-image:linear-gradient(90deg,#101010 0%,rgba(16,16,16,.94) 28%,rgba(16,16,16,.24) 77%,rgba(16,16,16,.66) 100%),url('/assets/banner.png');
+  background-size:cover;background-position:center,center 48%;
+}
+.platform-token-header .platform-token-share{color:#fff;background:rgba(0,0,0,.48);border:1px solid rgba(255,255,255,.26)}
+.platform-token-header .platform-token-share:hover,.platform-token-header .platform-token-share:focus-visible{background:#333}
+.platform-token-header :is(button,a):focus-visible{outline:2px solid #fff;outline-offset:2px}
 .platform-token-header>img{width:58px;height:58px;border-radius:17px;flex-shrink:0}
 .platform-token-identity{min-width:0;overflow-wrap:anywhere}
 .platform-token-share{margin-inline-start:auto;flex-shrink:0}
-.platform-token-header h2{font-size:22px;line-height:1.4}
-.platform-token-meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:6px;font-size:12px;color:var(--muted)}
-.platform-token-meta>button{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:0;opacity:.65}
+.platform-token-header h1{font-size:22px;line-height:1.4}
+.platform-token-title{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.platform-token-title h1{margin-inline-end:4px}
+.platform-token-title>a{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;color:#e0e0e0;text-decoration:none}
+.platform-token-title>a:hover,.platform-token-title>a:focus-visible{background:rgba(255,255,255,.16);color:#fff}
+.platform-token-meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:6px;font-size:12px;color:#dadada}
+.platform-token-meta>button{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:0;color:inherit}
 .platform-market-grid{display:grid;grid-template-columns:minmax(0,1fr) 298px;gap:20px;align-items:start}
 .platform-price-panel{padding:24px;min-width:0}
 .platform-price-head{display:flex;flex-direction:column;align-items:flex-start;gap:7px}
@@ -79,7 +91,11 @@
 .platform-record-filter>button.active{background:var(--raised);color:var(--ink)}
 @media(max-width:1050px){.platform-market-grid{grid-template-columns:minmax(0,1fr) 275px}.platform-price-panel,.platform-trade-panel{padding:22px}.platform-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.platform-funding-path{flex-wrap:wrap;justify-content:flex-start;gap:12px 16px}.platform-funding-path>li{gap:16px}}
 @media(max-width:760px){
-.platform-token-header{gap:13px;margin-bottom:20px}.platform-token-header>img{width:48px;height:48px;border-radius:14px}.platform-token-header h2{font-size:19px}.platform-token-meta{font-size:11px;gap:9px}.platform-token-meta>button{font-size:11px}
+.platform-token-header{
+  gap:10px;margin-bottom:20px;padding:15px 14px;min-height:88px;border-radius:20px;
+  background-image:linear-gradient(90deg,#101010 0%,rgba(16,16,16,.90) 48%,rgba(16,16,16,.42) 100%),url('/assets/banner.png');
+  background-position:center,right 48%;
+}.platform-token-header>img{width:48px;height:48px;border-radius:14px}.platform-token-header h1{font-size:19px}.platform-token-meta{font-size:11px;gap:9px}.platform-token-meta>button{font-size:11px}
 .platform-market-grid{display:flex;flex-direction:column;gap:16px}.platform-price-panel,.platform-trade-wrap{width:100%}.platform-trade-panel{padding:22px}.platform-price-panel{padding:22px}.platform-price-panel .chart-canvas{height:250px}
 .platform-market-facts{gap:12px}.platform-market-facts dt{font-size:11px}.platform-chart-foot{align-items:flex-start;line-height:1.7}.platform-chart-foot>label{max-width:190px}
 .platform-summary,.platform-funding,.platform-records{margin-top:16px;padding:22px}.platform-summary{gap:20px 14px}.platform-summary strong{font-size:21px}.platform-summary small{font-size:11px}.platform-section-top{align-items:flex-start;flex-direction:column;gap:13px}.platform-section-top h2{font-size:17px}.platform-section-top .range{align-self:flex-end}

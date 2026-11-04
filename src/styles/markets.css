@@ -21,8 +21,13 @@
 .market-table-head,.market-row{display:grid;grid-template-columns:minmax(205px,1.9fr) minmax(115px,1.1fr) minmax(75px,.8fr) minmax(92px,.9fr) minmax(115px,1.1fr) minmax(88px,.9fr) minmax(95px,.9fr) minmax(112px,1fr);align-items:center;gap:14px;min-width:1095px}
 .market-table-head{color:var(--muted);font-size:11px;min-height:50px}
 .market-table-head>span:not(:first-child){text-align:right}
-.market-row{--platform-border-radius:18px;position:relative;width:100%;padding:18px 0;text-align:right;border-top:1px solid var(--border);font-size:12px;line-height:1.6;cursor:pointer}
+.market-row{position:relative;width:100%;padding:18px 0;text-align:right;border-top:1px solid var(--border);font-size:12px;line-height:1.6;cursor:pointer}
 .market-row:hover{background:color-mix(in srgb,var(--ink) 2%,transparent)}
+@media(min-width:761px){
+  .market-row>.platform-card-border{display:none}
+  .market-row[data-platform="true"]{background:color-mix(in srgb,var(--blue) 5%,transparent)}
+  .market-row[data-platform="true"]:hover{background:color-mix(in srgb,var(--blue) 8%,transparent)}
+}
 .market-row:focus-visible{outline-offset:-2px;border-radius:18px}
 .market-row>span{min-width:0}
 .market-row>.market-mobile-card{display:none}

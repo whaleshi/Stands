@@ -170,6 +170,36 @@ test('minimum amount failing impact protection causes no transaction',t=>run(t,a
 test('low gas pauses execution without touching budget or creating a signed task',t=>run(t,async f=>{
  f.adapter.balance=0n;assert.equal((await f.runtime.runOnce()).state,'gas-low');assert.equal(f.store.jobs().length,0);assert.equal(f.adapter.auto.budget,E);
 }));
+test('an automatic swap signs a fresh quote and keeps its configured price protection',t=>run(t,async f=>{
+ f.adapter.quoteAuto=async(amount,block)=>({amountOut:amount*(block==='latest'?11n:10n),impactBps:20n});
+ assert.equal((await f.runtime.runOnce()).state,'broadcast');
+ const plan=f.store.activeJob().plan;
+ assert.equal(plan.quotedOut,plan.amount*11n);
+ assert.equal(plan.minOut,plan.quotedOut*9800n/10000n);
+}));
+
+test('expired auto bytes unseen by both transaction and nonce checks are retired without consuming the nonce',t=>run(t,async f=>{
+ f.adapter.broadcastError='timeout';assert.equal((await f.runtime.runOnce()).state,'broadcast-unknown');
+ const old=f.store.activeJob();
+ f.adapter.addBlock(old.plan.deadline-1);f.adapter.addBlock(old.plan.deadline);f.adapter.addBlock(old.plan.deadline+1);
+ assert.equal((await f.runtime.runOnce()).state,'broadcast-unknown'); // confirmed anchor still predates deadline
+ f.adapter.addBlock(old.plan.deadline+2);f.adapter.addBlock(old.plan.deadline+3);
+ const sends=f.adapter.broadcasts.length;
+ assert.equal((await f.runtime.runOnce()).state,'expired-unsent');
+ assert.equal(f.adapter.broadcasts.length,sends);
+ assert.equal(f.store.job(old.id).status,'cancelled');assert.equal(f.store.get('expectedNonce'),old.nonce);
+ f.adapter.broadcastError=null;
+ assert.equal((await f.runtime.runOnce()).state,'broadcast');
+ assert.equal(f.store.activeJob().nonce,old.nonce);assert.notEqual(f.store.activeJob().tx_hash,old.tx_hash);
+}));
+
+test('an expired automatic swap that is still visible in the mempool is not replaced',t=>run(t,async f=>{
+ await f.runtime.runOnce();const job=f.store.activeJob();
+ for(let offset=1;offset<=3;offset++)f.adapter.addBlock(job.plan.deadline+offset);
+ assert.equal((await f.runtime.runOnce()).state,'pending');
+ assert.equal(f.store.activeJob().tx_hash,job.tx_hash);assert.equal(f.adapter.signs.length,1);
+}));
+
 test('broadcast timeout and restart replay exact bytes and nonce instead of signing another transaction',t=>run(t,async f=>{
  f.adapter.broadcastError='timeout';assert.equal((await f.runtime.runOnce()).state,'broadcast-unknown');const original=f.store.activeJob();assert.equal(original.broadcast_attempts,1);f.store.close();
  f.store=new KeeperStore(f.path);f.runtime=new KeeperRuntime({store:f.store,adapter:f.adapter,executeLocal:true});f.adapter.broadcastError=null;
