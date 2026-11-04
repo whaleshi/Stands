@@ -9,7 +9,11 @@ import { CopyButton } from "../ui/CopyButton";
 const explorerBase = runtime.explorerUrl.trim() ||
   (runtime.chainId === 99901 ? "https://elysiumexplore.com" : "");
 
-export default function TokenLinks({ token }: { token: Token }) {
+type LinkedToken = Pick<Token, "address" | "xUrl" | "telegramUrl" | "websiteUrl"> & {
+  onchain?: Token["onchain"] | true;
+};
+
+export default function TokenLinks({ token, contractFirst = false }: { token: LinkedToken; contractFirst?: boolean }) {
   const { t } = useI18n();
   const address = /^0x[\da-f]{40}$/i.test(token.address) ? token.address : null;
   const explorerHref = address && token.onchain && /^https?:\/\//i.test(explorerBase)
@@ -33,6 +37,8 @@ export default function TokenLinks({ token }: { token: Token }) {
     }
   });
   if (!links.length && !address) return null;
+  const websiteFirst = (kind: ProjectLinkKind) => kind === "website" ? 0 : kind === "x" ? 1 : 2;
+  const ordered = contractFirst ? [...links].sort((a, b) => websiteFirst(a.kind) - websiteFirst(b.kind)) : links;
   const contract = address && (
     <div className="token-contract-chip">
       <CopyButton key={address} value={address} label={t("复制合约地址", "Copy contract address")}/>
@@ -52,7 +58,8 @@ export default function TokenLinks({ token }: { token: Token }) {
   );
   return (
     <nav className="token-social-links" aria-label={t("代币相关链接", "Project links")}>
-      {links.map((link) => (
+      {contractFirst && contract}
+      {ordered.map((link) => (
         <Fragment key={link.kind}>
           <a
             href={link.href}
@@ -79,10 +86,10 @@ export default function TokenLinks({ token }: { token: Token }) {
             {link.label}
             <ArrowUpRight size={12} />
           </a>
-          {link.kind === "x" && contract}
+          {!contractFirst && link.kind === "x" && contract}
         </Fragment>
       ))}
-      {!links.some((link) => link.kind === "x") && contract}
+      {!contractFirst && !links.some((link) => link.kind === "x") && contract}
     </nav>
   );
 }

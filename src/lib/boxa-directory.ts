@@ -2,7 +2,7 @@ import { request } from './api';
 import { assetKey, type MarketAsset, type MarketWindow } from './market-catalog';
 import { bn, type BigNumber } from './number';
 
-import type { BoxaDirectoryToken, BoxaMarketWindow } from '../../shared/boxa-directory';
+import type { BoxaDirectoryToken, BoxaMarketTrade, BoxaMarketWindow } from '../../shared/boxa-directory';
 type BoxaDirectoryPage = { items: BoxaDirectoryToken[]; total: number; nextOffset: number | null };
 
 const order: Record<string, string> = { volume: 'volume', change: 'change', liquidity: 'liquidity', new: 'newest', valuation: 'mcap' };
@@ -10,6 +10,10 @@ export const boxaDirectory = (search: string, sort: string, window: MarketWindow
   request<BoxaDirectoryPage>('/api/markets/boxa?' + new URLSearchParams({
     search: search.trim().slice(0, 100), sort: order[sort] ?? 'volume', window: window + 'h', offset: String(offset),
   }), { signal, timeoutMs: 35_000 });
+
+export function boxaTrades(address: string, signal?: AbortSignal) {
+  return request<{ items: BoxaMarketTrade[] }>(`/api/markets/boxa/${address}/trades`, { signal, timeoutMs: 35_000 });
+}
 
 const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : NaN;
 const usd = (value: unknown, hypeUsd: BigNumber.Value) => bn(number(value)).times(hypeUsd).toNumber();

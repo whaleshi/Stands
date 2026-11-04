@@ -5,6 +5,12 @@ export type BoxaDirectoryToken = {
   name?: string;
   symbol?: string;
   createdAt?: number | null;
+  creator?: string | null;
+  description?: string;
+  websiteUrl?: string;
+  xUrl?: string;
+  telegramUrl?: string;
+  sparkline?: number[] | null;
   marketImage?: string | null;
   market?: { observedAt?: string };
   pool?: string | null;
@@ -17,4 +23,14 @@ export type BoxaDirectoryToken = {
   holders?: number | null;
   top10Pct?: number | null;
   windows?: { volumeHype?: BoxaMetric; changePct?: BoxaMetric; buys?: BoxaMetric; sells?: BoxaMetric };
+};
+
+export type BoxaMarketTrade = {
+  hash: `0x${string}`;
+  logIndex: number;
+  at: number;
+  side: 'buy' | 'sell';
+  hype: number;
+  tokens: number;
+  trader?: `0x${string}`;
 };

@@ -1,1 +1,17 @@
-.boxa-trading{margin:24px 0;padding:28px}.boxa-verified{max-width:560px;margin:24px auto}.boxa-verified .amount-input{margin-top:20px}.boxa-verified>.primary,.boxa-verified>.secondary{margin:8px 8px 0 0}.boxa-receipt{margin-top:20px}.boxa-receipt code{overflow-wrap:anywhere}.boxa-receipt button{margin-right:8px}@media(max-width:600px){.boxa-trading{padding:20px}}
+.boxa-detail .token-identity > svg { flex: none; }
+.boxa-detail .token-identity h1 { overflow-wrap: anywhere; }
+.boxa-detail .detail-side { min-width: 0; }
+.boxa-price-panel { padding-bottom: 24px; }
+.boxa-price-trend { margin: 20px 0 0; color: var(--blue); }
+.boxa-price-trend figcaption { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+.boxa-price-trend svg { width: 100%; height: clamp(160px, 19vw, 280px); display: block; }
+.boxa-chart-grid { stroke: var(--border); fill: none; }
+.boxa-chart-area { fill: currentColor; fill-opacity: .075; }
+.boxa-chart-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.boxa-receipt { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.boxa-receipt-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+.boxa-receipt-heading a { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.boxa-receipt > button { margin-top: 10px; }
+.boxa-trades-title { color: var(--ink); font-size: 13px; font-weight: 650; padding: 8px 0; }
+.boxa-trades[data-has-trader="false"] .trade-record { grid-template-columns: .65fr 1.2fr 1fr; }
+.boxa-trade-hash { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; color: var(--muted); }
