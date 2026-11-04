@@ -3573,13 +3573,18 @@ main {
     background 0.18s,
     color 0.18s;
 }
-.token-social-links > a:hover,
-.token-contract-chip > :is(a, button):hover {
+.token-social-links > a:hover {
   background: var(--ground);
 }
 .token-contract-chip {
   align-items: stretch;
   white-space: nowrap;
+  transition: background 0.18s;
+}
+@media (hover: hover) {
+  .token-contract-chip:hover {
+    background: var(--surface);
+  }
 }
 .token-contract-chip > * {
   display: inline-flex;
