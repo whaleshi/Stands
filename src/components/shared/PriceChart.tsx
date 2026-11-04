@@ -9,6 +9,8 @@ import { MorphIcon } from "../ui/icons";
 import BrandState from "../ui/BrandState";
 import { useI18n } from "../../hooks/useI18n";
 import { usdCompact, usdPrice } from "../../lib/market";
+import { CHART_PADDING, type ChartBuyback } from "../../lib/chart-buybacks";
+import { ChartBuybacks } from "./ChartBuybacks";
 export default function PriceChart({
   base,
   symbol,
@@ -30,6 +32,7 @@ export default function PriceChart({
   contextLabel,
   onRangeChange,
   onPauseChange,
+  buybacks,
 }: {
   base: number;
   symbol: string;
@@ -51,6 +54,7 @@ export default function PriceChart({
   contextLabel?: string;
   onRangeChange?: (seconds: number) => void;
   onPauseChange?: (paused: boolean) => void;
+  buybacks?: readonly ChartBuyback[];
 }) {
   // Scale tiny USD prices for chart geometry; every visible value converts back to USD.
   const chartBase = bn(base).times(1e9).toNumber();
@@ -62,6 +66,7 @@ export default function PriceChart({
   // in that viewport, while its labels retain the original source timestamps.
   const historyOffset = useMemo(() => frozen && history?.length ? Math.floor(Date.now() / 1000) - history.at(-1)!.time : 0, [frozen, history]);
   const [paused, setPaused] = useState(false);
+  const [markerPause, setMarkerPause] = useState<{now: number; end: number}>();
   const [line, setLine] = useState(defaultLine);
   const [window, setWindow] = useState(1800);
   const [points, setPoints] = useState(() => {
@@ -128,6 +133,8 @@ export default function PriceChart({
   const maxVolume = Math.max(1, ...visibleVolumes.map(point => point.value));
   const live = candles.at(-1);
   const value = points.at(-1)?.value || 0;
+  const sourceNow = Date.now() / 1000 - historyOffset;
+  const markerTime = markerPause ?? { now: sourceNow, end: history?.at(-1)?.time ?? sourceNow };
   return (
     <section className="chart-panel">
       <div className="chart-toolbar">
@@ -154,7 +161,11 @@ export default function PriceChart({
           <button
             aria-label={paused ? t("恢复行情", "Resume chart") : t("暂停行情", "Pause chart")}
             aria-pressed={paused}
-            onClick={() => { setPaused(!paused); onPauseChange?.(!paused); }}
+            onClick={() => {
+              setMarkerPause(paused ? undefined : markerTime);
+              setPaused(!paused);
+              onPauseChange?.(!paused);
+            }}
           >
             <MorphIcon shape={paused ? "play" : "pause"} size={17} />
           </button>
@@ -163,7 +174,7 @@ export default function PriceChart({
       <div className="chart-canvas" data-empty={empty || undefined}>
         {loading ? <ChartSkeleton/> : loadError ? <div className="chart-empty-state"><BrandState compact kind="error" title={t("图表加载失败", "Unable to load chart")} actionLabel={t("重试", "Retry")} onAction={onRetry}/></div> : !empty && <Liveline
           key={`${window}:${line}:${paused}`}
-          padding={{ right: 104 }}
+          padding={CHART_PADDING}
           data={empty ? [] : linePoints}
           value={value}
           emptyText=""
@@ -194,6 +205,8 @@ export default function PriceChart({
             })
           }
         />}
+        {!loading && !loadError && !empty && !!buybacks?.length &&
+          <ChartBuybacks records={buybacks} now={markerTime.now} dataEnd={markerTime.end} window={window} candleWidth={line ? 0 : candleWidth}/>}
         {!loading && !loadError && empty && (
           <div className="chart-empty-state">
             <BrandState compact title={emptyTitle || t("暂无行情", "No market data")}/>
