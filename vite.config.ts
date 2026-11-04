@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import { handleBoxaDirectory } from "./server/boxa-directory";
 import { handleRonspadDirectory } from "./server/ronspad-directory";
 import { handleKleosDirectory, warmKleosDirectory } from "./server/kleos-directory";
+import { handleHypePrice } from "./server/hype-price";
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   readConfig(env);
@@ -16,7 +17,8 @@ export default defineConfig(({ mode }) => {
         server.httpServer?.once('close', warmKleosDirectory());
         server.middlewares.use((req, res, next) => {
           const url = new URL(req.url || "/", "http://localhost");
-          void handleBoxaDirectory(req, res, url)
+          void handleHypePrice(req, res, url)
+            .then(handled => handled || handleBoxaDirectory(req, res, url))
             .then(handled => handled || handleRonspadDirectory(req, res, url))
             .then(handled => handled || handleKleosDirectory(req, res, url))
             .then(handled => { if (!handled) next(); }, next);

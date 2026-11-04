@@ -17,6 +17,7 @@ import { createPool } from './db';
 import { handleBoxaDirectory } from './boxa-directory';
 import { handleRonspadDirectory } from './ronspad-directory';
 import { handleKleosDirectory, warmKleosDirectory } from './kleos-directory';
+import { handleHypePrice } from './hype-price';
 export type Projection = {
   chart?:(input:DatabaseInput)=>Promise<unknown>;
   trades?:(input:DatabaseInput&{page:number;anchor?:string|null})=>Promise<unknown>;
@@ -42,6 +43,7 @@ export function createApi(pool: Pool, deployment?: Deployment, projection?: Proj
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     try {
       const url = new URL(req.url || '/', 'http://localhost');
+      if (await handleHypePrice(req, res, url)) return;
       if (await handleBoxaDirectory(req, res, url)) return;
       if (await handleRonspadDirectory(req, res, url)) return;
       if (await handleKleosDirectory(req, res, url)) return;

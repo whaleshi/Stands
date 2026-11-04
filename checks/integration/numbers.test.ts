@@ -1,8 +1,8 @@
-import {QueryClient} from '@tanstack/react-query';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bn, formatBigNumberDown, formatCompactNumber } from '../../src/lib/number';
-import { fetchHypePrice, HYPE_PRICE_INTERVAL, HYPE_PRICE_URL } from '../../src/lib/hype-price';
+import { createHypePriceFeed } from '../../server/hype-price';
+import { HYPE_PRICE_INTERVAL, HYPE_PRICE_MAX_AGE } from '../../shared/hype-price';
 import { slippageMinimum } from '../../src/lib/stands-client';
 
 test('decimal arithmetic preserves decimal inputs, uint256 amounts and rounds down', () => {
@@ -19,17 +19,28 @@ test('decimal arithmetic preserves decimal inputs, uint256 amounts and rounds do
   assert.equal(slippageMinimum(output, 123), output * 9877n / 10000n);
 });
 
-test('Binance query caches for five minutes, deduplicates callers and preserves the last quote on failure',async()=>{
- let calls=0;
- const fetcher=(async(url:string)=>{assert.equal(url,HYPE_PRICE_URL);calls++;return calls===1?new Response(JSON.stringify({price:'24.123456789012345678'})):new Response('',{status:503});}) as typeof fetch;
- const client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
- const options={queryKey:['hype-usd'],queryFn:()=>fetchHypePrice(undefined,fetcher),staleTime:HYPE_PRICE_INTERVAL};
- const values=await Promise.all([client.fetchQuery(options),client.fetchQuery(options)]);
- assert.deepEqual(values,['24.123456789012345678','24.123456789012345678']);assert.equal(calls,1);
- await client.fetchQuery(options);assert.equal(calls,1);
- client.setQueryData(options.queryKey,values[0],{updatedAt:Date.now()-HYPE_PRICE_INTERVAL});
- await assert.rejects(client.fetchQuery(options),/priceUnavailable/);assert.equal(calls,2);
- assert.equal(client.getQueryData(options.queryKey),values[0]);
- await assert.rejects(fetchHypePrice(undefined,(async()=>new Response(JSON.stringify({price:'NaN'}))) as typeof fetch),/invalidPrice/);
- client.clear();
+test('HYPE/USD price survives a failed source, deduplicates requests and expires stale quotes',async()=>{
+ const at = 1_000_000, price = '24.123456789012345678';
+ let now = at, calls = 0, unavailable = false;
+ const fetcher: typeof fetch = async (url) => {
+   calls++;
+   if (unavailable) return new Response('', { status: 451 });
+   if (String(url).includes('kraken.com')) return Response.json({error: [], result: {HYPEUSD: {c: ['0']}}});
+   return Response.json({data: {base: 'HYPE', currency: 'USD', amount: price}});
+ };
+ const quote = createHypePriceFeed(fetcher, () => now);
+ const fresh = {price, observedAt: at, stale: false};
+ assert.deepEqual(await Promise.all([quote(), quote()]), [fresh, fresh]);
+ assert.equal(calls, 2);
+ assert.deepEqual(await quote(), fresh);
+ assert.equal(calls, 2);
+ now += HYPE_PRICE_INTERVAL;
+ unavailable = true;
+ assert.deepEqual(await quote(), {...fresh, stale: true});
+ await new Promise<void>(resolve => setImmediate(resolve));
+ assert.deepEqual(await quote(), {...fresh, stale: true});
+ assert.equal(calls, 4);
+ now = at + HYPE_PRICE_MAX_AGE;
+ assert.equal(await quote(), null);
+ assert.equal(calls, 6);
 });
