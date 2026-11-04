@@ -9,10 +9,11 @@ await Promise.all(['factory','hook','revenue','buyback','router'].map(async key=
  const actual=await read(stands.addresses.access,abis.access,key);
  if(String(actual).toLowerCase()!==stands.addresses[key as keyof typeof stands.addresses].toLowerCase())throw new Error('Core binding mismatch: '+key);
 }));
-const [count,signer,epoch,signingEnabled,paused]=await Promise.all([
- read(stands.addresses.factory,abis.factory,'launchCount'),read(stands.addresses.access,abis.access,'identitySigner'),read(stands.addresses.access,abis.access,'signerEpoch'),read(stands.addresses.access,abis.access,'identitySigningEnabled'),read(stands.addresses.access,abis.access,'newLaunchPaused'),
+const [count,signer,epoch,signingEnabled,paused,sourceCount]=await Promise.all([
+ read(stands.addresses.factory,abis.factory,'launchCount'),read(stands.addresses.access,abis.access,'identitySigner'),read(stands.addresses.access,abis.access,'signerEpoch'),read(stands.addresses.access,abis.access,'identitySigningEnabled'),read(stands.addresses.access,abis.access,'newLaunchPaused'),read(stands.addresses.revenue,abis.revenue,'BUYBACK_SOURCE_COUNT'),
 ]);
+if(sourceCount!==5n)throw new Error('Platform-fees deployment requires five buyback sources');
 const typed=endorsementTypedData({launchId:1n,targetXId:1n,recipientWallet:stands.addresses.factory,nonce:0n,deadline:block.timestamp+300n,signerEpoch:epoch as bigint});
 const digest=await read(stands.addresses.revenue,abis.revenue,'endorsementDigest',[typed.message]);
 if(digest!==hashTypedData(typed))throw new Error('Endorsement digest mismatch');
-console.log(JSON.stringify({readOnly:true,chainId:stands.chainId,genesisMatched:true,codeHashesMatched:Object.keys(stands.addresses).length,coreBindingsMatched:true,endorsementDigestMatched:true,block:String(block.number),launchCount:String(count),identitySigner:signer,signingEnabled,newLaunchPaused:paused}));
+console.log(JSON.stringify({readOnly:true,chainId:stands.chainId,genesisMatched:true,codeHashesMatched:Object.keys(stands.addresses).length,coreBindingsMatched:true,endorsementDigestMatched:true,block:String(block.number),launchCount:String(count),buybackSourceCount:Number(sourceCount),identitySigner:signer,signingEnabled,newLaunchPaused:paused}));

@@ -86,7 +86,7 @@ export class ViemKeeperAdapter {
     const read=(name,args)=>this.public.readContract({address:this.addresses.revenue,abi:revenueAbi,functionName:name,...(args?{args}:{}),...blockArg(number)});
     const [manager,liabilities,pendingPlatform,solvent,native,budget,released,userLiability,pendingRewardLiability,totalPlatformPaid,sources,unrealizedFees,totalPlatformAccrued,availableBudget,receivable,payees]=await Promise.all([
       read('manager'),read('accountedLiabilities'),read('pendingPlatform'),read('solvent'),this.public.getBalance({address:this.addresses.revenue,...blockArg(number)}),
-      read('buybackBudget'),read('totalBuybackReleased'),read('userLiability'),read('pendingRewardLiability'),read('totalPlatformPaid'),Promise.all([0n,1n,2n,3n].map(index=>read('buybackSources',[index]))),
+      read('buybackBudget'),read('totalBuybackReleased'),read('userLiability'),read('pendingRewardLiability'),read('totalPlatformPaid'),this.#readBuybackSources(read),
       read('unrealizedFees'),read('totalPlatformAccrued'),read('availableBuybackBudget'),read('buybackReceivable'),this.getPlatformAccounts(number),
     ]);
     const actualClaims=await this.public.readContract({address:manager,abi:[{type:'function',name:'balanceOf',stateMutability:'view',inputs:[{type:'address'},{type:'uint256'}],outputs:[{type:'uint256'}]}],functionName:'balanceOf',args:[this.addresses.revenue,0n],...blockArg(number)});
@@ -97,6 +97,20 @@ export class ViemKeeperAdapter {
       claimsBacked:actualClaims>=unrealizedFees,expectedAvailable,availableMatches:availableBudget===expectedAvailable&&availableBudget<=budget&&availableBudget+receivable===budget,
       platformMatches:totalPlatformAccrued>=totalPlatformPaid&&totalPlatformAccrued-totalPlatformPaid===pendingPlatform&&totals.due===pendingPlatform&&totals.accrued===totalPlatformAccrued&&totals.paid===totalPlatformPaid&&payees.every(payee=>payee.accrued>=payee.paid&&payee.accrued-payee.paid===payee.due),
       budgetMatches:sourceTotal>=released&&sourceTotal-released===budget,liabilitiesMatch:userLiability+pendingRewardLiability+budget+pendingPlatform===liabilities};
+  }
+  async #readBuybackSources(read) {
+    let count;
+    try {
+      count = await read('BUYBACK_SOURCE_COUNT');
+    } catch (error) {
+      // V1/V2 Revenue has no count selector. Transport failures still fail the cycle.
+      const missingSelector = cause => cause.name === 'ContractFunctionZeroDataError'
+        || (cause.name === 'ContractFunctionRevertedError' && cause.raw === '0x');
+      if (!missingSelector(error) && !missingSelector(error.walk?.(missingSelector) ?? {})) throw error;
+      count = 4n;
+    }
+    if (count !== 4n && count !== 5n) throw new Error('Unsupported Revenue buyback source count');
+    return Promise.all(Array.from({length:Number(count)}, (_,index) => read('buybackSources',[BigInt(index)])));
   }
   async quoteAuto(amount,number) {
     try {

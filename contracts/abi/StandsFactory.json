@@ -63,6 +63,16 @@
         "internalType": "string"
       },
       {
+        "name": "buyBps",
+        "type": "uint16",
+        "internalType": "uint16"
+      },
+      {
+        "name": "sellBps",
+        "type": "uint16",
+        "internalType": "uint16"
+      },
+      {
         "name": "firstBuyMinOut",
         "type": "uint256",
         "internalType": "uint256"

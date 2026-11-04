@@ -26,6 +26,7 @@ export function useFunding(period = "all") {
     { key: "invite", label: t("邀请模式基础份额 · 20%", "Invite base share · 20%"), value: nativeValue("invite") },
     { key: "expired", label: t("超时站台份额 · 45%", "Expired endorser share · 45%"), value: nativeValue("expired") },
     { key: "external", label: t("外部交易服务费 · 回购份额 20%", "External service fees · 20% buyback share"), value: external?.buybackHype ?? null },
+    ...(live?[{key:'platform',label:t('平台币交易费 · 回购份额 20%','Platform-token fees · 20% buyback share'),value:null as number|null}]:[]),
   ];
   const allNativeCollected = nativeRows ? sum(nativeRows.map(row => row.hype)).toNumber() : native.collected;
   const collected = addKnown(allNativeCollected, allExternal?.buybackHype), spent = allExternal?.spentHype ?? null;
@@ -39,7 +40,8 @@ export function useFunding(period = "all") {
   const funding=live?stats.data?.funding:undefined;
   const collectionRows=funding?.collections.map(row=>({...row,explorerUrl:undefined as string|undefined,hype:bn(row.amountWei).shiftedBy(-18).toNumber()}));
   const buybackRows=funding?.buybacks.map(row=>({...row,hypeSpent:bn(row.spentWei).shiftedBy(-18).toNumber(),tokensBought:bn(row.burnedWei).shiftedBy(-18).toNumber(),tokensBurned:bn(row.burnedWei).shiftedBy(-18).toNumber()}));
-  const extra={collectionRows,buybackRows,updatedAt:funding?.updatedAt??fees?.updatedAt,externalRevenue:allExternal?.platformIncomeHype??null,periodSpent:period==='all'?spent:external?.spentHype??null,periodProtocolFees:period==='all'?legacyResult.protocolFees:null};
+  const platformTradeRevenue=live?stats.data?.platformTradeRevenue??null:0;
+  const extra={platformRevenue:addKnown(nativeRevenue,allExternal?.platformIncomeHype,platformTradeRevenue),platformTradeRevenue,collectionRows,buybackRows,updatedAt:funding?.updatedAt??fees?.updatedAt,externalRevenue:allExternal?.platformIncomeHype??null,periodSpent:period==='all'?spent:external?.spentHype??null,periodProtocolFees:period==='all'?legacyResult.protocolFees:null};
   if(!live||!funding)return {...legacyResult,...extra};
   const bySource=(source:FundingSource,since=from)=>sum(funding.collections.filter(row=>row.source===source&&row.at>=since).map(row=>row.amountWei)).shiftedBy(-18).toNumber();
   const externalRevenue=bn(funding.externalPlatformWei).shiftedBy(-18).toNumber();
@@ -49,7 +51,7 @@ export function useFunding(period = "all") {
     native:{...native,self:bySource('self',0),invite:bySource('invite',0),expired:bySource('expired',0),collected:sum(funding.collections.filter(row=>row.source!=='external').map(row=>row.amountWei)).shiftedBy(-18).toNumber(),spent:spentValue,burned:burnedValue,repurchased:burnedValue},
     collected:bn(funding.collectedWei).shiftedBy(-18).toNumber(),spent:spentValue,burned:burnedValue,pending:bn(funding.pendingWei).shiftedBy(-18).toNumber(),
     recent:sum(funding.collections.filter(row=>row.at>=now-7*86400000).map(row=>row.amountWei)).shiftedBy(-18).toNumber(),
-    nativeRevenue,externalRevenue,platformRevenue:addKnown(nativeRevenue,externalRevenue),
+    nativeRevenue,externalRevenue,platformRevenue:addKnown(addKnown(nativeRevenue,externalRevenue),platformTradeRevenue),
     periodSpent:sum(funding.buybacks.filter(row=>row.at>=from).map(row=>row.spentWei)).shiftedBy(-18).toNumber(),
     periodProtocolFees:sum(funding.protocolFees.filter(row=>row.at>=from).map(row=>row.amountWei)).shiftedBy(-18).toNumber(),
     protocolFees:sum(funding.protocolFees.map(row=>row.amountWei)).shiftedBy(-18).toNumber(),
@@ -68,7 +70,7 @@ export default function PlatformFunding() {
       <dl className="platform-funding-totals"><div><dt>{t("本站发行实际手续费", "Stands issuance fees collected")}</dt><dd>{show(data.periodProtocolFees)} HYPE</dd></div><div><dt>{period === "all" ? t("累计归集", "Total funds collected") : t("区间归集", "Period funds collected")}</dt><dd>{show(periodCollected)} HYPE</dd></div><div><dt>{t("实际回购花费", "Executed buyback spend")}</dt><dd>{show(data.periodSpent)} HYPE</dd></div></dl>
       <dl className="facts platform-source-facts">{data.sources.map(source => <Fact key={source.key} label={source.label}>{show(source.value)} HYPE</Fact>)}</dl>
       <p className="allocation-ledger-note">{t("按实际 HYPE 金额统计。归集、买入和销毁分别记录；未知金额显示 —。", "Based on actual HYPE amounts. Collection, purchases and burns are recorded separately; unknown amounts show —.")}</p>
-      <section className="platform-revenue"><h3>{t("平台收入", "Platform revenue")}</h3><dl className="facts"><Fact label={t("本站发行费收入 · 30%", "Stands issuance-fee revenue · 30%")}>{show(data.nativeRevenue)} HYPE</Fact><Fact label={t("外部服务费收入 · 80%", "External-service-fee revenue · 80%")}>{show(data.externalRevenue)} HYPE</Fact><Fact label={t("累计平台收入", "Total platform revenue")}>{show(data.platformRevenue)} HYPE</Fact></dl></section>
+      <section className="platform-revenue"><h3>{t("平台收入", "Platform revenue")}</h3><dl className="facts"><Fact label={t("本站发行费收入 · 30%", "Stands issuance-fee revenue · 30%")}>{show(data.nativeRevenue)} HYPE</Fact><Fact label={t("外部服务费收入 · 80%", "External-service-fee revenue · 80%")}>{show(data.externalRevenue)} HYPE</Fact><Fact label={t("平台币交易费收入 · 配置回购后 80%", "Platform-token fee revenue · 80% after configuration")}>{show(data.platformTradeRevenue)} HYPE</Fact><Fact label={t("累计平台收入", "Total platform revenue")}>{show(data.platformRevenue)} HYPE</Fact></dl></section>
     </details>
   </section>;
 }

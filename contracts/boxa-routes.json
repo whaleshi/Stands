@@ -1,0 +1,95 @@
+{
+  "source": "https://boxa.club/developers",
+  "chainId": 99901,
+  "v4Native": {
+    "hook": "0xbcc1f22d137c1d98dfa5548e4d4261d7aee06acc",
+    "launcher": "0x00d4c904f74f74c6920c95e3ee807ab3c52dd205",
+    "router": "0x7d812380c241b331d753e8eef1cefdea4e539496",
+    "quoter": "0x1ad2186a2734dc8715dea55967df823fd6e6fea4",
+    "stateView": "0xbc3aeff4c6c232d8b79cf9988cd522496e5edba8",
+    "poolManager": "0x06c63714fbf1f5753017123e2fcfdede4540b2c4",
+    "runtimeHashes": {
+      "poolManager": "0x7d6d330e9684ed9645780f0909ef4b9f0fbfcca00dd8bc0b8c8b9cadb834b59f",
+      "hook": "0x210aad55bc3dee165cb7855e5e08c4466e66640d9f73ad25a758d430929954c2",
+      "launcher": "0x12af81e64d83e293892fbad2d30f4012e260e28323c891c3ebc200b4c097f1dd",
+      "router": "0x823e984b3bf70dad4e7d2d73f3f53acbb8f8040288d60a4402294526af7c7368",
+      "stateView": "0xc274c3ecd0c15e3660d4976286498af1678add4a7a564ce6619c503d2f9ecb00",
+      "quoter": "0x90aab4f8680a5c6ef89831d4d6747cc43d4629b03926f37b07af5fa355c03e47"
+    }
+  },
+  "v4Pairs": [
+    {
+      "registry": "0xbcab4ce5a3db3341728865d400d694fd05f48809",
+      "launcher": "0xa9f082af704a8b2e0087cca2edb41e3ebf665e42",
+      "hook": "0xb3e25cdf4a2f42e7f37ab3ae43bfb90ee8052acc",
+      "router": "0x1a3e2535e6fe26c82dfd3600745349326b2355de",
+      "poolManager": "0x06c63714fbf1f5753017123e2fcfdede4540b2c4",
+      "stateView": "0xbc3aeff4c6c232d8b79cf9988cd522496e5edba8",
+      "quoter": "0x1ad2186a2734dc8715dea55967df823fd6e6fea4",
+      "treasury": "0xda49456ef572d0418ae8d6abb7cb412881c33191",
+      "runtimeHashes": {
+        "registry": "0xefcebef820928cb21785606d8845fb4699d251b4a5403faf72c0a7003cf76bc3",
+        "launcher": "0xfa2e98ead2371d7f4706d5befa28f141b3ca55d9c164ba5fd9da38ab4ddc3436",
+        "hook": "0x8241dd658e717e009a89c23d6365a209f3e23d46dc64ef2ad32f6edb6b8ad7c3",
+        "router": "0x6535d7c50af961b40839f0d65e00bb5cfc276d078bed48b13b006f003ca871a0",
+        "poolManager": "0x7d6d330e9684ed9645780f0909ef4b9f0fbfcca00dd8bc0b8c8b9cadb834b59f",
+        "stateView": "0xc274c3ecd0c15e3660d4976286498af1678add4a7a564ce6619c503d2f9ecb00",
+        "quoter": "0x90aab4f8680a5c6ef89831d4d6747cc43d4629b03926f37b07af5fa355c03e47"
+      }
+    },
+    {
+      "registry": "0x6afd8af007e6a18de1262957619343aee804a3de",
+      "launcher": "0x4cd0ca25d89f3ce6510f41cecf012cd909a321f2",
+      "hook": "0xd2f8e16ba85e9d160724e893b3ebce53d00e6acc",
+      "router": "0x1932d3dd41c47f9d563e1fad78917a70d2c67504",
+      "poolManager": "0x06c63714fbf1f5753017123e2fcfdede4540b2c4",
+      "stateView": "0xbc3aeff4c6c232d8b79cf9988cd522496e5edba8",
+      "quoter": "0x1ad2186a2734dc8715dea55967df823fd6e6fea4",
+      "treasury": "0xda49456ef572d0418ae8d6abb7cb412881c33191",
+      "runtimeHashes": {
+        "registry": "0xe26d0afa9a687687075e770b8bcc9fb7333a91ffda2425121019d0302fb0e7d6",
+        "launcher": "0xef7c36ec60cb37442ca3c7aa32b8c148feb692cdb6504c561c95f3b22b89a47b",
+        "hook": "0x254a009a9d1cfba2d31faa5e46b4dfbc3322fda0d593658e9cd87da31c1c15f8",
+        "router": "0x6240d2d7aaf0ae9ad15f91dc09a62597b5ceec23ff963d3c0ac1c09de3a25246",
+        "poolManager": "0x7d6d330e9684ed9645780f0909ef4b9f0fbfcca00dd8bc0b8c8b9cadb834b59f",
+        "stateView": "0xc274c3ecd0c15e3660d4976286498af1678add4a7a564ce6619c503d2f9ecb00",
+        "quoter": "0x90aab4f8680a5c6ef89831d4d6747cc43d4629b03926f37b07af5fa355c03e47"
+      }
+    }
+  ],
+  "v3": {
+    "whype": "0xba876237b0f021a6c6d852d6c26e107997cc5e81",
+    "factory": "0xd5a7c10820446c58868a204b8979b8cc9cb2a1a3",
+    "npm": "0xc4e2781b7be7d5c61f45774a9628fa0e66218afa",
+    "router": "0x03c820b17f17ea86449f6cf700788c97511566c4",
+    "launcher": "0x8ca88b12bc89b58034c583f1a5df02f7e67d62e1",
+    "locker": "0xdf7f5605007d27a73e0651a520eb4cda8d2e992b",
+    "feeManager": "0x22d6bb457eb617872068e279c4a0b5c364673539",
+    "quoterV2": "0x4f7dc08e8cc4579763bdec97dd9753086e4f1e3f",
+    "multicall": "0xc4add687c8f1e3c4581f4badd0081aada28f7f11"
+  },
+  "uniV4": {
+    "launcher": "0xf3bae49a2019ab9dcfd43fe7b11c6f01340209c5",
+    "hook": "0x00c002cdae688f39a90cf2ad74c59421c9502acc",
+    "runtimeHashes": {
+      "launcher": "0x228451864518d01a8a7bb00843b05fd0859bac52aa4fd2fd9d0f2e626d8960fe",
+      "hook": "0x1d27e76e5d5d09ce30d09b9ee4eed615751ed29f45de3b0fe2e78aeb402a69fd",
+      "poolManager": "0xbb5fb2091cfd38e71f56d14a2b6b5e71a22ac2b8e5881faa422ccf92b40df7a1",
+      "router": "0xa3b1ff66d689e45ddfb2f0ba861e5e681a476be3ced9c7376f1952c478dc9f53",
+      "quoter": "0xe428c1034eccf8fd2dbc331614352b229d6d0a3acdfbf575015d25d11701a810",
+      "permit2": "0xecc8810a534829aab9326a3f868a21ed05f1c62b57dcc82429c8a78b3a27cfdc"
+    },
+    "poolManager": "0xe2e105d3f7209a9da11f83ccf3e7398a753823f1",
+    "router": "0x1b341fdd55d56f8e08409a2c25ddfad93eb03c1a",
+    "quoter": "0x976183ac3d09840d243a88c0268badb3b3e3259f",
+    "permit2": "0x000000000022d473030f116ddee9f6b43ac78ba3",
+    "treasury": "0x4e496d24aa8fe7e026163c481df726e9dc70b433",
+    "fromBlock": 323000,
+    "quoteAssets": [
+      "0x11265018bf2d5a99fb71efae73ad670203c1df44",
+      "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0"
+    ],
+    "tradeFee": true,
+    "tradeFeeTreasury": "0x4e496d24aa8fe7e026163c481df726e9dc70b433"
+  }
+}

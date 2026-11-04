@@ -28,3 +28,12 @@ test('indexed empty funding is a confirmed zero; incomplete releases are rejecte
  assert.throws(()=>fundingFromEvents([event('BuybackReleased',{amount:'1'})],1),/Incomplete/);
  assert.throws(()=>fundingFromEvents([event('BuybackRouted',{amount:'5',source:'0',toBudget:true}),event('BuybackReleased',{amount:'1'})],1),/Incomplete/);
 });
+
+test('platform-token fees use source 4 without counting redirected revenue as buyback',()=>{
+ const result=fundingFromEvents([
+  event('BuybackRouted',{amount:'20',source:'4',toBudget:false}),
+  event('BuybackRouted',{amount:'40',source:'4',toBudget:true}),
+ ],1);
+ assert.equal(result.collectedWei,'40');assert.equal(result.pendingWei,'40');
+ assert.equal(result.collections.length,1);assert.equal(result.collections[0].source,'platform');
+});

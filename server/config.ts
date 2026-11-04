@@ -1,3 +1,4 @@
+import {stands} from '../src/lib/contracts';
 import {splitRpcUrls} from '../shared/rpc-pool.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -25,3 +26,5 @@ export function loadDeployment(path = process.env.STANDS_DEPLOYMENT_PATH || 'con
   if(process.env.RPC_URLS)d.rpcUrls=splitRpcUrls(process.env.RPC_URLS);
   return d;
 }
+
+export const isStandsDeployment = (d:Deployment) => d.chainId===stands.chainId && d.factoryAddress?.toLowerCase()===stands.addresses.factory.toLowerCase();

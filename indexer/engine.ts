@@ -1,3 +1,4 @@
+import {isStandsDeployment} from '../server/config';
 import {processReadModel,rebuildReadModel} from './processor';
 import {createStandsClient} from '../src/lib/stands-client';
 import {createRpcPoolTransport} from '../shared/rpc-pool.mjs';
@@ -58,7 +59,7 @@ export async function indexOnce(pool: Pool, d: Deployment, confirmations: number
         } catch (error) { await db.query('ROLLBACK'); throw error; }
       }
     }
-    if(previous&&d.deploymentId==='stands-elysium-v2'){
+    if(previous&&isStandsDeployment(d)){
       const state=(await db.query('SELECT block_number,version FROM stands_read_model_state WHERE deployment_id=$1',[d.deploymentId])).rows[0];
       if(!state||state.version!==3||BigInt(state.block_number)!==BigInt(previous.block_number)){
         await db.query('BEGIN');

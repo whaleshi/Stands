@@ -1,3 +1,4 @@
+import {isStandsDeployment} from '../server/config';
 import {processFunding} from './funding';
 import {readIpfsMetadata,type IpfsMetadata} from '../server/token-metadata';
 import type {PoolClient} from 'pg';
@@ -57,7 +58,7 @@ async function basics(db:PoolClient,d:Deployment,launch:TimedEvent,rpc:PublicCli
 // Runs in the same transaction as raw events and the cursor. Only launches touched
 // by a new batch are replayed; API requests never replay events or query the chain.
 export async function processReadModel(db:PoolClient,d:Deployment,through:bigint,at:bigint,rpc:PublicClient,from?:bigint){
- if(d.deploymentId!=='stands-elysium-v2')return;
+ if(!isStandsDeployment(d))return;
  const launches=(await db.query("SELECT * FROM stands_events WHERE deployment_id=$1 AND address=$2 AND event_name='LaunchCreated' AND block_number<=$3 ORDER BY block_number,log_index",[d.deploymentId,stands.addresses.factory.toLowerCase(),through.toString()])).rows as TimedEvent[];
  let changed:TimedEvent[]|undefined;
  if(from!==undefined)changed=(await db.query('SELECT * FROM stands_events WHERE deployment_id=$1 AND block_number BETWEEN $2 AND $3',[d.deploymentId,from.toString(),through.toString()])).rows;

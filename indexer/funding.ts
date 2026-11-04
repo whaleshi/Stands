@@ -10,7 +10,7 @@ export function fundingFromEvents(events:TimedEvent[],updatedAt:number):Platform
   if(!txHash)throw Error('Indexed funding event missing transaction hash');
   if(event.address.toLowerCase()===stands.addresses.revenue.toLowerCase()){
    if(event.event_name==='BuybackRouted'&&a.toBudget===true){
-    const source=(['self','invite','expired','external'] as FundingSource[])[Number(a.source)];
+    const source=(['self','invite','expired','external','platform'] as FundingSource[])[Number(a.source)];
     if(!source)throw Error('Unknown buyback funding source');
     collected+=BigInt(a.amount as string);result.collections.push({id,source,amountWei:String(a.amount),at,txHash});
    }

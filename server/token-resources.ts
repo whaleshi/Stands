@@ -22,5 +22,5 @@ export function tokenDetail(token:Token):Token{
  return {...token,trades:[],onchain:token.onchain?{...token.onchain,market:compactMarket(token.onchain.market),holders:token.onchain.holders?.slice(0,10),holderCount:token.onchain.holderCount??token.onchain.holders?.length}:undefined} as Token;
 }
 export function platformStats(store:Store){
- return {funding:store.platformFunding,ready:store.tokens.every(t=>t.onchain?.historyReady),native:platformTotals(store.tokens.filter(t=>!t.onchain?.platformToken)),token:store.tokens.find(t=>t.onchain?.platformToken)?tokenDetail(store.tokens.find(t=>t.onchain?.platformToken)!):null,revision:store.revision,protocolFees:sum(store.tokens.map(t=>t.onchain?.totalFees??NaN)).toNumber()};
+ return {platformTradeRevenue:sum(store.tokens.filter(t=>t.onchain?.platformToken).map(t=>t.ledger.platform)).toNumber(),funding:store.platformFunding,ready:store.tokens.every(t=>t.onchain?.historyReady),native:platformTotals(store.tokens.filter(t=>!t.onchain?.platformToken)),token:store.tokens.find(t=>t.onchain?.platformToken)?tokenDetail(store.tokens.find(t=>t.onchain?.platformToken)!):null,revision:store.revision,protocolFees:sum(store.tokens.map(t=>t.onchain?.totalFees??NaN)).toNumber()};
 }

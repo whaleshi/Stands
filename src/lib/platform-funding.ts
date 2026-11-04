@@ -1,4 +1,4 @@
-export type FundingSource='self'|'invite'|'expired'|'external';
+export type FundingSource='self'|'invite'|'expired'|'external'|'platform';
 export type PlatformFunding={
  updatedAt:number;collectedWei:string;releasedWei:string;pendingWei:string;spentWei:string;burnedWei:string;
  externalFeeWei:string;externalPlatformWei:string;

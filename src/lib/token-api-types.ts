@@ -10,4 +10,4 @@ export type TokenDetail={token:Token;revision:number};
 export type TokenTrades={items:PoolMarket['swaps'];revision:number;pagination:{page:number;pageSize:10;total:number;totalPages:number};anchor:string|null};
 export type TokenChart={market:PoolMarket|undefined;createdAt:number;revision:number};
 export type Portfolio=Store;
-export type PlatformStats={funding?:import('./platform-funding').PlatformFunding;token:Token|null;revision:number;ready:boolean;native:{self:number;invite:number;expired:number;collected:number;platform:number;spent:number;repurchased:number;burned:number};protocolFees:number};
+export type PlatformStats={platformTradeRevenue?:number;funding?:import('./platform-funding').PlatformFunding;token:Token|null;revision:number;ready:boolean;native:{self:number;invite:number;expired:number;collected:number;platform:number;spent:number;repurchased:number;burned:number};protocolFees:number};

@@ -69,3 +69,10 @@ test('indexed token holders and buyback routing use real events without syntheti
  assert.equal(history.holders.length,1);assert.equal(history.holders[0].amount,2);assert.equal(history.holders[0].creator,true);
  assert.equal(history.fees,10);assert.equal(history.platform,5);assert.equal(history.buyback,4.5);
 });
+
+test('platform-fees handoff includes the seven-argument platform creation and five-source accounting ABI',()=>{
+ const method=abis.factory.find(x=>x.type==='function'&&x.name==='createPlatformToken');
+ assert.ok(method&&method.type==='function');
+ assert.deepEqual(method.inputs.map(i=>i.type),['string','string','string','uint16','uint16','uint256','uint256']);
+ assert.ok(abis.revenue.some(x=>x.type==='function'&&x.name==='BUYBACK_SOURCE_COUNT'));
+});

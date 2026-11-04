@@ -21,6 +21,19 @@
   },
   {
     "type": "function",
+    "name": "BUYBACK_SOURCE_COUNT",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "ENDORSEMENT_TYPEHASH",
     "inputs": [],
     "outputs": [

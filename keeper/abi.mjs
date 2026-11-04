@@ -15,6 +15,7 @@ export const revenueAbi = parseAbi([
   'function pendingPlatform() view returns(uint256)',
   'function solvent() view returns(bool)',
   'function buybackBudget() view returns(uint256)',
+  'function BUYBACK_SOURCE_COUNT() view returns(uint256)',
   'function buybackSources(uint256 index) view returns(uint256)',
   'function totalBuybackReleased() view returns(uint256)',
   'function userLiability() view returns(uint256)',

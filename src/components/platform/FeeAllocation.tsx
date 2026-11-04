@@ -4,9 +4,10 @@ import { useI18n } from '../../hooks/useI18n';
 import { SELF_SPLIT } from '../../lib/domain';
 import { EXTERNAL_FEE } from '../../lib/external-fees';
 import './fee-allocation.css';
-const scenarios = ['endorsed', 'pending', 'expired', 'self', 'external'] as const;
+const scenarios = ['endorsed', 'pending', 'expired', 'self', 'external', 'platform'] as const;
 type Scenario = typeof scenarios[number];
 const allocations: Record<Scenario, readonly number[]> = {
+  platform: [0, 0, 80, 20],
   self: SELF_SPLIT,
   pending: [5, 45, 30, 20],
   endorsed: [5, 45, 30, 20],
@@ -16,9 +17,10 @@ const allocations: Record<Scenario, readonly number[]> = {
 export default function FeeAllocation() {
   const { t } = useI18n(), [scenario, setScenario] = useState<Scenario>('endorsed');
   const values = allocations[scenario];
-  const names: Record<Scenario, string> = { self: t('自主发行', 'Self-launch'), pending: t('待站台', 'Awaiting endorsement'), endorsed: t('已站台', 'Endorsed'), expired: t('超时未站台', 'Expired invite'), external: t('外部交易', 'External trade') };
+  const names: Record<Scenario, string> = { self: t('自主发行', 'Self-launch'), pending: t('待站台', 'Awaiting endorsement'), endorsed: t('已站台', 'Endorsed'), expired: t('超时未站台', 'Expired invite'), platform: t('平台币交易', 'Platform-token trade'), external: t('外部交易', 'External trade') };
   const recipients = [t('创建者', 'Creator'), scenario === 'pending' ? t('站台份额 · 暂存', 'Endorser share · Held') : t('站台对象', 'Endorser'), t('平台收入', 'Platform revenue'), t('回购', 'Buyback')];
   const notes: Record<Scenario, string> = {
+    platform: t('配置回购后：80% 进入平台收入、20% 用于回购销毁；配置前手续费全部进入平台收入。官方回购买入免手续费。', 'After buyback configuration: 80% platform revenue and 20% buybacks/burns. Before configuration, all fees go to revenue. Official buybacks are fee-exempt.'),
     self: t('新发行按此比例分配；历史代币沿用发行时规则。', 'New launches use this split. Existing tokens retain their launch rules.'),
     pending: t('45% 暂存，截止前确认后归本人；暂存金额不用于回购。', '45% is held until endorsement before the deadline; held rewards do not fund buybacks.'),
     endorsed: t('本人获得 45%；已归属但未领取的收入不过期。', 'The endorser earns 45%. Earned but unclaimed income does not expire.'),
