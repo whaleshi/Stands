@@ -92,11 +92,8 @@ try{
   assert.equal(await page.locator(".detail-market-stats dd").count(),5);
   if(language==="en")assert.ok(!/[\u3400-\u9fff]/.test(await page.locator("main").innerText()));
   if(width===390&&language==="zh"&&theme==="light"){await page.waitForTimeout(900);await page.screenshot({path:"qa/rules/detail-usd-h5.png"});}
-  await page.goto("http://localhost:4173/bridge",{waitUntil:"networkidle"});
-  assert.equal(await page.locator("h1").innerText(),language==="zh"?"跨链":"Bridge");
-  assert.equal(await page.locator(".bridge-heading p,.bridge-heading .back").count(),0);
   variants++;
  }
- pass(`${variants} rulebook/detail/bridge width-language-theme variants: readable, bounded and simplified`);
+ pass(`${variants} rulebook/detail width-language-theme variants: readable, bounded and simplified`);
  assert.deepEqual(errors,[]);console.log(`${groups} rules/detail refinement groups passed`);
 }finally{await browser.close();}

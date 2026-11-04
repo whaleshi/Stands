@@ -31,7 +31,7 @@ function WalletAddress({ address }: { address: string }) {
   const label = copied ? t("钱包地址已复制", "Wallet address copied") : t("复制钱包地址", "Copy wallet address");
   return <div className="profile-wallet"><p className="muted profile-wallet-address"><span title={address}>{short(address)}</span><button type="button" className="profile-wallet-copy" aria-label={label} title={label} onClick={() => { void copy(); }}>{copied ? <Check size={14}/> : <Copy size={14}/>}</button><span className="sr-only" role="status">{copied ? t("钱包地址已复制", "Wallet address copied") : ""}</span></p>{failed && <p className="profile-wallet-error" role="status">{t("复制失败，请重试。", "Copy failed. Please try again.")}</p>}</div>;
 }
-export default function Profile({ open, onToken, onAsset, onBridge }: { open: OpenSheet; onToken: (token: Token) => void; onAsset: (asset: MarketAsset, sell?: boolean) => void; onBridge: (direction: "deposit" | "withdraw") => void }) {
+export default function Profile({ open, onToken, onAsset }: { open: OpenSheet; onToken: (token: Token) => void; onAsset: (asset: MarketAsset, sell?: boolean) => void }) {
   const { store, now, wallet, storageError, address: WALLET, live, serviceError } = useProduct(), { t, n, date, remaining } = useI18n();
   const [tab, setTab] = useState(new URLSearchParams(location.search).get("tab") || "assets");
   const me = store.identity;
@@ -63,7 +63,7 @@ export default function Profile({ open, onToken, onAsset, onBridge }: { open: Op
       ["assets", t("我的资产", "Assets")], ["invites", t("收到的邀请", "Invitations")], ["endorsed", t("我已站台", "Endorsed")], ["created", t("我创建的", "Created")], ["income", t("收入", "Income")], ["history", t("领取记录", "Withdrawals")],
     ].map(([key, label]) => <button key={key} className={tab === key ? "active" : ""} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}{key === "invites" && me && myInvites.length > 0 && <small>{myInvites.length}</small>}</button>)}</div>
     <section className="panel profile-list">
-      {tab === "assets" ? <Assets open={open} onAsset={onAsset} onBridge={onBridge}/> : needsX ? <BrandState title={t("先关联你的 X 账号", "Link your X account")} actionLabel={t("关联 X 账号", "Link X account")} onAction={() => open({ type: "account" })}/> :
+      {tab === "assets" ? <Assets open={open} onAsset={onAsset}/> : needsX ? <BrandState title={t("先关联你的 X 账号", "Link your X account")} actionLabel={t("关联 X 账号", "Link X account")} onAction={() => open({ type: "account" })}/> :
         needsWallet ? <BrandState title={t("连接钱包查看创建的代币", "Connect to see your launches")} actionLabel={t("连接钱包", "Connect wallet")} onAction={() => open({ type: "wallet" })}/> :
         tab === "income" ? (incomes.length ? incomes.map(({ token, role }) => <div className="profile-row income-row" key={token.id + role}>
           <button className="profile-token" onClick={() => onToken(token)}><Artwork kind={token.art} color={token.color} image={token.image}/><div><h3>{token.name}</h3><span>{role === "creator" ? t("创建者收入", "Creator income") : t("本人站台收入", "Endorser income")}</span><small>{t("累计 ", "Earned ")}{n(token.ledger[role], 4)} · {t("已领取 ", "Withdrawn ")}{n(role === "creator" ? token.ledger.creatorWithdrawn : token.ledger.recipientWithdrawn, 4)} HYPE</small></div></button>

@@ -5,7 +5,7 @@ import { readRoute, routePath } from "../../app/routes";
 import { runtime } from "../../config/runtime";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion, useReducedMotion, useIsPresent } from "motion/react";
-import { ArrowRight, ArrowDownLeft, ArrowUpRight, Check, Copy, LogOut, Wallet } from "lucide-react";
+import { ArrowRight, Check, Copy, LogOut, Wallet } from "lucide-react";
 import { useI18n } from "../../hooks/useI18n";
 import { useProduct } from "../../hooks/useProduct";
 import { resolveIdentity } from "../../lib/demo-data";
@@ -55,7 +55,7 @@ function Success({ title, children, color = "#b6d8fd", onDone, doneLabel }: { ti
 function TokenSummary({ token }: { token: Pick<Token, "name" | "symbol" | "art" | "color" | "image"> }) {
   return <div className="claim-object"><Artwork kind={token.art} color={token.color} image={token.image}/><div><h3>{token.name}</h3><span>{"$" + token.symbol} · Elysium</span></div></div>;
 }
-function WalletDialog({ onConnected, close, onTool }: { onConnected: () => void; close: () => void; onTool: (tool: "assets" | "deposit" | "withdraw") => void }) {
+function WalletDialog({ onConnected, close, onAssets }: { onConnected: () => void; close: () => void; onAssets: () => void }) {
   const { t, n, error } = useI18n(), { store, wallet, connect, disconnect, update, storageError, balanceReady, address: walletAddress, live, wrongChain, authenticated, authBusy, authError, login } = useProduct(), a = useAction();
   return <Tray title={t("钱包", "Wallet")} onClose={close}><div className="wallet-content"><div className="wallet-art"><Wallet size={32}/></div>
     {wallet ? <><p className="wallet-address">{short(walletAddress)}<CopyButton value={walletAddress}/></p><div className="wallet-balance">{storageError || !balanceReady ? "—" : n(store.balance, 4)}<small>HYPE</small></div><p className="muted">{runtime.chainName}</p>{live && <><p className="muted">{authenticated ? t("已签名登录", "Signed in") : t("钱包已连接，尚未登录", "Wallet connected · Sign in required")}</p>{authError && <ErrorMessage text={error(authError)}/>}<button className="secondary wide" disabled={authBusy} onClick={() => { void login().catch(() => {}); }}>{authBusy ? t("正在登录…", "Signing in…") : authenticated ? t("重新签名验证", "Verify wallet again") : t("签名登录", "Sign in with wallet")}</button></>}{live && wrongChain && <button className="primary wide" onClick={() => { close(); connect(); }}>{t("切换网络", "Switch network")}</button>}<button className="secondary wide" onClick={() => { disconnect(); close(); }}><LogOut size={16}/>{t("断开连接", "Disconnect")}</button></> :
@@ -64,7 +64,7 @@ function WalletDialog({ onConnected, close, onTool }: { onConnected: () => void;
           update(s => ({ ...s, events: [...s.events, { id: crypto.randomUUID(), name: "wallet" as const, tokenId: store.tokens.find(token=>token.address.toLowerCase()===readRoute(location.pathname).id)?.id, source: new URLSearchParams(location.search).get("ref") || undefined, at: Date.now() }].slice(-500) }));
           connect(); onConnected();
         }); }}>{a.busy ? t("正在连接…", "Connecting…") : t("连接此钱包", "Connect wallet")}<ArrowRight size={16}/></button></>}
-    <div className="wallet-tools"><button type="button" onClick={() => onTool("assets")}><Wallet size={17}/>{t("我的资产", "My assets")}</button><button type="button" onClick={() => onTool("deposit")}><ArrowDownLeft size={17}/>{t("充值 HYPE", "Deposit HYPE")}</button><button type="button" onClick={() => onTool("withdraw")}><ArrowUpRight size={17}/>{t("提现 HYPE", "Withdraw HYPE")}</button></div>
+    <div className="wallet-tools"><button type="button" onClick={onAssets}><Wallet size={17}/>{t("我的资产", "My assets")}</button></div>
   </div></Tray>;
 }
 function CopyButton({ value }: { value: string }) {
@@ -186,19 +186,19 @@ function PayoutDialog({ close }: { close: () => void }) {
       {!verified && !a.issue && <p className="micro">{t("需由原 X 身份和新钱包共同确认。", "Requires the original X identity and confirmation from the new wallet.")}</p>}
     </>}</Tray>;
 }
-export default function Dialogs({ sheet, close, open, onCreated, onWalletTool }: { sheet: ActionSheet; close: () => void; open: OpenSheet; onCreated: (token: Pick<Token,"id"|"address">) => void; onWalletTool: (tool: "assets" | "deposit" | "withdraw") => void }) {
+export default function Dialogs({ sheet, close, open, onCreated, onWalletAssets }: { sheet: ActionSheet; close: () => void; open: OpenSheet; onCreated: (token: Pick<Token,"id"|"address">) => void; onWalletAssets: () => void }) {
   const { store, wallet, live } = useProduct(), { t } = useI18n();
   if (live && sheet.type === 'account') return <LiveAccountDialog close={close}/>;
-  if (live && sheet.type === 'wallet') return <WalletDialog close={close} onConnected={close} onTool={onWalletTool}/>;
+  if (live && sheet.type === 'wallet') return <WalletDialog close={close} onConnected={close} onAssets={onWalletAssets}/>;
   if (live && ['create','claim','withdraw','onchain-trade'].includes(sheet.type)) {
-    if (!wallet) return <WalletDialog close={close} onConnected={()=>{}} onTool={onWalletTool}/>;
+    if (!wallet) return <WalletDialog close={close} onConnected={()=>{}} onAssets={onWalletAssets}/>;
     if (sheet.type==='claim' && !store.identity) return <LiveAccountDialog close={close}/>;
     return <OnchainDialog key={sheet.type+('tokenId'in sheet?sheet.tokenId:'')} sheet={sheet as Extract<ActionSheet,{type:'create'|'claim'|'withdraw'|'onchain-trade'}>} close={close} open={open} onCreated={onCreated}/>;
   }
   if (live && !['external-share', 'external-trade', 'share', 'rules'].includes(sheet.type)) return <Tray title={t('功能接入中', 'Integration pending')} onClose={close}><BrandState title={t('等待 Stands 合约接入', 'Waiting for Stands contracts')} description={t('钱包已接入真实账户；发行、交易和认领将在合约接入后开放。', 'Wallets use real accounts. Launching, trading and claiming require configured contracts.')}/></Tray>;
   const requiresWallet = ["create", "trade", "external-trade", "claim", "withdraw", "payout"].includes(sheet.type);
   const requiresX = sheet.type === "claim" || sheet.type === "payout" || (sheet.type === "withdraw" && sheet.role === "recipient");
-  if (sheet.type === "wallet" || (requiresWallet && !wallet)) return <WalletDialog key="wallet" close={close} onTool={onWalletTool} onConnected={() => { if (sheet.type === "wallet") sheet.resume ? open(sheet.resume) : close(); }}/>;
+  if (sheet.type === "wallet" || (requiresWallet && !wallet)) return <WalletDialog key="wallet" close={close} onAssets={onWalletAssets} onConnected={() => { if (sheet.type === "wallet") sheet.resume ? open(sheet.resume) : close(); }}/>;
   if (sheet.type === "account" || (requiresX && !store.identity)) return <AccountDialog key="account" close={close} onConnected={() => { if (sheet.type === "account") sheet.resume ? open(sheet.resume) : close(); }}/>;
   if (sheet.type === "rules") return null;
   if (sheet.type === "create") return <CreateDialog sheet={sheet} close={close} onCreated={onCreated}/>;

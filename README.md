@@ -29,7 +29,6 @@ npm run preview
 - `/create` 创建代币
 - `/token/<合约地址>` 代币详情与交易（不使用 token ID）
 - `/profile` 个人中心、邀请与收入
-- `/bridge` 跨链
 - `/platform` 平台币行情、交易结构与回购账本
 - `/rules` 完整规则与流程动画
 
@@ -75,16 +74,14 @@ src/
 
 ## 同事接入说明
 
-当前包含前端、只读 API 和索引基础设施。真实钱包签名登录及后端 X OAuth 绑定已接入，配置方式见 [账户接入说明](docs/AUTH.md)；X 开发者凭据、站台签名密钥与桥提供方需自行配置；真实合约、账户及索引状态见 [合约接入](docs/CONTRACTS.md)。以下本地状态描述适用于 `demo` 模式。
+当前包含前端、只读 API 和索引基础设施。真实钱包签名登录及后端 X OAuth 绑定已接入，配置方式见 [账户接入说明](docs/AUTH.md)；X 开发者凭据、站台签名密钥需自行配置；真实合约、账户及索引状态见 [合约接入](docs/CONTRACTS.md)。以下本地状态描述适用于 `demo` 模式。
 
 - `src/providers/ProductProvider.tsx` 管理浏览器本地账户状态，`src/lib/demo-data.ts` 提供展示数据。上线接入时替换这些数据与交易入口，不能将本地状态当作链上凭证。
 - `src/lib/domain.ts` 是发行、费用分配、报价与认领规则。新代币保存 `rulesVersion`；历史代币规则不可由前端升级覆盖。
 - 浏览器通过 `src/lib/hype-price.ts` 直接请求币安 HYPE/USDT 均价作为美元参考价，启动时一次、随后每 5 分钟一次；所有页面共用缓存与并发请求，后端不请求该接口。失败保留上次报价，首次失败显示未知。
 - 金额运算使用 `bignumber.js`，统一格式化位于 `src/lib/number.ts`：ROUND_DOWN、K/M/B、小数前导零下标；链上原始金额以字符串/bigint 传递。`HYPE_USD` 常量仅供演示数据和回归测试，真实页面显式使用全局报价。
 - `src/components/dialogs/Dialogs.tsx` 的钱包连接、X 关联及交易确认目前驱动本地状态。需要接入真实钱包签名、X 身份验证与链上交易回执。
-- `src/components/bridge/Bridge.tsx` 尚无桥提供方、余额及状态查询适配器。页面明确未开放，MAX 和提交禁用，不生成转账回执。接入后按真实资格开放提现领取。
 - `src/components/platform/Platform.tsx` 保留完整平台币行情与交易布局。名称、简称、合约及官方池尚未提供，维持未发行、空行情、禁用交易。没有虚构平台币成交或回购回执。
-- 跨链仅传递返回上下文；创建草稿和交易输入保存在 `sessionStorage`。返回后仍需重新报价及确认。
 - `src/components/token/SharePoster.tsx` 在浏览器生成并下载 **1200 × 630 PNG**。X 分享通过 intent 交给用户编辑并发布，不自动发帖。
 - `src/components/rules/content.ts` 为完整中英文规则数据；`src/components/rules/scenes/` 为独立教学动画，不修改业务账本。
 
@@ -101,7 +98,6 @@ npm run build
 npm run preview -- --port 4173
 node checks/frontend-handoff.mjs
 node checks/release.mjs
-node checks/bridge.mjs
 node checks/rules-update.mjs
 ```
 

@@ -15,7 +15,6 @@ import Detail from "../components/token/Detail";
 import Profile from "../components/profile/Profile";
 import Platform from "../components/platform/Platform";
 import Dialogs from "../components/dialogs/Dialogs";
-import Bridge from "../components/bridge/Bridge";
 import BrandState from "../components/ui/BrandState";
 import { externalAssets, type MarketAsset } from "../lib/market-catalog";
 import "../styles/markets.css";
@@ -107,22 +106,6 @@ export default function App() {
     setProfileKey(value => value + 1);
     history.pushState({}, "", "/profile?tab=assets"); setCurrent({ page: "profile", id: null }); setSheet(null); window.scrollTo({ top: 0, behavior: "instant" });
   }
-  function goBridge(origin: "create" | "platform" | "wallet" | "assets" | Token | MarketAsset, direction: "deposit" | "withdraw" = "deposit") {
-    const kind = typeof origin === "string" ? origin : "tokenId" in origin || origin.id.startsWith("elysium:") ? "external" : "trade";
-    const params = new URLSearchParams({ from: kind, direction });
-    if (typeof origin !== "string") params.set(kind === "external" ? "returnAsset" : "returnToken", origin.address.toLowerCase());
-    params.set("returnTo", origin === "wallet" ? "/profile?tab=assets" : location.pathname + location.search);
-    history.pushState({}, "", routePath("bridge", null, params));
-    setCurrent({ page: "bridge", id: null }); setSheet(null); window.scrollTo({ top: 0, behavior: "instant" });
-  }
-  const bridgeParams = new URLSearchParams(location.search), bridgeToken = bridgeParams.get("from") === "trade" ? store.tokens.find(p => p.address.toLowerCase() === bridgeParams.get("returnToken")) : undefined;
-  const bridgeAsset = externalAssets.find(asset => asset.address.toLowerCase() === bridgeParams.get("returnAsset"));
-  const bridgeReturnLabel = bridgeParams.get("from") === "create" ? t("返回创建", "Back to create") : bridgeParams.get("from") === "platform" ? t("返回平台币", "Back to platform token") : bridgeToken || bridgeAsset ? t("返回买卖", "Back to trade") : bridgeParams.has("from") ? t("返回资产", "Back to assets") : undefined;
-  function returnFromBridge() {
-    const to = bridgeParams.get("returnTo");
-    if (to?.startsWith("/") && !to.startsWith("//") && !to.startsWith("/bridge")) { history.pushState({}, "", to); setCurrent(route()); setSheet(null); window.scrollTo({ top: 0, behavior: "instant" }); return; }
-    if (bridgeParams.get("from") === "create") go("create"); else if (bridgeParams.get("from") === "platform") go("platform"); else if (bridgeToken) go("detail", bridgeToken); else goAssets();
-  }
   const nav = [
     { id: "discover" as Page, label: t("发现", "Discover"), icon: Compass },
     { id: "markets" as Page, label: t("行情", "Markets"), icon: ArrowLeftRight },
@@ -149,15 +132,14 @@ export default function App() {
       {current.page === "discover" && <Discover onToken={p => go("detail", p)} onCreate={() => go("create")} onRules={() => openSheet({ type: "rules" })}/>}
       {current.page === "rules" && <Suspense fallback={<BrandState kind="loading" title={t("正在加载规则", "Loading rules")}/>}><RulesPage theme={theme} onBack={returnFromRules}/></Suspense>}
       {current.page === "markets" && <Suspense fallback={<BrandState kind="loading" title={t("正在加载行情", "Loading markets")}/>}><Markets onAsset={goMarketAsset} notify={notify}/></Suspense>}
-      {current.page === "bridge" && <Bridge open={openSheet} returnLabel={bridgeReturnLabel} onReturn={returnFromBridge} initialDirection={bridgeParams.get("direction") === "withdraw" ? "withdraw" : bridgeParams.get("direction") === "deposit" ? "deposit" : undefined}/>}
-      {current.page === "create" && <Create open={openSheet} onBridge={() => goBridge("create")}/>}
-      {current.page === "detail" && (token ? <Detail key={token.id} token={token} open={openSheet} onBack={() => detailFrom === "markets" ? go("markets") : detailFrom === "assets" ? goAssets() : go("discover")} backLabel={detailFrom === "markets" ? t("行情", "Markets") : detailFrom === "assets" ? t("我的资产", "My assets") : undefined} onBridge={() => goBridge(token)} theme={theme} notify={notify}/> : externalAsset ? <Suspense fallback={<BrandState kind="loading" title={t("正在加载行情", "Loading markets")}/>}><ExternalDetail key={externalAsset.id} asset={externalAsset} theme={theme} open={openSheet} notify={notify} backLabel={detailFrom === "assets" ? t("我的资产", "My assets") : t("行情", "Markets")} onBack={() => detailFrom === "assets" ? goAssets() : go("markets")} onBridge={() => goBridge(externalAsset)}/></Suspense> : serviceError === "loading" ? <BrandState kind="loading" title={t("正在加载", "Loading")}/> : <BrandState kind="error" title={t("未找到代币", "Token not found")} description={t("请检查链接，或返回发现页面。", "Check the link or return to Discover.")} actionLabel={t("返回发现", "Back to Discover")} onAction={() => go("discover")}/>)}
-      {current.page === "profile" && <Profile key={profileKey} open={openSheet} onToken={p => go("detail", p)} onAsset={goMarketAsset} onBridge={direction => goBridge("assets", direction)}/>}
-      {current.page === "platform" && <Platform open={openSheet} theme={theme} onBridge={() => goBridge("platform")}/>}
+      {current.page === "create" && <Create open={openSheet}/>}
+      {current.page === "detail" && (token ? <Detail key={token.id} token={token} open={openSheet} onBack={() => detailFrom === "markets" ? go("markets") : detailFrom === "assets" ? goAssets() : go("discover")} backLabel={detailFrom === "markets" ? t("行情", "Markets") : detailFrom === "assets" ? t("我的资产", "My assets") : undefined} theme={theme} notify={notify}/> : externalAsset ? <Suspense fallback={<BrandState kind="loading" title={t("正在加载行情", "Loading markets")}/>}><ExternalDetail key={externalAsset.id} asset={externalAsset} theme={theme} open={openSheet} notify={notify} backLabel={detailFrom === "assets" ? t("我的资产", "My assets") : t("行情", "Markets")} onBack={() => detailFrom === "assets" ? goAssets() : go("markets")}/></Suspense> : serviceError === "loading" ? <BrandState kind="loading" title={t("正在加载", "Loading")}/> : <BrandState kind="error" title={t("未找到代币", "Token not found")} description={t("请检查链接，或返回发现页面。", "Check the link or return to Discover.")} actionLabel={t("返回发现", "Back to Discover")} onAction={() => go("discover")}/>)}
+      {current.page === "profile" && <Profile key={profileKey} open={openSheet} onToken={p => go("detail", p)} onAsset={goMarketAsset}/>}
+      {current.page === "platform" && <Platform open={openSheet} theme={theme}/>}
     </main>
     <footer className="site-footer"><span><b>stands</b> · Stand for something.</span><button onClick={() => openSheet({ type: "rules" })}>{t("玩法规则", "How it works")} <Info size={12}/></button></footer>
     </div>
-    <AnimatePresence mode="wait">{sheet && <Dialogs key={sheet.type + ("tokenId" in sheet ? sheet.tokenId : "")} sheet={sheet} close={() => setSheet(null)} open={openSheet} onCreated={p => go("detail", p)} onWalletTool={tool => tool === "assets" ? goAssets() : goBridge("wallet", tool)}/>}</AnimatePresence>
+    <AnimatePresence mode="wait">{sheet && <Dialogs key={sheet.type + ("tokenId" in sheet ? sheet.tokenId : "")} sheet={sheet} close={() => setSheet(null)} open={openSheet} onCreated={p => go("detail", p)} onWalletAssets={goAssets}/>}</AnimatePresence>
     <AnimatePresence>{toast && <motion.div className="toast" role="status" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}>{toast}</motion.div>}</AnimatePresence>
   </div></MotionConfig>;
 }

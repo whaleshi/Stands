@@ -20,7 +20,7 @@ import type { OpenSheet } from "../../types/actions";
 import "./platform.css";
 const PriceChart = lazy(() => import("../shared/PriceChart"));
 type Tab = "trades" | "buybacks" | "holders" | "issuance";
-export default function Platform({ open, theme, onBridge }: { open: OpenSheet; theme: "light" | "dark"; onBridge: () => void }) {
+export default function Platform({ open, theme }: { open: OpenSheet; theme: "light" | "dark" }) {
   const { t, n, date } = useI18n(), { store, wallet, now, online, storageError, live, serviceError } = useProduct();
   const funding = useFunding(), data = { ...funding.native, collected: funding.collected, spent: funding.spent, burned: funding.burned }, known = online && !storageError && (!live || !serviceError);
   const [tab, setTab] = useState<Tab>("trades"), [markers, setMarkers] = useState(true), [recordKind, setRecordKind] = useState("buybacks");
@@ -63,7 +63,7 @@ export default function Platform({ open, theme, onBridge }: { open: OpenSheet; t
         <Suspense fallback={<BrandState kind="loading" compact title={t("加载图表", "Loading chart")}/>}><PriceChart loading={loading||!!token&&(chartQuery.isPending||!bn(hypeUsd).isFinite()&&!priceError)} loadError={chartQuery.isError||!bn(hypeUsd).isFinite()&&priceError} onRetry={()=>{void chartQuery.refetch();}} base={unit.times(hypeUsd).toNumber()} symbol={token?.symbol??t("平台币", "Platform token")} buyTax={0} sellTax={0} theme={theme} createdAt={token?.createdAt??now} history={chart.points} candleHistory={chart.candles} volumeHistory={chart.volumes} frozen empty={!chart.points.length} defaultLine={false}/></Suspense>
         <div className="platform-chart-foot"><span>{t("成交量", "Volume")} <b>{usdCompact(poolVolumeHype(market).times(hypeUsd))}</b></span><label><input type="checkbox" checked={markers} onChange={e => setMarkers(e.target.checked)}/>{t("显示回购标记", "Show buyback markers")}</label></div>
       </section>
-      <aside className="platform-trade-wrap">{token?<OnchainTradePanel key={token.id} token={token} open={open}/>:<section className="panel platform-trade-panel"><BrandState compact kind={loading?'loading':'empty'} title={loading?t('正在加载','Loading'):t('暂无数据','No data')}/><button className="bridge-entry" onClick={onBridge}>{t('充值 HYPE','Deposit HYPE')}<ArrowRight size={14}/></button></section>}</aside>
+      <aside className="platform-trade-wrap">{token?<OnchainTradePanel key={token.id} token={token} open={open}/>:<section className="panel platform-trade-panel"><BrandState compact kind={loading?'loading':'empty'} title={loading?t('正在加载','Loading'):t('暂无数据','No data')}/></section>}</aside>
     </div>
     <section className="panel platform-summary" aria-label={t("回购与销毁摘要", "Buyback and burn summary")}>{[
       [t("当前待回购", "Pending buyback"), amount(funding.pending), "HYPE"],
