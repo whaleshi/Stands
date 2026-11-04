@@ -167,16 +167,6 @@
 @media(prefers-reduced-motion:reduce){.external-history summary>svg{transition:none}}
 
 .market-overview dd.launchpad-logos{display:flex;align-items:center;padding-top:0;min-height:38px;line-height:1}
-.launchpad-group{position:relative;width:100%;min-width:0}
-.launchpad-stack{display:flex;align-items:center}
-.launchpad-stack>img,.launchpad-more{display:block;width:32px;height:32px;border-radius:50%;border:2px solid var(--ground);flex:none}
-.launchpad-stack>img{object-fit:cover}.launchpad-stack>img+img,.launchpad-more{margin-left:-6px}
-.launchpad-more{display:grid;place-items:center;padding:0;background:var(--raised);color:var(--muted);position:relative}
-.launchpad-more:hover,.launchpad-more[aria-expanded=true]{color:var(--ink);background:var(--surface)}
-.launchpad-more:focus-visible{outline-offset:2px}.launchpad-more>svg{display:block}
-.launchpad-popover{position:absolute;right:0;top:calc(100% + 10px);z-index:25;width:max-content;max-width:calc(100vw - 32px);padding:16px;border-radius:24px;background:var(--ground);box-shadow:0 10px 40px #0002;animation:launchpad-reveal .14s var(--ease)}
-.launchpad-popover h3{font-size:12px;font-weight:600;margin:0 0 12px;line-height:1.5}.launchpad-popover>div{display:flex;gap:10px}.launchpad-popover img{display:block;width:32px;height:32px;object-fit:cover;border-radius:50%}
-:root[data-theme=dark] .launchpad-popover{background:var(--raised);box-shadow:0 12px 35px #0009}
-@keyframes launchpad-reveal{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
-@media(max-width:760px){.market-overview dd.launchpad-logos{min-height:32px}.launchpad-stack>img,.launchpad-more{width:28px;height:28px}}
-@media(prefers-reduced-motion:reduce){.launchpad-popover{animation:none}}
+.launchpad-logos>img{display:block;width:32px;height:32px;border-radius:50%;border:2px solid var(--ground);flex:none;object-fit:cover}
+.launchpad-logos>img+img{margin-left:-6px}
+@media(max-width:760px){.market-overview dd.launchpad-logos{min-height:32px}.launchpad-logos>img{width:28px;height:28px}}

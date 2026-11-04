@@ -14,8 +14,12 @@ const periods = ['1h', '6h', '24h'] as const;
 type Period = typeof periods[number];
 const pageSize = 50;
 const ttl = 30_000;
+const maxDirectoryAge = 120_000;
 type SourceRow = BoxaDirectoryToken & { launchpad?: string };
-let current: { expires: number; result: Promise<BoxaDirectoryToken[]> } | undefined;
+type Candidate = [Address, BoxaDirectoryToken];
+let current: { at: number; rows: BoxaDirectoryToken[] } | undefined;
+let refreshing: Promise<BoxaDirectoryToken[]> | undefined;
+let retryRefreshAt = 0;
 let upstreamSnapshot: { expires: number; result: Promise<SourceRow[]> } | undefined;
 
 function loadSnapshot() {
@@ -37,15 +41,16 @@ function loadSnapshot() {
   return result;
 }
 
-async function loadTradable(addressFilter?: Address) {
+async function isAuthorized() {
   const client = getServerRpc();
   await verifyBoxa(client);
-  const authorized = await client.readContract({
+  return await client.readContract({
     address: stands.addresses.access, abi: abis.access, functionName: 'externalFeeCollectors',
     args: [boxaAdapter],
-  });
-  if (authorized !== true) return [];
+  }) === true;
+}
 
+async function loadCandidates(): Promise<Candidate[]> {
   const snapshot = await loadSnapshot();
 
   // Boxa's native-HYPE rows omit quoteAsset. A catalogue entry alone
@@ -61,19 +66,22 @@ async function loadTradable(addressFilter?: Address) {
       && (quote == null || quote === BOXA.v3.whype);
     if (!nativeV4 && !wrappedV3) continue;
     const address = row.address.toLowerCase() as Address;
-    if (!addressFilter || address === addressFilter) candidates.set(address, row);
+    candidates.set(address, row);
   }
-  const addresses = [...candidates.keys()];
-  if (addresses.length === 0) return [];
+  return [...candidates];
+}
+
+async function checkPools(candidates: Candidate[]) {
+  if (!candidates.length) return [];
+  const client = getServerRpc();
   if (stands.boxaHypeAdapter) {
     const routes = await client.multicall({
       multicallAddress: MULTICALL3_ADDRESS, batchSize: 16384, allowFailure: false,
-      contracts: addresses.map(token => ({
+      contracts: candidates.map(([token]) => ({
         address: boxaAdapter, abi: boxaHypeAbi, functionName: 'tradablePool', args: [token],
       })),
     });
-    return addresses.flatMap((address, i) => {
-      const row = candidates.get(address)!;
+    return candidates.flatMap(([, row], i) => {
       const [id, kind, liquidity] = routes[i];
       if (liquidity === 0n || !row.pool) return [];
       const pool = row.pool.toLowerCase() as `0x${string}`;
@@ -86,15 +94,14 @@ async function loadTradable(addressFilter?: Address) {
 
   const enabled = await client.multicall({
     multicallAddress: MULTICALL3_ADDRESS, batchSize: 4096, allowFailure: false,
-    contracts: addresses.map(token => ({
+    contracts: candidates.map(([token]) => ({
       address: boxaAdapter, abi: abis.boxaAdapter, functionName: 'enabledTokens',
       args: [token],
     })),
   });
-  const tradable = await Promise.all(addresses.filter((_, i) => enabled[i] === true).map(async address => {
+  const tradable = await Promise.all(candidates.filter((_, i) => enabled[i] === true).map(async ([address, row]) => {
     try {
       const pool = await inspectBoxaPool(client, address);
-      const row = candidates.get(address)!;
       if (pool.ready && pool.enabled && pool.authorized && row.pool?.toLowerCase() === pool.poolId.toLowerCase()) {
         return { ...row, pool: pool.poolId };
       }
@@ -104,6 +111,11 @@ async function loadTradable(addressFilter?: Address) {
     return null;
   }));
   return tradable.filter((row): row is NonNullable<typeof row> => row !== null);
+}
+
+async function loadTradable(address?: Address) {
+  const [candidates, authorized] = await Promise.all([loadCandidates(), isAuthorized()]);
+  return authorized ? checkPools(address ? candidates.filter(([token]) => token === address) : candidates) : [];
 }
 
 async function loadTokenMetadata(address: Address) {
@@ -137,16 +149,23 @@ async function loadMarketDetail(address: Address) {
   }];
 }
 
-function tradableDirectory() {
-  if (current) {
-    if (current.expires > Date.now()) return current.result;
-  }
-  const result = loadTradable();
-  // Coalesce different search/sort requests onto the same chain snapshot.
-  current = { expires: Infinity, result };
+function refreshDirectory(load = loadTradable) {
+  if (refreshing) return refreshing;
+  if (Date.now() < retryRefreshAt) return;
+  const result = load();
+  refreshing = result;
   void result.then(
-    () => { if (current?.result === result) current.expires = Date.now() + ttl; },
-    () => { if (current?.result === result) current = undefined; },
+    rows => {
+      if (refreshing !== result) return;
+      current = { rows, at: Date.now() };
+      refreshing = undefined;
+    },
+    error => {
+      if (refreshing !== result) return;
+      refreshing = undefined;
+      retryRefreshAt = Date.now() + 5000;
+      console.warn('Boxa background directory refresh failed:', error instanceof Error ? error.message.split('\n')[0] : 'unknown');
+    },
   );
   return result;
 }
@@ -158,6 +177,57 @@ function metric(row: BoxaDirectoryToken, sort: string, period: Period) {
     : sort === 'newest' ? row.createdAt
     : row.marketCapHype ?? row.fdvHype;
   return typeof value === 'number' && Number.isFinite(value) ? value : -Infinity;
+}
+
+function marketQuery(search: string, sort: string, period: Period) {
+  return {
+    matches: (row: BoxaDirectoryToken) => !search || [row.name, row.symbol, row.address]
+      .some(value => typeof value === 'string' && value.toLowerCase().includes(search)),
+    order: (a: BoxaDirectoryToken, b: BoxaDirectoryToken) =>
+      metric(b, sort, period) - metric(a, sort, period) || a.address.localeCompare(b.address),
+  };
+}
+
+function pageFrom(rows: BoxaDirectoryToken[], offset: number, complete = true) {
+  const items = rows.slice(offset, offset + pageSize);
+  return {
+    items, total: complete ? rows.length : null,
+    nextOffset: complete && offset + items.length < rows.length ? offset + items.length : null,
+  };
+}
+
+const previews = new Map<string, { expires: number; result: Promise<ReturnType<typeof pageFrom>> }>();
+
+async function directoryPage(search: string, sort: string, period: Period, offset: number) {
+  if (isAddress(search, { strict: false })) return pageFrom(await loadMarketDetail(search), offset);
+  const { matches, order } = marketQuery(search, sort, period);
+  const snapshot = current;
+  if (snapshot && Date.now() - snapshot.at < maxDirectoryAge) {
+    if (Date.now() - snapshot.at >= ttl) refreshDirectory();
+    return pageFrom(snapshot.rows.filter(matches).sort(order), offset);
+  }
+  if (offset > 0) {
+    const full = refreshDirectory();
+    if (!full) throw new Error('Boxa directory is waiting to retry');
+    return pageFrom((await full).filter(matches).sort(order), offset);
+  }
+
+  return cachedHistory(previews, JSON.stringify([search, sort, period, offset]), async () => {
+    const [candidates, authorized] = await Promise.all([loadCandidates(), isAuthorized()]);
+    if (!authorized) {
+      refreshing = undefined;
+      current = { rows: [], at: Date.now() };
+      return pageFrom([], offset);
+    }
+    const matching = candidates.filter(([, row]) => matches(row)).sort((a, b) => order(a[1], b[1]));
+    const first = matching.slice(0, pageSize * 2);
+    const checked = await checkPools(first);
+    if (!search || matching.length > first.length) {
+      const verified = new Set(first.map(([address]) => address));
+      refreshDirectory(async () => [...checked, ...await checkPools(candidates.filter(([address]) => !verified.has(address)))]);
+    }
+    return pageFrom(checked, offset, first.length === matching.length);
+  });
 }
 
 const recentLimit = 12;
@@ -210,6 +280,7 @@ async function loadRecentTrades(address: Address): Promise<BoxaMarketTrade[] | n
 
 function cachedHistory<Key, Value>(
   cache: Map<Key, { expires: number; result: Promise<Value> }>, key: Key, load: () => Promise<Value>,
+  ttlMs = 15_000,
 ) {
   const existing = cache.get(key);
   if (existing && existing.expires > Date.now()) return existing.result;
@@ -218,7 +289,7 @@ function cachedHistory<Key, Value>(
   const entry = { expires: Infinity, result };
   cache.set(key, entry);
   void result.then(
-    () => { entry.expires = Date.now() + 15_000; },
+    () => { entry.expires = Date.now() + ttlMs; },
     () => { if (cache.get(key) === entry) cache.delete(key); },
   );
   return result;
@@ -320,17 +391,7 @@ export async function handleBoxaDirectory(req: IncomingMessage, res: ServerRespo
     return true;
   }
   try {
-    const exact = isAddress(search, { strict: false });
-    // Token details can verify one pool while the full market list is refreshing.
-    const directory = exact ? await loadMarketDetail(search) : await tradableDirectory();
-    const matches = directory.filter(row => !search || [row.name, row.symbol, row.address]
-      .some(value => typeof value === 'string' && value.toLowerCase().includes(search)));
-    matches.sort((a, b) => metric(b, sort, period) - metric(a, sort, period) || a.address.localeCompare(b.address));
-    const offset = Number(rawOffset);
-    const items = matches.slice(offset, offset + pageSize);
-    send(200, { success: true, data: {
-      items, total: matches.length, nextOffset: offset + items.length < matches.length ? offset + items.length : null,
-    } });
+    send(200, { success: true, data: await directoryPage(search, sort, period, Number(rawOffset)) });
   } catch (error) {
     console.warn('Boxa trade directory refresh failed:', error instanceof Error ? error.message.split('\n')[0] : 'unknown');
     send(502, { success: false, error: { code: 'boxaDirectoryUnavailable' } });

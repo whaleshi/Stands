@@ -1,43 +1,37 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useHypePrice } from "../../hooks/useHypePrice";
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, Check, Copy, MoreHorizontal, Search, X } from "lucide-react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { ArrowUpRight, Check, Copy, Search, X } from "lucide-react";
 import { useProduct } from "../../hooks/useProduct";
 import { useI18n } from "../../hooks/useI18n";
 import { short } from "../../lib/domain";
 import { usdCompact, usdPrice } from "../../lib/market";
-import { assetValuation, catalog, filterMarketSearch, MARKET_SOURCES, marketTotals, selectMarkets, type MarketAsset, type MarketWindow, type TradingState } from "../../lib/market-catalog";
+import { assetValuation, catalog, filterMarketSearch, marketTotals, selectMarkets, type MarketAsset, type MarketWindow, type TradingState } from "../../lib/market-catalog";
 import { boxaDirectory, boxaMarketAsset } from "../../lib/boxa-directory";
 import { Artwork } from "../ui/icons";
 import { PlatformCardBorder } from "../ui/PlatformCardBorder";
 import SortMenu from "../discover/SortMenu";
 import BrandState from "../ui/BrandState";
 import "../../styles/markets.css";
-const launchpadLogos = ["stands", "source-b", "source-r", "source-helmet", "source-trend"];
-function LaunchpadLogos() {
-  const { t } = useI18n(), [expanded, setExpanded] = useState(false), id = useId();
-  const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!expanded) return;
-    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setExpanded(false); };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [expanded]);
-  const logo = (name: string) => <img key={name} src={"/assets/launchpads/" + name + ".png"} alt="" width="32" height="32" loading="lazy" decoding="async"/>;
-  return <div className="launchpad-group" ref={root} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setExpanded(false); }} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setExpanded(false); trigger.current?.focus(); } }}>
-    <div className="launchpad-stack" role="group" aria-label={t("发射台 Logo", "Launchpad logos")}>{launchpadLogos.slice(0, 4).map(logo)}<button ref={trigger} type="button" className="launchpad-more" aria-label={t("更多发射台", "More launchpads")} aria-expanded={expanded} aria-controls={expanded ? id : undefined} onClick={() => setExpanded(value => !value)}><MoreHorizontal size={16}/></button></div>
-    {expanded && <div className="launchpad-popover" id={id} role="region" aria-label={t("全部发射台", "All launchpads")}><h3>{t("全部发射台", "All launchpads")}</h3><div role="img" aria-label={t("5 个发射台 Logo", "5 launchpad logos")}>{launchpadLogos.map(logo)}</div></div>}
-  </div>;
-}
+const launchpads = [{ source: "Stands", logo: "stands" }, { source: "Boxa", logo: "source-b" }] as const;
+const sourceFilters = ["all", ...launchpads.map(({ source }) => source)] as const;
 export function TradeState({ state }: { state: TradingState }) {
   const { t } = useI18n();
   const label = state === "available" ? t("可交易", "Tradable") : state === "restricted" ? t("受限 · 待核验", "Restricted · Unverified") : state === "paused" ? t("路径暂停", "Route paused") : t("交易待接入", "Trading pending");
   return <span className={"market-trade-state " + state}><i/>{label}</span>;
 }
-type Filters = { source: string; search: string; window: MarketWindow; sort: string };
+type Filters = { source: typeof sourceFilters[number]; search: string; window: MarketWindow; sort: string };
 function loadFilters(): Filters {
-  const blank = { source: "all", search: "", window: "24" as MarketWindow, sort: "volume" };
-  try { const saved = JSON.parse(sessionStorage.getItem("stands-market-filters") || "null"); return saved && ["1", "6", "24"].includes(saved.window) && ["all", ...MARKET_SOURCES].includes(saved.source) && ["volume", "change", "liquidity", "new", "valuation"].includes(saved.sort) ? { ...blank, ...saved } : blank; } catch { return blank; }
+  const blank: Filters = { source: "all", search: "", window: "24", sort: "volume" };
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("stands-market-filters") || "null");
+    if (!saved || !["1", "6", "24"].includes(saved.window) || !["volume", "change", "liquidity", "new", "valuation"].includes(saved.sort)) return blank;
+    return {
+      source: sourceFilters.includes(saved.source) ? saved.source : "all",
+      search: typeof saved.search === "string" ? saved.search : "",
+      window: saved.window, sort: saved.sort,
+    };
+  } catch { return blank; }
 }
 export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAsset) => void; notify: (message: string) => void }) {
   const { hypeUsd } = useHypePrice();
@@ -52,10 +46,12 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
     getNextPageParam: page => page.nextOffset ?? undefined,
     enabled: live && online,
     staleTime: 30_000,
-    refetchInterval: includesBoxa ? 30_000 : false,
+    refetchInterval: query => query.state.data?.pages[0]?.total === null ? 3_000 : includesBoxa ? 30_000 : false,
   });
   const assets = useMemo(() => {
-    const byAddress = new Map(catalog(live ? summaries ?? [] : store.tokens, hypeUsd).map(asset => [asset.id, asset]));
+    const byAddress = new Map(catalog(live ? summaries ?? [] : store.tokens, hypeUsd)
+      .filter(asset => launchpads.some(({ source }) => source === asset.source))
+      .map(asset => [asset.id, asset]));
     for (const page of (online && !boxa.isError ? boxa.data?.pages ?? [] : [])) {
       for (const token of page.items) {
         const asset = boxaMarketAsset(token, hypeUsd);
@@ -69,7 +65,7 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
   const matches = filterMarketSearch(assets, filters.search);
   const list = selectMarkets(matches, '', filters.source, filters.window, filters.sort), totals = marketTotals(list, filters.window);
   const period = filters.window + "h";
-  const boxaCount = online && !boxa.isError && search === filters.search.trim() ? boxa.data?.pages[0]?.total : undefined;
+  const boxaCount = online && !boxa.isError && search === filters.search.trim() ? boxa.data?.pages[0]?.total ?? undefined : undefined;
   const sourceCount = (source: string): number | undefined => {
     if (live && source === 'Boxa') return boxaCount;
     if (live && source === 'all') {
@@ -83,8 +79,9 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
     const count = sourceCount(source);
     return count === undefined ? '—' : n(count, 0);
   };
-  const loadingBoxa = live && includesBoxa && online && boxa.isPending;
-  const incomplete = live && includesBoxa && (boxa.isPending || boxa.isError || boxa.hasNextPage);
+  const checkingBoxa = boxa.isPending || boxa.data?.pages[0]?.total === null;
+  const loadingBoxa = live && includesBoxa && online && checkingBoxa && !boxa.isError;
+  const incomplete = live && includesBoxa && (checkingBoxa || boxa.isError || boxa.hasNextPage);
   const changeLabel = (value: number) => Number.isFinite(value) ? (value > 0 ? "+" : "") + n(value, 2) + "%" : "—";
   const [copiedId, setCopiedId] = useState("");
   useEffect(() => { if (!copiedId) return; const timer = setTimeout(() => setCopiedId(""), 1800); return () => clearTimeout(timer); }, [copiedId]);
@@ -94,8 +91,8 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
   }
   return <div className="markets-page">
     <div className="page-heading market-heading"><h1>{t("行情", "Markets")}</h1></div>
-    <dl className="market-overview"><div><dt>{search ? t("匹配代币", "Matching tokens") : t("已收录代币", "Listed tokens")}</dt><dd>{countLabel(filters.source)}</dd></div><div><dt>{period} {incomplete ? t("已加载成交额", "loaded volume") : t("成交额", "volume")}</dt><dd>{usdCompact(totals.volumeUsd)}</dd></div><div><dt>{period} {incomplete ? t("已加载成交笔数", "loaded transactions") : t("成交笔数", "transactions")}</dt><dd>{n(totals.trades, 0)}</dd></div><div><dt>{t("市场范围", "Coverage")}</dt><dd className="market-scope launchpad-logos"><LaunchpadLogos/></dd></div></dl>
-    <div className="market-controls"><div className="market-source-tabs" aria-label={t("发行来源", "Launch source")}>{["all", ...MARKET_SOURCES].map(source => <button key={source} aria-pressed={filters.source === source} className={filters.source === source ? "active" : ""} onClick={() => set({ source })}>{source === "all" ? t("全部", "All") : source}<small>{countLabel(source)}</small></button>)}</div>
+    <dl className="market-overview"><div><dt>{search ? t("匹配代币", "Matching tokens") : t("已收录代币", "Listed tokens")}</dt><dd>{countLabel(filters.source)}</dd></div><div><dt>{period} {incomplete ? t("已加载成交额", "loaded volume") : t("成交额", "volume")}</dt><dd>{loadingBoxa && !list.length ? "—" : usdCompact(totals.volumeUsd)}</dd></div><div><dt>{period} {incomplete ? t("已加载成交笔数", "loaded transactions") : t("成交笔数", "transactions")}</dt><dd>{loadingBoxa && !list.length ? "—" : n(totals.trades, 0)}</dd></div><div><dt>{t("市场范围", "Coverage")}</dt><dd className="market-scope launchpad-logos">{launchpads.map(({ source, logo }) => <img key={source} src={`/assets/launchpads/${logo}.png`} alt={source} title={source} width="32" height="32"/>)}</dd></div></dl>
+    <div className="market-controls"><div className="market-source-tabs" aria-label={t("发行来源", "Launch source")}>{sourceFilters.map(source => <button key={source} aria-pressed={filters.source === source} className={filters.source === source ? "active" : ""} onClick={() => set({ source })}>{source === "all" ? t("全部", "All") : source}<small>{countLabel(source)}</small></button>)}</div>
       <div className="market-tools"><label className="search market-search"><Search size={17}/><input aria-label={t("搜索名称、简称或合约地址", "Search name, symbol or contract")} placeholder={t("名称 / 简称 / 合约地址", "Name / symbol / contract")} value={filters.search} onChange={e => set({ search: e.target.value })}/>{filters.search && <button type="button" aria-label={t("清空搜索", "Clear search")} onClick={() => set({ search: "" })}><X size={14}/></button>}</label><div className="range market-period" aria-label={t("行情时间范围", "Market time range")}>{(["1", "6", "24"] as MarketWindow[]).map(window => <button key={window} className={window === filters.window ? "active" : ""} aria-pressed={window === filters.window} onClick={() => set({ window })}>{window}h</button>)}</div><SortMenu value={filters.sort} onChange={sort => set({ sort })} options={[{ value: "volume", label: t("成交额", "Volume") }, { value: "change", label: t("涨跌幅", "Change") }, { value: "liquidity", label: t("流动性", "Liquidity") }, { value: "new", label: t("上线时间", "Listed time") }, { value: "valuation", label: t("市值", "Market cap") }]}/></div>
     </div>
     <section className="market-table panel" aria-label={t("代币行情列表", "Token markets")}><div className="market-table-head" aria-hidden="true"><span>{t("代币 / 来源", "Token / source")}</span><span>{t("价格 / 市值", "Price / market cap")}</span><span>{period} {t("涨跌", "change")}</span><span>{period} {t("成交额", "volume")}</span><span>{t("双侧流动性", "Total liquidity")}</span><span>{t("买入 / 卖出", "Buys / sells")}</span><span>{t("持有者 / 上线", "Holders / listed")}</span><span>{t("交易状态", "Trading status")}</span></div>

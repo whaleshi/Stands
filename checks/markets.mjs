@@ -32,7 +32,7 @@ async function connect(){await page.locator('.wallet-button').click();await page
 try{
  await page.goto(url+'?page=markets',{waitUntil:'networkidle'});
  assert.deepEqual(await page.locator('.rail nav button').allTextContents(),['发现','行情','创建','平台币','个人中心']);
- assert.equal(await page.locator('.market-row').count(),14);
+ assert.equal(await page.locator('.market-row').count(),10);
  assert.match(await page.locator('.market-row').first().innerText(),/Orbit Club/);
  await page.locator('.market-source-tabs').getByRole('button',{name:/^Boxa/}).click();assert.equal(await page.locator('.market-row').count(),2);
  await page.locator('.market-period').getByRole('button',{name:'1h',exact:true}).click();assert.match(await page.locator('.market-overview').innerText(),/1h/);

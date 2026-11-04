@@ -17,7 +17,6 @@ export type MarketAsset = {
   createdAt: number; updatedAt: number; state: TradingState; venues: MarketVenue[];
   windows: Record<MarketWindow, WindowStats>; description: [string, string]; xUrl?: string; telegramUrl?: string; websiteUrl?: string;
 };
-export const MARKET_SOURCES: MarketSource[] = ["Stands", "Boxa", "ElysPump", "Kleos"];
 // Frontend reference snapshots. Live adapters must replace prices, histories,
 // balances and protocol metadata together before an external venue can trade.
 export const SNAPSHOT_AT = Date.parse("2026-11-03T04:30:00+08:00");

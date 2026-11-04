@@ -3,7 +3,7 @@ import { assetKey, type MarketAsset, type MarketWindow } from './market-catalog'
 import { bn, type BigNumber } from './number';
 
 import type { BoxaChartHistory, BoxaChartSpan, BoxaDirectoryToken, BoxaMarketTrade, BoxaMarketWindow } from '../../shared/boxa-directory';
-type BoxaDirectoryPage = { items: BoxaDirectoryToken[]; total: number; nextOffset: number | null };
+type BoxaDirectoryPage = { items: BoxaDirectoryToken[]; total: number | null; nextOffset: number | null };
 
 const order: Record<string, string> = { volume: 'volume', change: 'change', liquidity: 'liquidity', new: 'newest', valuation: 'mcap' };
 export const boxaDirectory = (search: string, sort: string, window: MarketWindow, offset: number, signal?: AbortSignal) =>
