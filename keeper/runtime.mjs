@@ -128,7 +128,11 @@ export class KeeperRuntime {
     this.store.set('schedule',next);this.store.audit('schedule.created',next,this.now());return next;
   }
   async choosePlan(block) {
-    const kinds=['realizeFees','flushPlatform','settle','autoBuyAndBurn'],last=this.store.get('lastTaskKind'),offset=last?kinds.indexOf(last)+1:0;
+    const last=this.store.get('lastTaskKind');
+    // Recheck buyback immediately after realization, while those proceeds are spendable.
+    // Start with fee housekeeping when there is no prior task in the database.
+    const kinds=last?['realizeFees','autoBuyAndBurn','flushPlatform','settle']:['realizeFees','flushPlatform','settle','autoBuyAndBurn'];
+    const offset=last?kinds.indexOf(last)+1:0;
     let flushTried=false;
     // Two flushes may run first to redeem pending assets and pay old/new operators.
     // Then expiry and automatic buyback get a turn even under continuous payee backlog.

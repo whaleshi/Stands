@@ -295,7 +295,24 @@ test('continuous new claims and payee backlog cannot starve flush, expiry or aut
  const kinds=[];for(let i=0;i<5;i++) {
   assert.equal((await f.runtime.runOnce()).state,'broadcast');const job=f.store.activeJob();kinds.push(job.kind);f.adapter.confirm(job);assert.equal((await f.runtime.runOnce()).state,'confirmed');f.adapter.trackedClaims=E;
  }
- assert.deepEqual(kinds,['realizeFees','flushPlatform','flushPlatform','settle','autoBuyAndBurn']);
+ assert.deepEqual(kinds,['realizeFees','autoBuyAndBurn','flushPlatform','flushPlatform','settle']);
+}));
+test('a due buyback can use newly realized fees before pending payouts run again',t=>run(t,async f=>{
+ f.adapter.trackedClaims=E;
+ f.adapter.auto.availableBudget=0n;
+ f.adapter.payees=[payee(1),payee(2)];
+ assert.equal((await f.runtime.runOnce()).state,'broadcast');
+ const realization=f.store.activeJob();
+ assert.equal(realization.kind,'realizeFees');
+ f.adapter.confirm(realization);
+ assert.equal((await f.runtime.runOnce()).state,'confirmed');
+ assert.equal((await f.runtime.runOnce()).state,'broadcast');
+ const buyback=f.store.activeJob();
+ assert.equal(buyback.kind,'autoBuyAndBurn');
+ f.adapter.confirm(buyback);
+ assert.equal((await f.runtime.runOnce()).state,'confirmed');
+ assert.equal((await f.runtime.runOnce()).state,'broadcast');
+ assert.equal(f.store.activeJob().kind,'flushPlatform');
 }));
 test('realization survives ambiguous broadcast restart and receipt reorg using the same signed bytes',t=>run(t,async f=>{
  f.adapter.trackedClaims=E;f.adapter.broadcastError='timeout';assert.equal((await f.runtime.runOnce()).state,'broadcast-unknown');const original=f.store.activeJob();assert.equal(original.kind,'realizeFees');f.store.close();
