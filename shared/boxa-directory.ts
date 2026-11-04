@@ -34,3 +34,15 @@ export type BoxaMarketTrade = {
   tokens: number;
   trader?: `0x${string}`;
 };
+
+export type BoxaCandle = {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volumeHype: number;
+};
+
+export type BoxaChartSpan = '6h' | '24h';
+export type BoxaChartHistory = { candles: BoxaCandle[]; observedAt: number; candleWidth: number };

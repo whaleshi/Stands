@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {lazy,Suspense,useEffect,useMemo,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {useWalletClient} from 'wagmi';
 import {erc20Abi,isAddress,multicall3Abi,type Address,type Hex} from 'viem';
@@ -11,7 +11,7 @@ import {useProduct} from '../../hooks/useProduct';
 import {standsClient} from '../../lib/stands-client';
 import {bn,BigNumber,formatCompactNumber} from '../../lib/number';
 import {boxaAdapter,approveBoxa,boxaTradeResult,inspectBoxaPool,parseBoxaAmount,quoteBoxa,submitBoxa,type BoxaPool,type BoxaQuote} from '../../lib/boxa';
-import {boxaDirectory, boxaMarketAsset} from '../../lib/boxa-directory';
+import {boxaCandles, boxaDirectory, boxaMarketAsset} from '../../lib/boxa-directory';
 import {assetValuation} from '../../lib/market-catalog';
 import {usdCompact, usdPrice} from '../../lib/market';
 import {short} from '../../lib/domain';
@@ -20,17 +20,45 @@ import {Artwork} from '../ui/icons';
 import {Fact} from '../ui/Fact';
 import TokenLinks from '../token/TokenLinks';
 import BrandState from '../ui/BrandState';
+import FeatureBoundary from '../ui/FeatureBoundary';
+import {Tray} from '../ui/Tray';
+import '../dialogs/onchain-dialog.css';
 import BoxaTrades from './BoxaTrades';
 import './boxa-trading.css';
 const show=(raw:bigint|undefined,decimals=18)=>raw===undefined?'—':formatCompactNumber(String(raw),{decimals});
-type BoxaTradingProps = { tokenAddress: string; onBack: () => void; backLabel: string };
+const PriceChart = lazy(() => import('../shared/PriceChart'));
+type BoxaTradingProps = { tokenAddress: string; theme: 'light' | 'dark'; onBack: () => void; backLabel: string };
 export default function BoxaTrading(props: BoxaTradingProps) {
   return runtime.mode === 'live' ? <LiveBoxaTrading {...props}/> : null;
 }
 
-function BoxaPrice({ data }: { data: BoxaDirectoryToken }) {
+function BoxaPrice({ data, theme }: { data: BoxaDirectoryToken; theme: BoxaTradingProps['theme'] }) {
   const { t, n } = useI18n();
-  const { hypeUsd } = useHypePrice();
+  const { hypeUsd, stale } = useHypePrice(true);
+  const [span, setSpan] = useState<'6h' | '24h'>('6h');
+  const [paused, setPaused] = useState(false);
+  const cache = useQueryClient();
+  const history = useQuery({
+    queryKey: ['boxa-candles', data.address.toLowerCase(), span],
+    queryFn: ({ signal }) => boxaCandles(data.address, span, signal),
+    staleTime: 15_000,
+    refetchInterval: paused ? false : 20_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const usdReady = bn(hypeUsd).isFinite();
+  const chart = useMemo(() => {
+    if (!history.data || !usdReady) return { candles: [], points: [], volumes: [] };
+    const toUsd = (value: number) => bn(value).times(hypeUsd).toNumber();
+    const candles = history.data.candles.map(({ time, open, high, low, close }) => ({
+      time, open: toUsd(open), high: toUsd(high), low: toUsd(low), close: toUsd(close),
+    }));
+    const points = candles.map(bar => ({ time: bar.time, value: bar.close }));
+    const last = points.at(-1);
+    if (last && history.data.observedAt > last.time) points.push({ time: history.data.observedAt, value: last.value });
+    const volumes = history.data.candles.map(bar => ({ time: bar.time, value: toUsd(bar.volumeHype) }));
+    return { candles, points, volumes };
+  }, [history.data, hypeUsd, usdReady]);
   const asset = boxaMarketAsset(data, hypeUsd);
   const stats = [
     { label: asset.valuation === 'MC' ? t('市值', 'Market cap') : 'FDV', value: assetValuation(asset), format: usdCompact },
@@ -39,41 +67,43 @@ function BoxaPrice({ data }: { data: BoxaDirectoryToken }) {
     { label: t('前 10 持仓', 'Top 10 hold'), value: asset.top10, format: (v: number) => n(v) + '%' },
     { label: t('流动性', 'Liquidity'), value: asset.liquidityUsd, format: usdCompact },
   ].filter(item => Number.isFinite(item.value));
-  const series = Array.isArray(data.sparkline) ? data.sparkline.filter(v => Number.isFinite(v) && v > 0).slice(-100) : [];
   const priceUsd = Number.isFinite(asset.priceUsd);
   const priceHype = typeof data.priceHype === 'number' && Number.isFinite(data.priceHype);
   const change = asset.windows['24'].change;
-  if (!priceUsd && !priceHype && !stats.length && series.length < 2 && !Number.isFinite(change)) return null;
-
-  const low = Math.min(...series), high = Math.max(...series);
-  const points = series.map((v, i) => {
-    const y = high === low ? 50 : 92 - (v - low) / (high - low) * 84;
-    return (i * 100 / (series.length - 1)) + ',' + y;
-  }).join(' ');
   return <section className="panel price-panel boxa-price-panel">
-    <div className="price-head"><div>
+    {(priceUsd || priceHype || Number.isFinite(change)) && <div className="price-head"><div>
       {(priceUsd || priceHype) && <><span className="muted">{t('价格', 'Price')} · {priceUsd ? 'USD' : 'HYPE'}</span>
         <div className="price">{priceUsd ? usdPrice(asset.priceUsd) : n(data.priceHype!, 10)}</div></>}
       {Number.isFinite(change) && <span className={change > 0 ? 'positive' : change < 0 ? 'negative' : 'muted'}>
         {change > 0 ? '+' : ''}{n(change)}% <span className="muted">24h</span>
       </span>}
-    </div></div>
+    </div></div>}
     {!!stats.length && <dl className="detail-market-stats">{stats.map(({ label, value, format }) =>
       <div key={label}><dt>{label}</dt><dd>{format(value)}</dd></div>
     )}</dl>}
-    {series.length > 1 && <figure className="boxa-price-trend">
-      <figcaption>{t('价格走势', 'Price trend')}</figcaption>
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 20H100 M0 50H100 M0 80H100" className="boxa-chart-grid" vectorEffect="non-scaling-stroke"/>
-        <polygon points={`0,100 ${points} 100,100`} className="boxa-chart-area"/>
-        <polyline points={points} className="boxa-chart-line" vectorEffect="non-scaling-stroke"/>
-      </svg>
-    </figure>}
+    <FeatureBoundary title={t('图表暂不可用', 'Chart unavailable')}>
+      <Suspense fallback={<BrandState compact kind="loading" title={t('加载图表', 'Loading chart')}/>}>
+        <PriceChart
+          theme={theme} base={asset.priceUsd} symbol={asset.symbol} buyTax={0} sellTax={0} createdAt={asset.createdAt}
+          loading={history.isPending || (!usdReady && !stale && !history.isError)}
+          loadError={(!history.data && history.isError) || (!usdReady && stale)}
+          onRetry={() => {
+            void history.refetch();
+            if (!usdReady) void cache.invalidateQueries({ queryKey: ['hype-usd'] });
+          }}
+          history={chart.points} candleHistory={chart.candles} volumeHistory={chart.volumes} candleWidth={history.data?.candleWidth}
+          empty={!chart.points.length} frozen defaultLine={false}
+          onRangeChange={seconds => setSpan(seconds === 86400 ? '24h' : '6h')} onPauseChange={setPaused}
+          contextLabel={`${asset.symbol} / HYPE · Boxa`}
+        />
+      </Suspense>
+    </FeatureBoundary>
   </section>;
 }
 
-function LiveBoxaTrading({ tokenAddress, onBack, backLabel }: BoxaTradingProps) {
+function LiveBoxaTrading({ tokenAddress, theme, onBack, backLabel }: BoxaTradingProps) {
   const { t } = useI18n();
+  const { address } = useProduct();
   const [shared, setShared] = useState(false);
   const token = isAddress(tokenAddress) ? tokenAddress : undefined;
   const directory = useQuery({
@@ -124,7 +154,7 @@ function LiveBoxaTrading({ tokenAddress, onBack, backLabel }: BoxaTradingProps) 
     {token && <TokenLinks contractFirst token={{ address: token, onchain: true, websiteUrl: data?.websiteUrl, xUrl: data?.xUrl, telegramUrl: data?.telegramUrl }}/>}
     <div className="detail-grid">
       <div className="detail-main">
-        {data && <BoxaPrice data={data}/>}
+        {data && <BoxaPrice data={data} theme={theme}/>}
         {pool.data?.ready && token && <BoxaTrades address={token} symbol={symbol}/>}
       </div>
       <aside className="detail-side">
@@ -133,7 +163,7 @@ function LiveBoxaTrading({ tokenAddress, onBack, backLabel }: BoxaTradingProps) 
           <BrandState compact kind="error" title={t('站内交易暂不可用', 'Trading unavailable')}/>
           {official && <a href={official} target="_blank" rel="noopener noreferrer">{t('在 Boxa 查看', 'View on Boxa')}</a>}
         </section>}
-        {pool.data && <BoxaTrade key={pool.data.token} pool={pool.data}/>}
+        {pool.data && <BoxaTrade key={`${pool.data.token}:${address.toLowerCase()}`} pool={pool.data}/>}
       </aside>
     </div>
   </div>;
@@ -141,10 +171,18 @@ function LiveBoxaTrading({ tokenAddress, onBack, backLabel }: BoxaTradingProps) 
 type Pending={hash:Hex;kind:'approve'|'trade';account:Address;quote?:Record<keyof BoxaQuote,string|boolean>};
 function BoxaTrade({pool}:{pool:BoxaPool}){
  const {t}=useI18n(),{address,wallet,wrongChain,online,connect}=useProduct(),{data:walletClient}=useWalletClient(),cache=useQueryClient();
- const [buy,setBuy]=useState(() => new URLSearchParams(location.search).get('side') !== 'sell'),[amount,setAmount]=useState(''),[slip,setSlip]=useState('1'),[requested,setRequested]=useState(0),[busy,setBusy]=useState(false),[issue,setIssue]=useState('');
+ const [buy,setBuy]=useState(() => new URLSearchParams(location.search).get('side') !== 'sell');
+ const [amount,setAmount]=useState(''),[slip,setSlip]=useState('1'),[busy,setBusy]=useState(false),[issue,setIssue]=useState('');
  const storageKey=['stands-boxa',boxaAdapter,pool.token,address].join(':');
- const [pending,setPending]=useState<Pending|null>(null);
- useEffect(()=>{try{const value=JSON.parse(localStorage.getItem(storageKey)||'null');setPending(value&&/^0x[0-9a-f]{64}$/i.test(value.hash)&&value.account.toLowerCase()===address.toLowerCase()?value:null);}catch{setPending(null)}},[storageKey,address]);
+ const [pending,setPending]=useState<Pending|null>(() => {
+  try {
+   const value = JSON.parse(localStorage.getItem(storageKey) || 'null');
+   return value && /^0x[0-9a-f]{64}$/i.test(value.hash) && value.account.toLowerCase() === address.toLowerCase() ? value : null;
+  } catch { return null; }
+ });
+ const [review,setReview]=useState(!!pending),[reviewQuote,setReviewQuote]=useState<BoxaQuote>();
+ const [result,setResult]=useState<{hash: Hex; actual?: ReturnType<typeof boxaTradeResult>; status: 'success' | 'approved' | 'reverted' | 'unverified'}>();
+ const [syncingApproval,setSyncingApproval]=useState(false);
  function save(value:Pending|null){setPending(value);try{if(value)localStorage.setItem(storageKey,JSON.stringify(value));else localStorage.removeItem(storageKey);}catch{}}
  const balance=useQuery({queryKey:['boxa-balance',pool.token,address],enabled:wallet&&online&&!wrongChain,refetchInterval:5000,staleTime:5000,queryFn:async()=>{
   const results=await standsClient.multicall({allowFailure:false,multicallAddress:MULTICALL3_ADDRESS,contracts:[{address:MULTICALL3_ADDRESS,abi:multicall3Abi,functionName:'getEthBalance',args:[address as Address]},{address:pool.token,abi:erc20Abi,functionName:'balanceOf',args:[address as Address]},{address:pool.token,abi:erc20Abi,functionName:'allowance',args:[address as Address,boxaAdapter]}]});
@@ -153,41 +191,119 @@ function BoxaTrade({pool}:{pool:BoxaPool}){
  let raw=0n,bps=0;try{raw=parseBoxaAmount(amount,buy?18:pool.decimals);bps=bn(slip).times(100).toNumber();}catch{}
  const ready=pool.enabled&&pool.authorized&&pool.ready;
  const needsApproval=!buy&&raw>0n&&balance.data!==undefined&&balance.data.allowance<raw;
- const quote=useQuery({queryKey:['boxa-quote',pool.token,address,buy,amount,slip,requested],enabled:requested>0&&ready&&wallet&&online&&!wrongChain&&raw>0n&&Number.isInteger(bps)&&bps>=10&&bps<=5000&&!needsApproval&&!pending,queryFn:()=>quoteBoxa(standsClient,pool,address as Address,buy,raw,bps)});
- const receipt=useQuery({queryKey:['boxa-receipt',pending?.hash],enabled:!!pending&&online,refetchInterval:query=>query.state.data?false:2000,queryFn:async()=>{try{return await standsClient.getTransactionReceipt({hash:pending!.hash});}catch(e){if((e as Error).name==='TransactionReceiptNotFoundError')return null;throw e;}}});
- useEffect(()=>{if(receipt.data){void cache.invalidateQueries({queryKey:['boxa-balance']});void cache.invalidateQueries({queryKey:['boxa-trades',pool.token.toLowerCase()]});void cache.invalidateQueries({queryKey:['wallet-token']});void cache.invalidateQueries({queryKey:['platform']});}},[receipt.data,cache,pool.token]);
- let confirmed=false;let actual:ReturnType<typeof boxaTradeResult>|undefined;
- if(receipt.data?.status==='success'&&pending){try{if(pending.kind==='trade'){const q=pending.quote!;actual=boxaTradeResult(receipt.data,{...q,token:q.token as Address,account:q.account as Address,poolId:q.poolId as Hex,buy:q.buy===true,input:BigInt(q.input),output:BigInt(q.output),minimum:BigInt(q.minimum),deadline:BigInt(q.deadline)});}confirmed=true;}catch{}}
- async function execute(approval=false){
-  if(!walletClient||busy||pending||wrongChain||!online)return;
-  setBusy(true);setIssue('');try{
-   const q=quote.data;if(!approval&&(!q||quote.isError))throw Error('quote');
-   const hash=approval?await approveBoxa(standsClient,walletClient,pool.token,address as Address,raw):await submitBoxa(standsClient,walletClient,q!);
-   save({hash,kind:approval?'approve':'trade',account:address as Address,...(!approval?{quote:Object.fromEntries(Object.entries(q!).map(([k,v])=>[k,typeof v==='bigint'?String(v):v])) as Pending['quote']}: {})});
-  }catch(e){setIssue((e as {shortMessage?:string}).shortMessage||t('操作未提交，请重新核对报价与钱包提示。','Not submitted. Review the quote and wallet.'));}finally{setBusy(false)}
- }
  const funds = buy ? balance.data?.hype : balance.data?.tokens;
  const insufficient = funds !== undefined && (buy ? raw >= funds : raw > funds);
+ const valid = raw > 0n && Number.isInteger(bps) && bps >= 10 && bps <= 5000;
+ const [debouncedInput,setDebouncedInput]=useState(0n);
+ useEffect(() => {
+  const timer = setTimeout(() => setDebouncedInput(raw), 500);
+  return () => clearTimeout(timer);
+ }, [raw]);
+ const canQuote = ready && wallet && online && !wrongChain && valid && raw === debouncedInput
+  && funds !== undefined && !insufficient && !needsApproval && !pending;
+ const quote=useQuery({
+  queryKey:['boxa-quote',pool.token,address,buy,amount,slip],
+  enabled:canQuote,
+  queryFn:()=>quoteBoxa(standsClient,pool,address as Address,buy,raw,bps),
+  refetchInterval: review ? false : 30_000,
+  refetchOnWindowFocus: false,
+  retry: false,
+ });
+ const receipt=useQuery({queryKey:['boxa-receipt',pending?.hash],enabled:!!pending&&online,refetchInterval:query=>query.state.data?false:2000,queryFn:async()=>{try{return await standsClient.getTransactionReceipt({hash:pending!.hash});}catch(e){if((e as Error).name==='TransactionReceiptNotFoundError')return null;throw e;}}});
+ useEffect(() => {
+  if (!pending || !receipt.data) return;
+  let outcome: NonNullable<typeof result> = { hash: pending.hash, status: 'reverted' };
+  if (receipt.data.status === 'success') {
+   outcome = { hash: pending.hash, status: pending.kind === 'approve' ? 'success' : 'unverified' };
+   if (pending.kind === 'trade' && pending.quote) {
+    const q = pending.quote;
+    try {
+     const actual = boxaTradeResult(receipt.data, { token: q.token as Address, account: q.account as Address,
+      poolId: q.poolId as Hex, buy: q.buy === true, input: BigInt(q.input), output: BigInt(q.output),
+      minimum: BigInt(q.minimum), deadline: BigInt(q.deadline) });
+     outcome = { hash: pending.hash, status: 'success', actual };
+    } catch { /* Keep the mined transaction visible when the trade event cannot be verified. */ }
+   }
+  }
+  setPending(null);
+  try { localStorage.removeItem(storageKey); } catch {}
+  const balanceRefresh = cache.invalidateQueries({queryKey:['boxa-balance',pool.token,address]});
+  if (pending.kind === 'trade') {
+   setResult(outcome);
+   setReviewQuote(undefined);
+   if (outcome.status !== 'reverted') setAmount('');
+   for (const key of [['boxa-trades',pool.token.toLowerCase()], ['wallet-token'], ['platform']]) {
+    void cache.invalidateQueries({queryKey:key});
+   }
+  } else if (outcome.status === 'reverted' || raw === 0n) {
+   if (outcome.status === 'success') outcome = { ...outcome, status: 'approved' };
+   setResult(outcome);
+  } else {
+   setSyncingApproval(true);
+   void balanceRefresh.finally(() => setSyncingApproval(false));
+  }
+ }, [receipt.data,pending,cache,storageKey,pool.token,address,raw]);
+ function closeReview() {
+  if (busy) return;
+  setReview(false);
+  setReviewQuote(undefined);
+  setResult(undefined);
+  setIssue('');
+ }
+ function openReview() {
+  setIssue('');
+  if (!pending) setResult(undefined);
+  setReviewQuote(quote.isError ? undefined : quote.data);
+  setReview(true);
+ }
+ async function execute() {
+  if (!walletClient || busy || pending || syncingApproval || wrongChain || !online || !valid || insufficient) return;
+  setBusy(true);
+  setIssue('');
+  try {
+   if (needsApproval) {
+    const hash = await approveBoxa(standsClient,walletClient,pool.token,address as Address,raw);
+    save({hash,kind:'approve',account:address as Address});
+    return;
+   }
+   const q = reviewQuote ?? quote.data;
+   if (!q || q.input !== raw || q.buy !== buy || q.account.toLowerCase() !== address.toLowerCase()) return;
+   const hash = await submitBoxa(standsClient,walletClient,q);
+   save({hash,kind:'trade',account:address as Address,quote:{
+    ...q,input:String(q.input),output:String(q.output),minimum:String(q.minimum),deadline:String(q.deadline),
+   }});
+  } catch (e) {
+   if ((e as Error).message === 'boxa-quote-expired') {
+    const updated = await quote.refetch();
+    setReviewQuote(updated.isError ? undefined : updated.data);
+    setIssue(t('原报价已过期，请核对新报价后再确认。','The quote expired. Review the updated quote before confirming.'));
+   } else {
+    setIssue((e as {shortMessage?:string}).shortMessage || t('操作未提交，请重新核对报价与钱包提示。','Not submitted. Review the quote and wallet.'));
+   }
+  } finally {
+   setBusy(false);
+  }
+ }
  const unit = buy ? 'HYPE' : pool.symbol;
  const receiveUnit = buy ? pool.symbol : 'HYPE';
  const receiveDecimals = buy ? pool.decimals : 18;
- const waiting = busy || !!pending;
- const valid = raw > 0n && Number.isInteger(bps) && bps >= 10 && bps <= 5000;
- const terminal = !!receipt.data;
- const receiptStatus = confirmed ? t('已确认', 'Confirmed')
-  : receipt.data?.status === 'reverted' ? t('链上执行失败', 'Transaction reverted')
-  : terminal ? t('交易已上链，成交详情暂无法核对', 'Mined. Trade details could not be verified')
-  : receipt.isError ? t('暂时无法读取回执，请刷新状态', 'Receipt unavailable. Refresh status')
-  : t('等待链上确认', 'Awaiting on-chain confirmation');
- return <section className="panel trade-panel boxa-verified">
+ const waiting = busy || !!pending || syncingApproval;
+ const activeQuote = canQuote && !quote.isError ? quote.data : undefined;
+ useEffect(() => {
+  if (review && !reviewQuote && activeQuote && !result) setReviewQuote(activeQuote);
+ }, [review, reviewQuote, activeQuote, result]);
+ const reviewed = reviewQuote ?? activeQuote;
+ const quoting = !needsApproval && valid && (quote.isFetching || raw !== debouncedInput);
+ const explorerLink = (hash: Hex) => <a className="wallet-address" href={`https://elyscan.fun/tx/${hash}`} target="_blank" rel="noopener noreferrer">{hash}</a>;
+ return <><section className="panel trade-panel boxa-verified">
   <div className="segmented trade-switch">
    {[true, false].map(value => <button type="button" key={String(value)} className={value === buy ? 'active' : ''}
-    aria-pressed={value === buy} disabled={waiting} onClick={() => {setBuy(value);setAmount('');setRequested(0);setIssue('');}}>
+    aria-pressed={value === buy} disabled={waiting} onClick={() => {setBuy(value);setAmount('');setIssue('');}}>
     {value ? t('买入', 'Buy') : t('卖出', 'Sell')}
    </button>)}
   </div>
   <div className="amount-label"><span>{t('支付数量', 'You pay')}</span>
-   {funds !== undefined && <span>{t('余额', 'Balance')} {show(funds, buy ? 18 : pool.decimals)} {unit}</span>}
+   <span>{t('余额', 'Balance')} {show(funds, buy ? 18 : pool.decimals)} {unit}</span>
   </div>
   <label className="amount-input"><input aria-label={t('交易数量', 'Trade amount')} inputMode="decimal"
    placeholder="0" value={amount} disabled={waiting} onChange={e => {setAmount(e.target.value);setIssue('');}}/><b>{unit}</b></label>
@@ -197,41 +313,55 @@ function BoxaTrade({pool}:{pool:BoxaPool}){
     {value}{buy ? ' HYPE' : '%'}
    </button>
   )}</div>
-  {quote.data && <dl className="facts">
-   <Fact label={t('预计收到', 'Estimated receive')}>{show(quote.data.output, receiveDecimals)} {receiveUnit}</Fact>
-   <Fact label={t('最低收到', 'Minimum receive')}>{show(quote.data.minimum, receiveDecimals)} {receiveUnit}</Fact>
-  </dl>}
+  <dl className="facts">
+   <Fact label={t('预计收到', 'Estimated receive')}>{show(activeQuote?.output, receiveDecimals)} {receiveUnit}</Fact>
+   <Fact label={t('最低收到', 'Minimum receive')}>{show(activeQuote?.minimum, receiveDecimals)} {receiveUnit}</Fact>
+   <Fact label={t('预计 Stands 服务费 · 1%', 'Estimated Stands fee · 1%')}>{show(activeQuote && (buy ? activeQuote.input / 100n : activeQuote.output / 99n))} HYPE</Fact>
+  </dl>
   <label className="slippage">{t('滑点容忍度', 'Slippage tolerance')}<span><input aria-label={t('滑点百分比', 'Slippage percentage')}
    type="number" min="0.1" max="50" step="0.1" value={slip} disabled={waiting} onChange={e => setSlip(e.target.value)}/>%</span></label>
   {!wallet || wrongChain
    ? <button type="button" className="primary wide" onClick={connect}>{wallet ? t('切换网络', 'Switch network') : t('连接钱包', 'Connect wallet')}</button>
-   : <button type="button" className="primary wide" disabled={!ready || waiting || !valid || !balance.data || insufficient || !online || quote.isFetching}
-      onClick={() => {
-       if (needsApproval) void execute(true);
-       else if (quote.data && !quote.isError) void execute();
-       else setRequested(value => value + 1);
-      }}>
-      {pending ? t('确认中…', 'Confirming…') : busy ? t('请在钱包确认', 'Confirm in wallet')
-       : needsApproval ? t('授权本次卖出数量', 'Approve this sell amount')
-       : quote.isFetching ? t('报价中…', 'Quoting…')
-       : quote.data && !quote.isError ? t('确认交易', 'Confirm trade') : t('获取报价', 'Get quote')}
+   : <button type="button" className="primary wide" disabled={busy || (!pending && (!ready || !valid || !balance.data || insufficient || !online || quoting || (!needsApproval && !activeQuote)))}
+      onClick={openReview}>
+      {pending ? t('查看交易进度', 'View transaction status') : quoting ? t('报价中…', 'Quoting…') : t('预览交易', 'Review trade')}
     </button>}
   <p className="micro">{t('Stands 服务费 1%，报价已计入 Boxa 协议费。', 'Stands service fee is 1%. Quotes include Boxa protocol fees.')}</p>
   {insufficient && <p className="field-error" role="alert">{t('余额不足，请预留 Gas。', 'Insufficient balance. Leave enough for gas.')}</p>}
-  {quote.isError && <p className="field-error" role="alert">{t('报价失败，请检查数量、授权和余额。', 'Quote failed. Check amount, allowance and balance.')}</p>}
-  {issue && <p className="field-error" role="alert">{issue}</p>}
-  {pending && <div className="boxa-receipt">
-   <div className="boxa-receipt-heading"><strong role="status">{receiptStatus}</strong>
-    <a href={`https://elyscan.fun/tx/${pending.hash}`} title={pending.hash} target="_blank" rel="noopener noreferrer">
-     {short(pending.hash)} <ArrowUpRight size={13}/>
-    </a>
-   </div>
-   {actual && <dl className="facts">
-    <Fact label={t('实际净到账', 'Actual net receive')}>{show(actual.buy ? actual.tokenAmount : actual.netHype, actual.buy ? pool.decimals : 18)} {actual.buy ? pool.symbol : 'HYPE'}</Fact>
-    <Fact label={t('实际 Stands 服务费', 'Actual Stands fee')}>{show(actual.serviceFee)} HYPE</Fact>
+  {quote.isError && canQuote && <p className="field-error" role="alert">{t('报价失败，请检查数量和余额。', 'Quote failed. Check amount and balance.')} <button type="button" className="text-button" onClick={() => void quote.refetch()}>{t('重试', 'Retry')}</button></p>}
+  {!review && result && <button type="button" className="text-button wide" onClick={() => setReview(true)}>{t('查看交易结果','View transaction result')}</button>}
+ </section>
+ {review && <Tray className="onchain-dialog" title={t('确认交易','Review trade')} onClose={closeReview}>
+  {result ? <>
+   <h3 role="status">{result.status === 'success' ? t('链上交易已确认','Transaction confirmed')
+    : result.status === 'approved' ? t('卖出授权已确认','Sell approval confirmed')
+    : result.status === 'reverted' ? t('链上执行失败','Transaction reverted')
+    : t('交易已上链，成交详情暂无法核对','Mined. Trade details could not be verified')}</h3>
+   {explorerLink(result.hash)}
+   {result.actual && <dl className="facts dialog-facts">
+    <Fact label={t('实际净到账','Actual net receive')}>{show(result.actual.buy ? result.actual.tokenAmount : result.actual.netHype, result.actual.buy ? pool.decimals : 18)} {result.actual.buy ? pool.symbol : 'HYPE'}</Fact>
+    <Fact label={t('实际 Stands 服务费','Actual Stands fee')}>{show(result.actual.serviceFee)} HYPE</Fact>
    </dl>}
-   {terminal ? <button type="button" className="secondary" onClick={() => {save(null);setRequested(0);if(pending.kind === 'trade')setAmount('');}}>{t('完成', 'Done')}</button>
-    : <button type="button" className="text-button" onClick={() => void receipt.refetch()}>{t('刷新状态', 'Refresh status')}</button>}
-  </div>}
- </section>;
+   <button type="button" className="primary wide" onClick={closeReview}>{t('完成','Done')}</button>
+  </> : pending ? <>
+   <h3 role="status">{pending.kind === 'approve' ? t('等待授权确认','Waiting for approval') : t('等待链上确认','Awaiting on-chain confirmation')}</h3>
+   {explorerLink(pending.hash)}
+   {receipt.isError && <p className="field-error" role="alert">{t('暂时无法读取回执，请刷新状态。','Receipt unavailable. Refresh status.')}</p>}
+   <button type="button" className="secondary wide" onClick={() => void receipt.refetch()}>{t('刷新状态','Refresh status')}</button>
+  </> : <>
+   <dl className="facts dialog-facts">
+    <Fact label={t('钱包','Wallet')}>{address}</Fact>
+    <Fact label={t('代币','Token')}>{pool.symbol}</Fact>
+    <Fact label={t('支付','Pay')}>{show(raw,buy ? 18 : pool.decimals)} {unit}</Fact>
+    {reviewed && <Fact label={t('最低收到','Minimum received')}>{show(reviewed.minimum,receiveDecimals)} {receiveUnit}</Fact>}
+   </dl>
+   {needsApproval && !syncingApproval && <p className="action-note">{t('卖出前需授权本次交易数量，授权确认后会更新报价。','Approve this sell amount to get a quote.')}</p>}
+   {issue && <p className="field-error" role="alert">{issue}</p>}
+   {quote.isError && !needsApproval && !reviewed && <button type="button" className="secondary wide" onClick={() => void quote.refetch()}>{t('重新报价','Refresh quote')}</button>}
+   <button type="button" className="primary wide" disabled={busy || syncingApproval || !online || wrongChain || !walletClient || (!needsApproval && !reviewed)} onClick={() => void execute()}>
+    {busy ? t('等待钱包确认…','Waiting for wallet…') : syncingApproval ? t('正在同步授权…','Syncing approval…') : needsApproval ? t('授权本次卖出数量','Approve this sell amount')
+     : !reviewed ? t('报价中…','Quoting…') : t('确认并发送交易','Confirm and send transaction')}
+   </button>
+  </>}
+ </Tray>}</>;
 }

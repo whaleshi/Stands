@@ -25,8 +25,11 @@ export default function PriceChart({
   history,
   volumeHistory,
   candleHistory,
+  candleWidth = 120,
   frozen = false,
   contextLabel,
+  onRangeChange,
+  onPauseChange,
 }: {
   base: number;
   symbol: string;
@@ -43,8 +46,11 @@ export default function PriceChart({
   history?: { time: number; value: number }[];
   volumeHistory?: { time: number; value: number }[];
   candleHistory?:{time:number;open:number;high:number;low:number;close:number}[];
+  candleWidth?: number;
   frozen?: boolean;
   contextLabel?: string;
+  onRangeChange?: (seconds: number) => void;
+  onPauseChange?: (paused: boolean) => void;
 }) {
   // Scale tiny USD prices for chart geometry; every visible value converts back to USD.
   const chartBase = bn(base).times(1e9).toNumber();
@@ -89,8 +95,8 @@ export default function PriceChart({
     return () => clearInterval(id);
   }, [paused, reduced, empty, chartBase, frozen]);
   useEffect(()=>{
-    if(history&&!paused)setPoints(history.map(point=>({time:point.time+historyOffset,value:bn(point.value).times(1e9).toNumber()})));
-  },[history,historyOffset,paused]);
+    if(history&&(!paused||onPauseChange))setPoints(history.map(point=>({time:point.time+historyOffset,value:bn(point.value).times(1e9).toNumber()})));
+  },[history,historyOffset,paused,onPauseChange]);
   const candles = useMemo(() => {
     if(candleHistory)return candleHistory.map(bar=>({...bar,time:bar.time+historyOffset,open:bn(bar.open).times(1e9).toNumber(),high:bn(bar.high).times(1e9).toNumber(),low:bn(bar.low).times(1e9).toNumber(),close:bn(bar.close).times(1e9).toNumber()}));
     const bars = new Map<
@@ -148,7 +154,7 @@ export default function PriceChart({
           <button
             aria-label={paused ? t("恢复行情", "Resume chart") : t("暂停行情", "Pause chart")}
             aria-pressed={paused}
-            onClick={() => setPaused(!paused)}
+            onClick={() => { setPaused(!paused); onPauseChange?.(!paused); }}
           >
             <MorphIcon shape={paused ? "play" : "pause"} size={17} />
           </button>
@@ -169,7 +175,7 @@ export default function PriceChart({
           lineValue={value}
           candles={empty ? [] : candles.slice(0, -1)}
           liveCandle={empty ? undefined : live}
-          candleWidth={120}
+          candleWidth={candleWidth}
           window={window}
           showValue={false}
           grid={true}
@@ -194,7 +200,7 @@ export default function PriceChart({
           </div>
         )}
       </div>
-      {!!visibleVolumes.length && !empty && !loading && !loadError && <div className="chart-volume-history"><div><span>{t("成交量 · USD", "Volume · USD")}</span><b>{usdCompact(sum(visibleVolumes.map(point=>point.value)))}</b></div><svg viewBox="0 0 600 44" preserveAspectRatio="none" role="img" aria-label={t("当前图表区间成交量", "Volume in the chart window")}>{visibleVolumes.map(point => <rect key={point.time} x={(point.time-volumeLeft)/window*600} y={44 - point.value / maxVolume * 40} width={Math.max(.5,120/window*600*.65)} height={point.value / maxVolume * 40}/>)}</svg></div>}
+      {!!visibleVolumes.length && !empty && !loading && !loadError && <div className="chart-volume-history"><div><span>{t("成交量 · USD", "Volume · USD")}</span><b>{usdCompact(sum(visibleVolumes.map(point=>point.value)))}</b></div><svg viewBox="0 0 600 44" preserveAspectRatio="none" role="img" aria-label={t("当前图表区间成交量", "Volume in the chart window")}>{visibleVolumes.map(point => <rect key={point.time} x={(point.time-volumeLeft)/window*600} y={44 - point.value / maxVolume * 40} width={Math.max(.5,candleWidth/window*600*.65)} height={point.value / maxVolume * 40}/>)}</svg></div>}
       <div className="chart-bottom">
         <span className="chart-status">
           <i className={paused ? "dot paused" : "dot"} />
@@ -209,8 +215,9 @@ export default function PriceChart({
           ].map(([sec, label]) => (
             <button
               key={sec}
-              onClick={() => setWindow(Number(sec))}
+              onClick={() => { setWindow(Number(sec)); onRangeChange?.(Number(sec)); }}
               className={window === sec ? "active" : ""}
+              aria-pressed={window === sec}
             >
               {label}
             </button>

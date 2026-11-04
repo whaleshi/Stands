@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isAddress, padHex, toEventSelector, zeroAddress, type Address } from 'viem';
 import { MULTICALL3_ADDRESS } from '../src/config/multicall';
 import { BOXA, boxaAdapter, boxaHypeAbi, inspectBoxaPool, verifyBoxa } from '../src/lib/boxa';
-import type { BoxaDirectoryToken, BoxaMarketTrade } from '../shared/boxa-directory';
+import type { BoxaCandle, BoxaChartHistory, BoxaChartSpan, BoxaDirectoryToken, BoxaMarketTrade } from '../shared/boxa-directory';
 import { abis, stands } from '../src/lib/contracts';
 import { normalizeProjectLink, type ProjectLinkKind } from '../src/lib/project-links';
 import { getServerRpc } from './rpc';
@@ -208,23 +208,76 @@ async function loadRecentTrades(address: Address): Promise<BoxaMarketTrade[] | n
   return checked.filter((row): row is BoxaMarketTrade => row !== null).sort((a, b) => b.at - a.at || b.logIndex - a.logIndex);
 }
 
-function getRecentTrades(address: Address) {
-  const existing = recentTrades.get(address);
+function cachedHistory<Key, Value>(
+  cache: Map<Key, { expires: number; result: Promise<Value> }>, key: Key, load: () => Promise<Value>,
+) {
+  const existing = cache.get(key);
   if (existing && existing.expires > Date.now()) return existing.result;
-  if (recentTrades.size >= 128) recentTrades.delete(recentTrades.keys().next().value!);
-  const result = loadRecentTrades(address);
+  if (cache.size >= 128) cache.delete(cache.keys().next().value!);
+  const result = load();
   const entry = { expires: Infinity, result };
-  recentTrades.set(address, entry);
+  cache.set(key, entry);
   void result.then(
     () => { entry.expires = Date.now() + 15_000; },
-    () => { if (recentTrades.get(address) === entry) recentTrades.delete(address); },
+    () => { if (cache.get(key) === entry) cache.delete(key); },
   );
   return result;
 }
 
+const chartCache = new Map<string, { expires: number; result: Promise<BoxaChartHistory | null> }>();
+
+async function loadCandles(address: Address, span: BoxaChartSpan): Promise<BoxaChartHistory | null> {
+  const [[market], metadata] = await Promise.all([loadTradable(address), loadTokenMetadata(address)]);
+  if (!market?.pool) return null;
+  if (typeof metadata?.pool !== 'string' || metadata.pool.toLowerCase() !== market.pool.toLowerCase()) {
+    throw new Error('Boxa primary market does not match the verified pool');
+  }
+  const day = span === '24h';
+  const interval = day ? '5m' : '1m';
+  const candleWidth = day ? 300 : 120;
+  const now = Math.floor(Date.now() / 1000);
+  const since = Math.floor((now - (day ? 86400 : 21600)) / candleWidth) * candleWidth;
+  const response = await fetch(`https://boxa.club/api/markets/${address}/candles?interval=${interval}&since=${since}`, {
+    headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error('Boxa candle index unavailable');
+  const body = await response.json() as {
+    chainId?: unknown; token?: { address?: unknown }; candleMetric?: unknown; interval?: unknown;
+    observedAt?: unknown; candles?: unknown;
+  } | null;
+  const observedAt = typeof body?.observedAt === 'string' ? Math.floor(Date.parse(body.observedAt) / 1000) : NaN;
+  if (body?.chainId !== 99901 || typeof body.token?.address !== 'string' || body.token.address.toLowerCase() !== address
+    || body?.candleMetric !== 'priceHype' || body?.interval !== interval || !Number.isFinite(observedAt)
+    || !Array.isArray(body?.candles) || body.candles.length > 400) throw new Error('Invalid Boxa candle index');
+
+  const bars = new Map<number, BoxaCandle>();
+  for (const bar of body.candles as BoxaCandle[]) {
+    if (!bar || !Number.isSafeInteger(bar.time) || bar.time < since || bar.time > observedAt
+      || bar.time % (day ? 300 : 60) !== 0
+      || ![bar.open, bar.high, bar.low, bar.close].every(value => Number.isFinite(value) && value > 0)
+      || bar.low > Math.min(bar.open, bar.close) || bar.high < Math.max(bar.open, bar.close)
+      || !Number.isFinite(bar.volumeHype) || bar.volumeHype < 0) continue;
+    bars.set(bar.time, { time: bar.time, open: bar.open, high: bar.high, low: bar.low, close: bar.close, volumeHype: bar.volumeHype });
+  }
+  const buckets = new Map<number, BoxaCandle>();
+  for (const bar of [...bars.values()].sort((a, b) => a.time - b.time)) {
+    const time = Math.floor(bar.time / candleWidth) * candleWidth;
+    const previous = buckets.get(time);
+    if (previous) {
+      previous.high = Math.max(previous.high, bar.high);
+      previous.low = Math.min(previous.low, bar.low);
+      previous.close = bar.close;
+      previous.volumeHype += bar.volumeHype;
+    } else {
+      buckets.set(time, { ...bar, time });
+    }
+  }
+  return { candles: [...buckets.values()], candleWidth, observedAt };
+}
+
 export async function handleBoxaDirectory(req: IncomingMessage, res: ServerResponse, url: URL) {
-  const tradesPath = url.pathname.match(/^\/api\/markets\/boxa\/(0x[0-9a-f]{40})\/trades$/i);
-  if (url.pathname !== path && !tradesPath) return false;
+  const historyPath = url.pathname.match(/^\/api\/markets\/boxa\/(0x[0-9a-f]{40})\/(trades|candles)$/i);
+  if (url.pathname !== path && !historyPath) return false;
   const send = (status: number, body: unknown) => {
     res.writeHead(status, {
       'Content-Type': 'application/json; charset=utf-8',
@@ -238,14 +291,23 @@ export async function handleBoxaDirectory(req: IncomingMessage, res: ServerRespo
     send(405, { success: false, error: { code: 'methodNotAllowed' } });
     return true;
   }
-  if (tradesPath) {
+  if (historyPath) {
+    const address = historyPath[1].toLowerCase() as Address;
+    const candles = historyPath[2].toLowerCase() === 'candles';
+    const span = url.searchParams.get('span') ?? '6h';
+    if (candles && span !== '6h' && span !== '24h') {
+      send(400, { success: false, error: { code: 'invalidMarketQuery' } });
+      return true;
+    }
     try {
-      const trades = await getRecentTrades(tradesPath[1].toLowerCase() as Address);
-      if (trades === null) send(404, { success: false, error: { code: 'boxaPoolUnavailable' } });
-      else send(200, { success: true, data: { items: trades } });
+      const data = candles
+        ? await cachedHistory(chartCache, `${address}:${span}`, () => loadCandles(address, span as BoxaChartSpan))
+        : await cachedHistory(recentTrades, address, () => loadRecentTrades(address)).then(items => items && { items });
+      if (data === null) send(404, { success: false, error: { code: 'boxaPoolUnavailable' } });
+      else send(200, { success: true, data });
     } catch (error) {
-      console.warn('Boxa trade history failed:', error instanceof Error ? error.message.split('\n')[0] : 'unknown');
-      send(502, { success: false, error: { code: 'boxaTradesUnavailable' } });
+      console.warn('Boxa market history failed:', error instanceof Error ? error.message.split('\n')[0] : 'unknown');
+      send(502, { success: false, error: { code: candles ? 'boxaCandlesUnavailable' : 'boxaTradesUnavailable' } });
     }
     return true;
   }

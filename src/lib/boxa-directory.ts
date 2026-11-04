@@ -2,7 +2,7 @@ import { request } from './api';
 import { assetKey, type MarketAsset, type MarketWindow } from './market-catalog';
 import { bn, type BigNumber } from './number';
 
-import type { BoxaDirectoryToken, BoxaMarketTrade, BoxaMarketWindow } from '../../shared/boxa-directory';
+import type { BoxaChartHistory, BoxaChartSpan, BoxaDirectoryToken, BoxaMarketTrade, BoxaMarketWindow } from '../../shared/boxa-directory';
 type BoxaDirectoryPage = { items: BoxaDirectoryToken[]; total: number; nextOffset: number | null };
 
 const order: Record<string, string> = { volume: 'volume', change: 'change', liquidity: 'liquidity', new: 'newest', valuation: 'mcap' };
@@ -13,6 +13,10 @@ export const boxaDirectory = (search: string, sort: string, window: MarketWindow
 
 export function boxaTrades(address: string, signal?: AbortSignal) {
   return request<{ items: BoxaMarketTrade[] }>(`/api/markets/boxa/${address}/trades`, { signal, timeoutMs: 35_000 });
+}
+
+export function boxaCandles(address: string, span: BoxaChartSpan, signal?: AbortSignal) {
+  return request<BoxaChartHistory>(`/api/markets/boxa/${address}/candles?span=${span}`, { signal, timeoutMs: 35_000 });
 }
 
 const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : NaN;
