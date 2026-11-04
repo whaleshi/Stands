@@ -32,9 +32,12 @@ test('PostgreSQL indexing: atomic batches, idempotence, reorg rollback, locking,
     getChainId: async () => 123,
     getBlockNumber: async () => 13n,
     getBlock: async ({ blockNumber }: { blockNumber: bigint }) => ({ number: blockNumber, hash: blockHash(Number(blockNumber)), parentHash: blockHash(Number(blockNumber) - 1) }),
-    getLogs: async ({ blockHash: currentHash }: { blockHash: Hash }) => {
-      if (fail && currentHash === hash(11)) throw new Error('simulated RPC failure');
-      return [{ transactionHash: hash(Number(BigInt(currentHash)) + 1000), logIndex: 0, address: d.addresses[0], data: '0x', topics: encodeEventTopics({ abi: d.abi, eventName: 'Created', args: { id: 1n } }) }];
+    getLogs: async ({fromBlock,toBlock}:{fromBlock:bigint;toBlock:bigint}) => {
+      if(fail)throw new Error('simulated RPC failure');
+      return Array.from({length:Number(toBlock-fromBlock+1n)},(_,i)=>{
+        const number=Number(fromBlock)+i;
+        return {blockNumber:BigInt(number),blockHash:blockHash(number),transactionHash:hash(number+1000),logIndex:0,address:d.addresses[0],data:'0x',topics:encodeEventTopics({abi:d.abi,eventName:'Created',args:{id:1n}})};
+      });
     },
   } as unknown as Parameters<typeof indexOnce>[4];
   fail = true;
@@ -73,6 +76,23 @@ test('PostgreSQL indexing: atomic batches, idempotence, reorg rollback, locking,
     mismatch=false;await indexOnce(pool,dynamic,1,100,rangeRpc);
     const logs=await pool.query('SELECT event_name,args FROM stands_events WHERE deployment_id=$1 ORDER BY log_index',[dynamic.deploymentId]);
     assert.deepEqual(logs.rows.map(v=>v.event_name),['Transfer','LaunchCreated']);assert.equal(logs.rows[1].args.targetXId,'1234567890123456789');
+  });
+  await t.test('large empty batches retain sparse rollback checkpoints and discover replacement-fork events',async()=>{
+    const sparse:Deployment={...d,deploymentId:'sparse-test',startBlock:'1000'};
+    let replacement=false,headerReads=0;
+    const sparseHash=(n:number)=>hash(n+(replacement&&n>=1500?100000:0));
+    const sparseRpc={getChainId:async()=>123,getBlockNumber:async()=>3010n,
+      getBlock:async({blockNumber}:{blockNumber:bigint})=>{headerReads++;const n=Number(blockNumber);return {number:blockNumber,hash:sparseHash(n),parentHash:sparseHash(n-1),timestamp:blockNumber};},
+      getLogs:async({fromBlock,toBlock}:{fromBlock:bigint;toBlock:bigint})=>replacement&&fromBlock<=1500n&&toBlock>=1500n?[{address:sparse.addresses[0],blockNumber:1500n,blockHash:sparseHash(1500),transactionHash:hash(150000),logIndex:0,data:'0x',topics:encodeEventTopics({abi:d.abi,eventName:'Created',args:{id:1n}})}]:[],
+    } as unknown as Parameters<typeof indexOnce>[4];
+    await indexOnce(pool,sparse,1,1000,sparseRpc);
+    assert.ok(headerReads<=6,'1000 empty blocks use at most six header requests including commit verification');
+    await indexOnce(pool,sparse,1,1000,sparseRpc);
+    assert.equal((await pool.query('SELECT min(block_number)::text AS n FROM stands_blocks WHERE deployment_id=$1',[sparse.deploymentId])).rows[0].n,'999');
+    replacement=true;await indexOnce(pool,sparse,1,1000,sparseRpc);
+    const events=(await pool.query('SELECT block_hash FROM stands_events WHERE deployment_id=$1',[sparse.deploymentId])).rows;
+    assert.deepEqual(events.map(e=>e.block_hash),[sparseHash(1500)]);
+    assert.equal((await pool.query('SELECT block_number::text AS n FROM stands_cursors WHERE deployment_id=$1',[sparse.deploymentId])).rows[0].n,'2000');
   });
   const server = createApi(pool, d); server.listen(0, '127.0.0.1'); await once(server, 'listening'); t.after(() => server.close());
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;

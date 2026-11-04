@@ -4,7 +4,7 @@ import { createPool } from '../server/db';
 import { createRpc, indexOnce } from './engine';
 const deployment = loadDeployment(), pool = createPool();
 const confirmations = integer(process.env.INDEXER_CONFIRMATIONS, 6, 1);
-const chunk = integer(process.env.INDEXER_BLOCK_CHUNK, 100, 1);
+const chunk = integer(process.env.INDEXER_BLOCK_CHUNK, 1000, 1);
 const interval = integer(process.env.INDEXER_POLL_INTERVAL_MS, 2000, 100);
 const rpc = createRpc(deployment);
 let failures = 0;
@@ -13,11 +13,12 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { stopping 
 try {
   do {
     try {
+      const started=Date.now();
       const progress = await indexOnce(pool, deployment, confirmations, chunk, rpc);
       failures = 0;
-      console.log(JSON.stringify({ deploymentId: deployment.deploymentId, ...progress }));
+      console.log(JSON.stringify({ deploymentId: deployment.deploymentId, ...progress, cycleMs:Date.now()-started }));
       if (process.argv.includes('--once')) break;
-      await setTimeout(interval);
+      await setTimeout(progress.caughtUp?interval:50);
     } catch (error) {
       console.error('Index batch failed:', error instanceof Error ? error.message.replace(/https?:\/\/\S+/g, '[RPC]') : 'unknown');
       if (process.argv.includes('--once')) throw error;

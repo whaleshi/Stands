@@ -1,3 +1,4 @@
+import {scanCanonicalRange} from '../shared/canonical-range.mjs';
 import { randomInt, randomUUID } from 'node:crypto';
 import { keccak256, stringToHex } from 'viem';
 import { networkPolicy } from './network.mjs';
@@ -101,25 +102,16 @@ export class KeeperRuntime {
     const from=cursor==null?this.startBlock:cursor+1;
     const to=Math.min(asNumber(head.number)-this.confirmations,from+this.maxScan-1);
     if(to<from)return;
-    // Anchor before reading logs, including empty ranges, so a fork cannot silently
-    // replace their blocks before the header pass and hide newly canonical events.
-    const anchor=await this.adapter.getBlock(to),anchorHash=anchor?.hash;
-    if(!anchor || Number(anchor.number)!==to)throw new Error('Chain changed before indexing');
-    const [events,income]=await Promise.all([this.adapter.getLaunchEvents(from,to),this.adapter.getIncomeEvents?.(from,to)??[]]);
-    const blocks=[];
-    let previous=from>this.startBlock?this.store.block(from-1):null;
-    // Bound RPC concurrency while retaining ordered parent-hash validation.
-    for(let first=from;first<=to;first+=8) {
-      const batch=await Promise.all(Array.from({length:Math.min(8,to-first+1)},(_,i)=>this.adapter.getBlock(first+i)));
-      for(let i=0;i<batch.length;i++) {
-        const b=batch[i];
-        if(!b || Number(b.number)!==first+i || (previous && b.parentHash!==previous.hash)) throw new Error('Chain changed during indexing');
-        blocks.push(b);previous=b;
-      }
-    }
-    const again=await this.adapter.getBlock(to);
-    if(blocks.at(-1).hash!==anchorHash || again?.hash!==anchorHash)throw new Error('Chain changed before index commit');
-    for(const e of [...events,...income]){const b=blocks.find(x=>Number(x.number)===Number(e.blockNumber));if(!b||e.blockHash!==b.hash)throw new Error('Noncanonical indexed log');}
+    let events,income;
+    const previous=from>this.startBlock?this.store.block(from-1):null;
+    const {blocks}=await scanCanonicalRange({
+      from,to,previous,readBlock:number=>this.adapter.getBlock(Number(number)),
+      readLogs:async()=>{
+        [events,income]=await Promise.all([this.adapter.getLaunchEvents(from,to),this.adapter.getIncomeEvents?.(from,to)??[]]);
+        return [...events,...income];
+      },
+      concurrency:8,
+    });
     // Accrual and actual payment are separate canonical projections. A legitimate claim-only
     // swap may have no native cash or PlatformPaid in this transaction.
     this.store.transaction(() => {for(const b of blocks)this.store.putBlock(b);for(const e of events)this.store.putLaunch(e);for(const e of income)this.store.putIncome(e);this.store.set('cursor',to);});

@@ -20,7 +20,7 @@ const accessAbi=[{type:'function',name:'keeper',stateMutability:'view',inputs:[]
 const expected=await adapter.public.readContract({address:c.addresses.access,abi:accessAbi,functionName:'keeper'});
 if(expected.toLowerCase()!==account.address.toLowerCase())throw Error('KEEPER_PRIVATE_KEY does not match Access.keeper()');
 if(/keeper-(v2|platform-fees)-99901\.sqlite$/.test(c.database))throw Error('Universal V4 requires a separate Keeper database; set KEEPER_DATABASE_PATH to keeper-universal-v4-99901.sqlite');
-const store=new KeeperStore(c.database),runtime=new KeeperRuntime({store,adapter,executeLocal:process.env.KEEPER_EXECUTE==='true',network:c.network,chainId:c.chainId,confirmations:c.confirmations,startBlock:c.startBlock,activationBlock:c.activationBlock,minGasBalance:c.minGasBalance});
+const store=new KeeperStore(c.database),runtime=new KeeperRuntime({store,adapter,executeLocal:process.env.KEEPER_EXECUTE==='true',network:c.network,chainId:c.chainId,maxScan:Number(process.env.KEEPER_BLOCK_CHUNK||1000),confirmations:c.confirmations,startBlock:c.startBlock,activationBlock:c.activationBlock,minGasBalance:c.minGasBalance});
 console.log(JSON.stringify({state:'started',executionEnabled:process.env.KEEPER_EXECUTE==='true',address:account.address,chainId:c.chainId,startBlock:c.startBlock}));
 let stopping=false;
 for(const s of ['SIGINT','SIGTERM'])process.on(s,()=>{stopping=true;});

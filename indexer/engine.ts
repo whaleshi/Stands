@@ -1,3 +1,4 @@
+import {scanCanonicalRange} from '../shared/canonical-range.mjs';
 import {isStandsDeployment} from '../server/config';
 import {processReadModel,rebuildReadModel} from './processor';
 import {createStandsClient} from '../src/lib/stands-client';
@@ -71,20 +72,12 @@ export async function indexOnce(pool: Pool, d: Deployment, confirmations: number
     const from = previous ? BigInt(previous.block_number) + 1n : BigInt(d.startBlock);
     if (from > safe) return { caughtUp: true, indexedBlock: previous?.block_number ?? null };
     const end = from + BigInt(chunk) - 1n < safe ? from + BigInt(chunk) - 1n : safe;
-    // Pin the complete header chain first; verify every range log against these hashes.
-    const blocks: Awaited<ReturnType<typeof rpc.getBlock>>[] = [];
-    for (let number = from; number <= end; number += 4n) {
-      const length = Number(end-number+1n < 4n ? end-number+1n : 4n);
-      const batch = await Promise.all(Array.from({length},(_,i)=>rpc.getBlock({blockNumber:number+BigInt(i)})));
-      for (const block of batch) {
-        const parent = blocks.at(-1)?.hash ?? previous?.block_hash;
-        if (!block.hash || (parent && block.parentHash !== parent)) throw new Error('Chain changed during indexing; retry');
-        blocks.push(block);
-      }
-    }
-    let rangeLogs: Awaited<ReturnType<typeof rpc.getLogs>> | undefined;
-    if (d.factoryAddress) {
-      rangeLogs = await rpc.getLogs({address:d.addresses,fromBlock:from,toBlock:end});
+    const {blocks,logs:rangeLogs,endBlock:last}=await scanCanonicalRange({
+      from,to:end,previous:previous?{hash:previous.block_hash}:null,
+      readBlock:number=>rpc.getBlock({blockNumber:number}),
+      readLogs:async()=>{
+      let rangeLogs=await rpc.getLogs({address:d.addresses,fromBlock:from,toBlock:end});
+      if(!d.factoryAddress)return rangeLogs;
       const discovered = new Set<string>();
       const poolIds = new Set<string>();
       const known = await db.query("SELECT args FROM stands_events WHERE deployment_id=$1 AND address=$2 AND event_name='LaunchCreated'",[d.deploymentId,d.factoryAddress.toLowerCase()]);
@@ -108,13 +101,13 @@ export async function indexOnce(pool: Pool, d: Deployment, confirmations: number
       const dynamic=[...discovered].filter(a=>!core.has(a)) as Address[];
       // Scan newly discovered addresses over the entire batch, including mint logs before LaunchCreated.
       for(let i=0;i<dynamic.length;i+=100)rangeLogs.push(...await rpc.getLogs({address:dynamic.slice(i,i+100),fromBlock:from,toBlock:end}));
-      const hashes=new Map(blocks.map(b=>[b.number!.toString(),b.hash]));
-      for(const log of rangeLogs)if(log.blockNumber===null||hashes.get(log.blockNumber.toString())!==log.blockHash)throw new Error('Logs do not match pinned block chain');
-    }
+      return rangeLogs;
+      },
+    });
     await db.query('BEGIN');
     try {
       for (const block of blocks) {
-        const logs = rangeLogs ? rangeLogs.filter(log=>log.blockNumber===block.number) : await rpc.getLogs({ address: d.addresses, blockHash: block.hash! });
+        const logs = rangeLogs.filter(log=>log.blockNumber===block.number);
         for (const log of logs) {
           if (!log.transactionHash || log.logIndex === null) throw new Error('Incomplete mined log');
           let eventName: string | null = null, args: unknown = null;
@@ -124,11 +117,11 @@ export async function indexOnce(pool: Pool, d: Deployment, confirmations: number
         }
         await db.query('INSERT INTO stands_blocks VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING', [d.deploymentId, String(block.number), block.hash, block.parentHash]);
       }
-      const last = blocks.at(-1)!;
-      if ((await rpc.getBlock({ blockNumber: last.number! })).hash !== last.hash) throw new Error('Chain changed before commit');
       await db.query(`INSERT INTO stands_cursors VALUES($1,$2,$3,now()) ON CONFLICT(deployment_id) DO UPDATE SET block_number=$2,block_hash=$3,updated_at=now()`, [d.deploymentId, String(end), last.hash]);
       await processReadModel(db,d,end,last.timestamp,rpc,from);
-      await db.query('DELETE FROM stands_blocks WHERE deployment_id=$1 AND block_number<$2', [d.deploymentId, String(end - 127n)]);
+      if ((await rpc.getBlock({ blockNumber: last.number! })).hash !== last.hash) throw new Error('Chain changed before commit');
+      // Retain checkpoints by count, so a large empty range cannot erase its rollback ancestor.
+      await db.query('DELETE FROM stands_blocks WHERE deployment_id=$1 AND block_number < (SELECT block_number FROM stands_blocks WHERE deployment_id=$1 ORDER BY block_number DESC OFFSET 127 LIMIT 1)', [d.deploymentId]);
       await db.query('COMMIT');
       return { caughtUp: end >= safe, indexedBlock: String(end) };
     } catch (error) { await db.query('ROLLBACK'); throw error; }
