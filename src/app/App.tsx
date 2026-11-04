@@ -124,6 +124,14 @@ export default function App() {
           <button type="button" lang="zh-CN" aria-pressed={language === "zh"} onClick={() => setLanguage("zh")}>中文</button>
           <button type="button" lang="en" aria-pressed={language === "en"} onClick={() => setLanguage("en")}>EN</button>
         </div>
+        <button
+          type="button"
+          className="mobile-language-switch"
+          aria-label={t("切换到英文", "Switch to Chinese")}
+          onClick={() => setLanguage(language === "zh" ? "en" : "zh")}
+        >
+          <span lang={language === "zh" ? "en" : "zh-CN"}>{t("EN", "中文")}</span>
+        </button>
         <div className="header-switch appearance-switch" role="group" aria-label={t("外观", "Appearance")}>
           <button type="button" aria-label={t("亮色", "Light theme")} aria-pressed={theme === "light"} onClick={() => setTheme("light")}><Sun size={19} aria-hidden="true"/></button>
           <button type="button" aria-label={t("暗色", "Dark theme")} aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}><Moon size={19} aria-hidden="true"/></button>

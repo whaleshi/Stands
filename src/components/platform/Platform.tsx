@@ -38,13 +38,16 @@ export default function Platform({ open, theme }: { open: OpenSheet; theme: "lig
       <Fact label={t("代币名称 / 简称", "Name / symbol")}>{token?`${token.name} / ${token.symbol}`:t("待公布", "To be announced")}</Fact>
       <Fact label={t("网络 / 官方池", "Network / official pool")}>Elysium / V4</Fact>
       <Fact label={t("合约地址", "Contract address")}>
-        {token ? <span className="platform-contract-address">
+        {token ? <span className="platform-copy-address">
           <span title={token.address}>{short(token.address)}</span>
           <CopyButton key={token.address} value={token.address} label={t("复制平台币合约地址", "Copy platform contract address")}/>
         </span> : "—"}
       </Fact>
       <Fact label={t("创建者", "Creator")}>
-        {token?.creator ? <span title={token.creator}>{short(token.creator)}</span> : "—"}
+        {token?.creator ? <span className="platform-copy-address">
+          <span title={token.creator}>{short(token.creator)}</span>
+          <CopyButton key={token.creator} value={token.creator} label={t("复制创建者地址", "Copy creator address")}/>
+        </span> : "—"}
       </Fact>
       <Fact label={t("初始总量", "Initial supply")}>1,000,000,000</Fact>
       <Fact label={t("初始分配", "Initial allocation")}>{t("100% 官方池单边代币流动性", "100% token-only official-pool liquidity")}</Fact>
