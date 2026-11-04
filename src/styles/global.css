@@ -3018,9 +3018,10 @@ main {
   gap: 14px;
 }
 .token-card {
+  --platform-border-radius: 24px;
   text-align: left;
   background: var(--surface);
-  border-radius: 24px;
+  border-radius: var(--platform-border-radius);
   padding: 18px;
   min-width: 0;
   display: block;

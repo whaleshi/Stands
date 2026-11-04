@@ -10,9 +10,10 @@ import { status, isPlatformToken, type Token } from "../../lib/domain";
 import { TokenCard } from "./TokenCard";
 import BrandState from "../ui/BrandState";
 import SortMenu from "./SortMenu";
+const defaultSort = "fdv";
 export default function Discover({ onToken, onCreate, onRules }: { onToken: (t: Pick<Token,"address">) => void; onCreate: () => void; onRules: () => void }) {
   const { store, now, summaries, live, serviceError } = useProduct(), { t } = useI18n();
-  const [filter, setFilter] = useState("all"), [search, setSearch] = useState(""), [sort, setSort] = useState("new");
+  const [filter, setFilter] = useState("all"), [search, setSearch] = useState(""), [sort, setSort] = useState(defaultSort);
   const filters = [["all", t("全部", "All")], ["self", t("自主发行", "Self-launch")], ["pending", t("待站台", "Pending")], ["endorsed", t("已站台", "Endorsed")]];
   const loading=live&&summaries===undefined&&serviceError==="loading";
   const unavailable=live&&summaries===undefined&&!loading;
@@ -33,7 +34,7 @@ export default function Discover({ onToken, onCreate, onRules }: { onToken: (t: 
     </section>
     <div className="discovery-tools">
       <div className="segmented discovery-filters" aria-label={t("代币分类", "Token categories")}>
-        {filters.map(([key, label]) => <button key={key} aria-pressed={filter === key} className={filter === key ? "active" : ""} onClick={() => { setFilter(key); setSort("new"); }}>{label}<span>{loading ? "—" : tokens.filter(p => isInFilter(p, key)).length}</span></button>)}
+        {filters.map(([key, label]) => <button key={key} aria-pressed={filter === key} className={filter === key ? "active" : ""} onClick={() => { setFilter(key); setSort(defaultSort); }}>{label}<span>{loading ? "—" : tokens.filter(p => isInFilter(p, key)).length}</span></button>)}
       </div>
       <div className="search-sort"><label className="search"><Search size={18}/><input aria-label={t("搜索代币或 X 账号", "Search tokens or X accounts")} placeholder={t("搜索代币 / X 账号", "Search tokens / X accounts")} value={search} onChange={e => setSearch(e.target.value)}/>{search && <button aria-label={t("清空搜索", "Clear search")} onClick={() => setSearch("")}>×</button>}</label>
         <SortMenu value={sort} onChange={setSort} options={[

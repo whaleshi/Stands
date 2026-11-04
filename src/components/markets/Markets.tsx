@@ -8,6 +8,7 @@ import { short } from "../../lib/domain";
 import { usdCompact, usdPrice } from "../../lib/market";
 import { assetValuation, catalog, MARKET_SOURCES, marketTotals, selectMarkets, type MarketAsset, type MarketWindow, type TradingState } from "../../lib/market-catalog";
 import { Artwork } from "../ui/icons";
+import { PlatformCardBorder } from "../ui/PlatformCardBorder";
 import SortMenu from "../discover/SortMenu";
 import BrandState from "../ui/BrandState";
 import "../../styles/markets.css";
@@ -60,7 +61,9 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
     </div>
     {filters.source==='Boxa'&&<BoxaTrading/>}
     <section className="market-table panel" aria-label={t("代币行情列表", "Token markets")}><div className="market-table-head" aria-hidden="true"><span>{t("代币 / 来源", "Token / source")}</span><span>{t("价格 / 市值", "Price / market cap")}</span><span>{period} {t("涨跌", "change")}</span><span>{period} {t("成交额", "volume")}</span><span>{t("双侧流动性", "Total liquidity")}</span><span>{t("买入 / 卖出", "Buys / sells")}</span><span>{t("持有者 / 上线", "Holders / listed")}</span><span>{t("交易状态", "Trading status")}</span></div>
-      {list.length ? list.map(asset => <div className="market-row" data-market={asset.id} key={asset.id}><button type="button" className="market-row-open" aria-label={t("查看 ", "View ") + asset.name + " · " + asset.source} onClick={() => onAsset(asset)}/>
+      {list.length ? list.map(asset => <div className="market-row" data-market={asset.id} key={asset.id}>
+        {asset.platformToken && <PlatformCardBorder/>}
+        <button type="button" className="market-row-open" aria-label={t("查看 ", "View ") + asset.name + " · " + asset.source} onClick={() => onAsset(asset)}/>
         <span className="market-mobile-card">
           <span className="market-mobile-identity"><Artwork kind={asset.art} color={asset.color} image={asset.image}/><span><b title={asset.name}>{asset.symbol}</b><small className="market-launch-badge">{asset.platformToken?t("平台币","Platform token"):asset.source}</small></span></span>
           <span className="market-mobile-quote"><b>{usdPrice(asset.priceUsd)}</b><span className={asset.windows[filters.window].change >= 0 ? "positive" : "negative"}><small>{period}</small>{changeLabel(asset.windows[filters.window].change)}</span></span>

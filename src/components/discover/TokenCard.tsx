@@ -10,6 +10,7 @@ import { ArrowUpRight } from "lucide-react";
 import { status,isPlatformToken } from "../../lib/domain";
 import { marketCapUsd, tokenVolumeHype, tokenChange, usdCompact } from "../../lib/market";
 import { Artwork } from "../ui/icons";
+import { PlatformCardBorder } from "../ui/PlatformCardBorder";
 import { Status } from "../shared/Status";
 export function TokenCard({ token: p, now, onClick }: { token: Token|TokenSummary; now: number; onClick?: () => void }) {
   const { hypeUsd } = useHypePrice();
@@ -22,6 +23,7 @@ export function TokenCard({ token: p, now, onClick }: { token: Token|TokenSummar
   const value = state === "self" ? p.ledger.creator : state === "pending" ? p.ledger.pending : state === "expired" ? p.ledger.expired : p.ledger.recipient;
   return <motion.article className="token-card" data-token={p.id} data-platform={platform||undefined}
     whileHover={onClick ? { y: -2 } : {}} whileTap={onClick ? { scale: .99 } : {}}>
+    {platform && <PlatformCardBorder/>}
     {onClick&&<button type="button" className="token-card-open" aria-label={t('查看代币 ','View token ')+p.name} onClick={onClick}/>}
     <div className="card-top">
       <Artwork kind={p.art} color={p.color} image={p.image}/>

@@ -673,6 +673,38 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
   pointer-events: none;
 }
 .token-card{position:relative}
+.platform-card-border {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--blue);
+}
+.platform-card-border rect {
+  x: 1px;
+  y: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  rx: calc(var(--platform-border-radius) - 1px);
+}
+.platform-card-border-track {
+  stroke-opacity: .28;
+}
+.platform-card-border-runner {
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-dasharray: 10 90;
+  animation: platform-card-border-lap 4.8s linear infinite;
+}
+@keyframes platform-card-border-lap {
+  to { stroke-dashoffset: -100; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .platform-card-border-runner { display: none; }
+  .platform-card-border-track { stroke-opacity: .65; }
+}
 .token-card-open{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:inherit;background:transparent;z-index:0}
 .card-x-account{position:relative;z-index:1;display:inline-flex;align-items:center;gap:5px;min-width:0;color:inherit;text-decoration:none}
 .card-x-account:hover b{text-decoration:underline;text-underline-offset:3px}
