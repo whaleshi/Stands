@@ -19,6 +19,12 @@
     "hook": "0x8ee201F8B23c898556F658f922879E7758e06aec",
     "boxaAdapter": "0x9Bb553d9bA97b52D6086122739e7e15dBEA1B730"
   },
+  "boxaHypeAdapter": {
+    "address": "0x9F11FC424DD9CA8912E6dB5B1d09E9c3B40fDE66",
+    "codeHash": "0x522c8a73934fcb85bcfd3278ff48470b84c38456fa16367f9babda549b52dfbc",
+    "deploymentTx": "0xcc682aa03a37c43acae10dc79805616a8a81b9b82dae9a2a6f509ae9a8411a60",
+    "authorizationTx": "0xafd90ab56a3096b2c20940f3d7557006c86453f5fe3b89bf73d77cd071ef9c95"
+  },
   "administrator": "0x6c3BDb99021f07272e00767fbA13417d09fc6D5f",
   "platformWallet": "0x7d89968D7544f3608C74e59Ec3dDe7d37927F87F",
   "keeperAddress": "0xEdb75Aa49bD3cD5BaBDb003c0E627dAAe6CDb372",

@@ -12,10 +12,11 @@ export function buildApiUrl(path: string, base = runtime.apiUrl) {
   return root.endsWith('/api') && (route === '/api' || route.startsWith('/api/'))
     ? root + route.slice(4) : root + route;
 }
-async function rawRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+type ApiRequestOptions = RequestInit & { timeoutMs?: number };
+async function rawRequest<T>(path: string, { timeoutMs, ...options }: ApiRequestOptions = {}): Promise<T> {
   const headers = new Headers(options.headers);
   if (!headers.has('Accept')) headers.set('Accept', 'application/json');
-  const timeout = AbortSignal.timeout(options.body instanceof FormData ? 35_000 : 10_000);
+  const timeout = AbortSignal.timeout(timeoutMs ?? (options.body instanceof FormData ? 35_000 : 10_000));
   const response = await fetch(buildApiUrl(path), {
     ...options, headers,
     signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout, cache: 'no-store',
@@ -25,7 +26,7 @@ async function rawRequest<T>(path: string, options: RequestInit = {}): Promise<T
   if (!body || body.success !== true || !('data' in body)) throw new ApiError(502, 'invalidResponse');
   return body.data as T;
 }
-export function request<T>(path:string,options:RequestInit={}):Promise<T>{
+export function request<T>(path:string,options:ApiRequestOptions={}):Promise<T>{
  if(!options.method||options.method==='GET')return rawRequest<T>(path,options);
  return queryClient.getMutationCache().build<T,Error,void,unknown>(queryClient,{mutationKey:[options.method,path],mutationFn:()=>rawRequest<T>(path,options),retry:false}).execute(undefined);
 }

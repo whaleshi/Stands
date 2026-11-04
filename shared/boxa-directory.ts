@@ -1,0 +1,20 @@
+export type BoxaMarketWindow = "1h" | "6h" | "24h";
+type BoxaMetric = Partial<Record<BoxaMarketWindow, number | null>>;
+export type BoxaDirectoryToken = {
+  address: string;
+  name?: string;
+  symbol?: string;
+  createdAt?: number | null;
+  marketImage?: string | null;
+  market?: { observedAt?: string };
+  pool?: string | null;
+  poolVersion?: string | null;
+  quoteAsset?: string | null;
+  priceHype?: number | null;
+  marketCapHype?: number | null;
+  fdvHype?: number | null;
+  tvlHype?: number | null;
+  holders?: number | null;
+  top10Pct?: number | null;
+  windows?: { volumeHype?: BoxaMetric; changePct?: BoxaMetric; buys?: BoxaMetric; sells?: BoxaMetric };
+};

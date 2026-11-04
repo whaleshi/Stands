@@ -19,6 +19,7 @@ import { externalAssets, type MarketAsset } from "../lib/market-catalog";
 import "../styles/markets.css";
 
 const Markets = lazy(() => import("../components/markets/Markets"));
+const BoxaTrading = lazy(() => import("../components/markets/BoxaTrading"));
 const ExternalDetail = lazy(() => import("../components/markets/ExternalDetail"));
 const RulesPage = lazy(() => import("../components/rules/RulesPage"));
 
@@ -36,6 +37,7 @@ export default function App() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined), visited = useRef("");
   const token = store.tokens.find(p => p.address.toLowerCase() === current.id), externalAsset = !live ? externalAssets.find(asset => asset.address.toLowerCase() === current.id) : undefined;
   const detailFrom = new URLSearchParams(location.search).get("from");
+  const boxaAddress = live && current.page === "detail" && new URLSearchParams(location.search).get("source") === "boxa" ? current.id : null;
   const activePage = current.page === "detail" ? detailFrom === "assets" ? "profile" : externalAsset || detailFrom === "markets" ? "markets" : "discover" : current.page;
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem("stands-theme", JSON.stringify(theme)); } catch {} }, [theme]);
   useEffect(() => { const pop = () => { setCurrent(route()); setSheet(null); }; window.addEventListener("popstate", pop); return () => { window.removeEventListener("popstate", pop); if (toastTimer.current) clearTimeout(toastTimer.current); }; }, []);
@@ -94,6 +96,7 @@ export default function App() {
     if(asset.platformToken){go("platform");return;}
     const from = current.page === "profile" ? "assets" : "markets";
     const params = new URLSearchParams({ from });
+    if (live && asset.source === "Boxa") params.set("source", "boxa");
     if (sell) {
       if (asset.tokenId) { try { const saved = JSON.parse(sessionStorage.getItem("stands-trade-draft:" + asset.tokenId) || "{}"); sessionStorage.setItem("stands-trade-draft:" + asset.tokenId, JSON.stringify({ ...saved, side: "sell", amount: "", slippage: saved.slippage || "1" })); } catch {} }
       else { params.set("side", "sell"); try { const key = "stands-external-trade:" + asset.id, saved = JSON.parse(sessionStorage.getItem(key) || "{}"); sessionStorage.setItem(key, JSON.stringify({ ...saved, side: "sell", amount: "", slippage: saved.slippage || "1", route: saved.route || "auto" })); } catch {} }
@@ -147,7 +150,8 @@ export default function App() {
       {current.page === "rules" && <Suspense fallback={<BrandState kind="loading" title={t("正在加载规则", "Loading rules")}/>}><RulesPage theme={theme} onBack={returnFromRules}/></Suspense>}
       {current.page === "markets" && <Suspense fallback={<BrandState kind="loading" title={t("正在加载行情", "Loading markets")}/>}><Markets onAsset={goMarketAsset} notify={notify}/></Suspense>}
       {current.page === "create" && <Create open={openSheet}/>}
-      {current.page === "detail" && (token ? <Detail key={token.id} token={token} open={openSheet} onBack={() => detailFrom === "markets" ? go("markets") : detailFrom === "assets" ? goAssets() : go("discover")} backLabel={detailFrom === "markets" ? t("行情", "Markets") : detailFrom === "assets" ? t("我的资产", "My assets") : undefined} theme={theme} notify={notify}/> : externalAsset ? <Suspense fallback={<BrandState kind="loading" title={t("正在加载行情", "Loading markets")}/>}><ExternalDetail key={externalAsset.id} asset={externalAsset} theme={theme} open={openSheet} notify={notify} backLabel={detailFrom === "assets" ? t("我的资产", "My assets") : t("行情", "Markets")} onBack={() => detailFrom === "assets" ? goAssets() : go("markets")}/></Suspense> : serviceError === "loading" ? <BrandState kind="loading" title={t("正在加载", "Loading")}/> : <BrandState kind="error" title={t("未找到代币", "Token not found")} description={t("请检查链接，或返回发现页面。", "Check the link or return to Discover.")} actionLabel={t("返回发现", "Back to Discover")} onAction={() => go("discover")}/>)}
+      {boxaAddress ? <Suspense fallback={<BrandState kind="loading" title={t("正在加载 Boxa 交易", "Loading Boxa trading")}/>}><BoxaTrading key={boxaAddress} tokenAddress={boxaAddress} onBack={() => go("markets")}/></Suspense> :
+        current.page === "detail" && (token ? <Detail key={token.id} token={token} open={openSheet} onBack={() => detailFrom === "markets" ? go("markets") : detailFrom === "assets" ? goAssets() : go("discover")} backLabel={detailFrom === "markets" ? t("行情", "Markets") : detailFrom === "assets" ? t("我的资产", "My assets") : undefined} theme={theme} notify={notify}/> : externalAsset ? <Suspense fallback={<BrandState kind="loading" title={t("正在加载行情", "Loading markets")}/>}><ExternalDetail key={externalAsset.id} asset={externalAsset} theme={theme} open={openSheet} notify={notify} backLabel={detailFrom === "assets" ? t("我的资产", "My assets") : t("行情", "Markets")} onBack={() => detailFrom === "assets" ? goAssets() : go("markets")}/></Suspense> : serviceError === "loading" ? <BrandState kind="loading" title={t("正在加载", "Loading")}/> : <BrandState kind="error" title={t("未找到代币", "Token not found")} description={t("请检查链接，或返回发现页面。", "Check the link or return to Discover.")} actionLabel={t("返回发现", "Back to Discover")} onAction={() => go("discover")}/>)}
       {current.page === "profile" && <Profile key={profileKey} open={openSheet} onToken={p => go("detail", p)} onAsset={goMarketAsset}/>}
       {current.page === "platform" && <Platform open={openSheet} theme={theme}/>}
     </main>

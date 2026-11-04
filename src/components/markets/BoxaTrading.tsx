@@ -7,36 +7,43 @@ import {MULTICALL3_ADDRESS} from '../../config/multicall';
 import {useI18n} from '../../hooks/useI18n';
 import {useProduct} from '../../hooks/useProduct';
 import {standsClient} from '../../lib/stands-client';
-import {stands} from '../../lib/contracts';
 import {bn,formatCompactNumber} from '../../lib/number';
-import {approveBoxa,boxaTradeResult,inspectBoxaPool,parseBoxaAmount,quoteBoxa,submitBoxa,type BoxaPool,type BoxaQuote} from '../../lib/boxa';
+import {boxaAdapter,approveBoxa,boxaTradeResult,inspectBoxaPool,parseBoxaAmount,quoteBoxa,submitBoxa,type BoxaPool,type BoxaQuote} from '../../lib/boxa';
+import {boxaDirectory} from '../../lib/boxa-directory';
 import BrandState from '../ui/BrandState';
 import './boxa-trading.css';
-const samples=[['ELYCAT','0x991b79dfe66a57d19e90755f1850a07b50e614f5'],['ELYSX','0x3b3004c1ff88b9245193af9c1cf3bceb42623f5a']];
 const show=(raw:bigint|undefined,decimals=18)=>raw===undefined?'—':formatCompactNumber(String(raw),{decimals});
-export default function BoxaTrading(){return runtime.mode==='live'?<LiveBoxaTrading/>:null;}
-function LiveBoxaTrading(){
- const {t}=useI18n();const [input,setInput]=useState(''),[token,setToken]=useState<Address>();
- const pool=useQuery({queryKey:['boxa-pool',stands.addresses.boxaAdapter,token],enabled:!!token,queryFn:()=>inspectBoxaPool(standsClient,token!)});
- return <section className="panel boxa-trading"><h2>{t('Boxa 交易','Boxa trading')}</h2>
-  <p className="muted">{t('当前支持第一代原生 HYPE V4 池，需管理员已开通。配对 V4、历史 V3 及新版 Uni V4 等待对应网关。','Native HYPE V4 pools require administrator activation. Paired V4, legacy V3 and Uni V4 await matching gateways.')}</p>
-  <form className="boxa-token-search" onSubmit={e=>{e.preventDefault();if(isAddress(input.trim()))setToken(input.trim() as Address);}}><input aria-label={t('Boxa 代币合约','Boxa token contract')} placeholder="0x…" value={input} onChange={e=>setInput(e.target.value)}/><button className="secondary" disabled={!isAddress(input.trim())}>{t('核验交易池','Verify pool')}</button></form>
-  <div className="boxa-samples">{samples.map(([name,address])=><button type="button" key={name} onClick={()=>{setInput(address);setToken(address as Address)}}>{name}</button>)}</div>
+type BoxaTradingProps = {tokenAddress: string; onBack?: () => void};
+export default function BoxaTrading(props: BoxaTradingProps){return runtime.mode==='live'?<LiveBoxaTrading {...props}/>:null;}
+function LiveBoxaTrading({tokenAddress,onBack}: BoxaTradingProps){
+ const {t}=useI18n();
+ const token=isAddress(tokenAddress) ? tokenAddress : undefined;
+ const directory=useQuery({queryKey:['boxa-directory-token',tokenAddress],enabled:!!tokenAddress,
+  queryFn:async({signal})=>(await boxaDirectory(tokenAddress!,'volume','24',0,signal)).items.find(item=>item.address.toLowerCase()===tokenAddress!.toLowerCase()) ?? null,
+  staleTime:30_000});
+ const pool=useQuery({queryKey:['boxa-pool',boxaAdapter,token],enabled:!!token,queryFn:()=>inspectBoxaPool(standsClient,token!)});
+ const unavailable=pool.isError || (pool.data && !(pool.data.ready && pool.data.enabled && pool.data.authorized));
+ const official=token && `https://boxa.club/asset?address=${token}`;
+ return <section className="panel boxa-trading">
+  {onBack && <button type="button" className="secondary" onClick={onBack}>{t('返回行情','Back to markets')}</button>}
+  <h2>{directory.data?.name || pool.data?.symbol || t('Boxa 交易','Boxa trading')}</h2>
+  {tokenAddress && <p className="micro">{tokenAddress}</p>}
   {pool.isPending&&token&&<BrandState compact kind="loading" title={t('正在核验交易池','Verifying pool')}/>}
-  {pool.isError&&<p role="alert">{t('未通过一代原生 HYPE V4 核验，或节点暂不可用；未开放交易。','Native HYPE V4 verification failed or RPC unavailable. Trading remains disabled.')}</p>}
+  {pool.isError&&<p role="alert">{t('暂未核验到已接入的 HYPE 交易池，请稍后重试或前往 Boxa 查看。','A supported HYPE pool could not be verified. Retry or check Boxa.')}</p>}
   {pool.data&&<BoxaTrade key={pool.data.token} pool={pool.data}/>}
+  {unavailable && official && <a href={official} target="_blank" rel="noopener noreferrer">{t('在 Boxa 官方查看交易','View trading on Boxa')}</a>}
  </section>;
 }
 type Pending={hash:Hex;kind:'approve'|'trade';account:Address;quote?:Record<keyof BoxaQuote,string|boolean>};
 function BoxaTrade({pool}:{pool:BoxaPool}){
  const {t}=useI18n(),{address,wallet,wrongChain,online,connect}=useProduct(),{data:walletClient}=useWalletClient(),cache=useQueryClient();
  const [buy,setBuy]=useState(true),[amount,setAmount]=useState(''),[slip,setSlip]=useState('1'),[requested,setRequested]=useState(0),[busy,setBusy]=useState(false),[issue,setIssue]=useState('');
- const storageKey=['stands-boxa',stands.addresses.boxaAdapter,pool.token,address].join(':');
+ const storageKey=['stands-boxa',boxaAdapter,pool.token,address].join(':');
  const [pending,setPending]=useState<Pending|null>(null);
  useEffect(()=>{try{const value=JSON.parse(localStorage.getItem(storageKey)||'null');setPending(value&&/^0x[0-9a-f]{64}$/i.test(value.hash)&&value.account.toLowerCase()===address.toLowerCase()?value:null);}catch{setPending(null)}},[storageKey,address]);
  function save(value:Pending|null){setPending(value);try{if(value)localStorage.setItem(storageKey,JSON.stringify(value));else localStorage.removeItem(storageKey);}catch{}}
  const balance=useQuery({queryKey:['boxa-balance',pool.token,address],enabled:wallet&&online&&!wrongChain,refetchInterval:5000,staleTime:5000,queryFn:async()=>{
-  const results=await standsClient.multicall({allowFailure:false,multicallAddress:MULTICALL3_ADDRESS,contracts:[{address:MULTICALL3_ADDRESS,abi:multicall3Abi,functionName:'getEthBalance',args:[address as Address]},{address:pool.token,abi:erc20Abi,functionName:'balanceOf',args:[address as Address]},{address:pool.token,abi:erc20Abi,functionName:'allowance',args:[address as Address,stands.addresses.boxaAdapter]}]});
+  const results=await standsClient.multicall({allowFailure:false,multicallAddress:MULTICALL3_ADDRESS,contracts:[{address:MULTICALL3_ADDRESS,abi:multicall3Abi,functionName:'getEthBalance',args:[address as Address]},{address:pool.token,abi:erc20Abi,functionName:'balanceOf',args:[address as Address]},{address:pool.token,abi:erc20Abi,functionName:'allowance',args:[address as Address,boxaAdapter]}]});
   return {hype:results[0] as bigint,tokens:results[1] as bigint,allowance:results[2] as bigint};
  }});
  let raw=0n,bps=0;try{raw=parseBoxaAmount(amount,buy?18:pool.decimals);bps=bn(slip).times(100).toNumber();}catch{}
@@ -56,7 +63,7 @@ function BoxaTrade({pool}:{pool:BoxaPool}){
   }catch(e){setIssue((e as {shortMessage?:string}).shortMessage||t('操作未提交，请重新核对报价与钱包提示。','Not submitted. Review the quote and wallet.'));}finally{setBusy(false)}
  }
  const insufficient=balance.data&&(buy?raw>=balance.data.hype:raw>balance.data.tokens);
- return <div className="boxa-verified"><h3>{pool.symbol} · HYPE V4</h3>
+ return <div className="boxa-verified"><h3>{pool.symbol} · HYPE V{pool.version ?? 4}</h3>
   <p>{!pool.ready?t('池尚无可用流动性','Pool has no usable liquidity'):!pool.authorized?t('适配器尚未获得收费授权','Adapter fee collection is not authorized'):!pool.enabled?t('该币尚未开通 Stands 交易','This token is not enabled on Stands'):t('池与合约核验通过','Pool and contracts verified')}</p>
   <div className="segmented">{[true,false].map(value=><button type="button" key={String(value)} className={value===buy?'active':''} disabled={busy||!!pending} onClick={()=>{setBuy(value);setAmount('');setRequested(0)}}>{value?t('买入','Buy'):t('卖出','Sell')}</button>)}</div>
   <label className="amount-input"><input aria-label={t('Boxa 交易数量','Boxa trade amount')} inputMode="decimal" placeholder="0" value={amount} disabled={busy||!!pending} onChange={e=>setAmount(e.target.value)}/><b>{buy?'HYPE':pool.symbol}</b></label>

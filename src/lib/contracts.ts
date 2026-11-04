@@ -1,4 +1,4 @@
-import type { Abi, Address } from 'viem';
+import type { Abi, Address, Hex } from 'viem';
 import deployment from '../../contracts/elysium.json';
 import factory from '../../contracts/abi/StandsFactory.json';
 import access from '../../contracts/abi/StandsAccess.json';
@@ -16,6 +16,7 @@ export const stands = {
   deploymentBlock: BigInt(deployment.deploymentBlock),
   addresses: deployment.addresses as Record<keyof typeof deployment.addresses, Address>,
   codeHashes: deployment.codeHashes,
+  boxaHypeAdapter: (deployment as typeof deployment & { boxaHypeAdapter?: { address: Address; codeHash: Hex } }).boxaHypeAdapter,
   uniswapV4: (deployment as typeof deployment & {
     uniswapV4?: {
       router: { address: Address };

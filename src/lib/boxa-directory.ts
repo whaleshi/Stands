@@ -1,0 +1,41 @@
+import { request } from './api';
+import { assetKey, type MarketAsset, type MarketWindow } from './market-catalog';
+import { bn, type BigNumber } from './number';
+
+import type { BoxaDirectoryToken, BoxaMarketWindow } from '../../shared/boxa-directory';
+type BoxaDirectoryPage = { items: BoxaDirectoryToken[]; total: number; nextOffset: number | null };
+
+const order: Record<string, string> = { volume: 'volume', change: 'change', liquidity: 'liquidity', new: 'newest', valuation: 'mcap' };
+export const boxaDirectory = (search: string, sort: string, window: MarketWindow, offset: number, signal?: AbortSignal) =>
+  request<BoxaDirectoryPage>('/api/markets/boxa?' + new URLSearchParams({
+    search: search.trim().slice(0, 100), sort: order[sort] ?? 'volume', window: window + 'h', offset: String(offset),
+  }), { signal, timeoutMs: 35_000 });
+
+const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : NaN;
+const usd = (value: unknown, hypeUsd: BigNumber.Value) => bn(number(value)).times(hypeUsd).toNumber();
+export function boxaMarketAsset(token: BoxaDirectoryToken, hypeUsd: BigNumber.Value): MarketAsset {
+  const id = assetKey(token.address);
+  const marketCap = number(token.marketCapHype);
+  const image = typeof token.marketImage === 'string' && /^https:\/\//i.test(token.marketImage) ? token.marketImage : undefined;
+  const name = typeof token.name === 'string' && token.name.trim() ? token.name : token.address;
+  const symbol = typeof token.symbol === 'string' && token.symbol.trim() ? token.symbol : '—';
+  const pool = typeof token.pool === 'string' && /^0x(?:[\da-f]{40}|[\da-f]{64})$/i.test(token.pool) ? token.pool : '';
+  const windowStats = (period: BoxaMarketWindow) => ({
+    volumeUsd: usd(token.windows?.volumeHype?.[period], hypeUsd),
+    change: number(token.windows?.changePct?.[period]),
+    buys: number(token.windows?.buys?.[period]),
+    sells: number(token.windows?.sells?.[period]),
+  });
+  return {
+    id, address: token.address, network: 'Elysium', source: 'Boxa', name, symbol,
+    art: 'orbit', color: '#b6d8fd', image,
+    priceUsd: usd(token.priceHype, hypeUsd), totalSupply: NaN,
+    valuation: Number.isFinite(marketCap) ? 'MC' : 'FDV',
+    valuationUsd: usd(Number.isFinite(marketCap) ? marketCap : token.fdvHype, hypeUsd),
+    liquidityUsd: usd(token.tvlHype, hypeUsd), hypeReserve: NaN, holders: number(token.holders), top10: number(token.top10Pct),
+    createdAt: number(token.createdAt) * 1000, updatedAt: Date.parse(token.market?.observedAt ?? ''),
+    state: 'available', venues: pool ? [{ id, pool, name: 'Boxa', protocol: token.poolVersion === 'v3' ? 'Boxa V3' : 'Boxa V4', state: 'available', hasSnapshot: false }] : [],
+    windows: { '1': windowStats('1h'), '6': windowStats('6h'), '24': windowStats('24h') },
+    description: ['', ''],
+  };
+}

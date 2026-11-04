@@ -13,7 +13,7 @@ export type MarketVenue = { id: string; name: string; pool: string; protocol: st
 export type MarketAsset = {
   platformToken?:boolean; id: string; network: "Elysium"; address: string; name: string; symbol: string; source: MarketSource; tokenId?: string;
   art: string; color: string; image?: string; priceUsd: number; totalSupply: number; circulatingSupply?: number;
-  valuation: "MC" | "FDV"; liquidityUsd: number; hypeReserve: number; holders: number; top10: number;
+  valuation: "MC" | "FDV"; valuationUsd?: number; liquidityUsd: number; hypeReserve: number; holders: number; top10: number;
   createdAt: number; updatedAt: number; state: TradingState; venues: MarketVenue[];
   windows: Record<MarketWindow, WindowStats>; description: [string, string]; xUrl?: string; telegramUrl?: string; websiteUrl?: string;
 };
@@ -76,14 +76,25 @@ export function catalog(tokens: (Token|TokenSummary)[], hypeUsd: BigNumber.Value
   // A token is one network+contract entry, even with multiple venues or names.
   return [...new Map([...tokens.map(token => 'sold' in token?standsMarketAsset(token,hypeUsd):summaryMarketAsset(token,hypeUsd)), ...(runtime.mode === "live" ? [] : externalAssets)].map(asset => [asset.id, asset])).values()];
 }
-export const assetValuation = (asset: MarketAsset) => bn(asset.priceUsd).times(asset.valuation === "MC" ? asset.circulatingSupply! : asset.totalSupply).toNumber();
-export function selectMarkets(assets: MarketAsset[], query: string, source: string, window: MarketWindow, sort: string) {
+export const assetValuation = (asset: MarketAsset) => asset.valuationUsd ?? bn(asset.priceUsd).times(asset.valuation === "MC" ? asset.circulatingSupply! : asset.totalSupply).toNumber();
+export function filterMarketSearch(assets: MarketAsset[], query: string) {
   const search = query.trim().toLowerCase(), exact = /^0x[0-9a-f]{40}$/.test(search);
-  return assets.filter(asset => (source === "all" || asset.source === source) && (!search || (exact ? asset.address.toLowerCase() === search : [asset.name, asset.symbol, asset.address].some(value => value.toLowerCase().includes(search)))))
-    .sort((a, b) => (source === "all" ? Number(Boolean(b.platformToken)) - Number(Boolean(a.platformToken)) : 0) || (sort === "change" ? b.windows[window].change - a.windows[window].change : sort === "liquidity" ? b.liquidityUsd - a.liquidityUsd : sort === "new" ? b.createdAt - a.createdAt : sort === "valuation" ? assetValuation(b) - assetValuation(a) : b.windows[window].volumeUsd - a.windows[window].volumeUsd) || a.id.localeCompare(b.id));
+  if (!search) return assets;
+  return assets.filter(asset => exact ? asset.address.toLowerCase() === search
+    : [asset.name, asset.symbol, asset.address].some(value => value.toLowerCase().includes(search)));
+}
+export function selectMarkets(assets: MarketAsset[], query: string, source: string, window: MarketWindow, sort: string) {
+  const platformPriority = (asset: MarketAsset) => source === 'all' && asset.platformToken ? 1 : 0;
+  return filterMarketSearch(assets, query).filter(asset => source === "all" || asset.source === source)
+    .sort((a, b) => platformPriority(b) - platformPriority(a)
+      || (sort === "change" ? b.windows[window].change - a.windows[window].change : sort === "liquidity" ? b.liquidityUsd - a.liquidityUsd : sort === "new" ? b.createdAt - a.createdAt : sort === "valuation" ? assetValuation(b) - assetValuation(a) : b.windows[window].volumeUsd - a.windows[window].volumeUsd)
+      || a.id.localeCompare(b.id));
 }
 export function marketTotals(assets: MarketAsset[], window: MarketWindow) {
-  return assets.reduce((sum, asset) => ({ count: sum.count + 1, volumeUsd: bn(sum.volumeUsd).plus(asset.windows[window].volumeUsd).decimalPlaces(2).toNumber(), trades: sum.trades + asset.windows[window].buys + asset.windows[window].sells }), { count: 0, volumeUsd: 0, trades: 0 });
+  return assets.reduce((sum, asset) => {
+    const { volumeUsd, buys, sells } = asset.windows[window];
+    return { count: sum.count + 1, volumeUsd: bn(sum.volumeUsd).plus(volumeUsd || 0).decimalPlaces(2).toNumber(), trades: sum.trades + (buys || 0) + (sells || 0) };
+  }, { count: 0, volumeUsd: 0, trades: 0 });
 }
 export function referenceHistory(asset: MarketAsset) {
   const latest = asset.updatedAt / 1000, change = asset.windows["24"].change / 100, opening = asset.priceUsd / (1 + change);
