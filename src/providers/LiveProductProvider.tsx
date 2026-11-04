@@ -31,7 +31,9 @@ export default function LiveProduct({children}:{children:ReactNode}){
  if(route.page==='detail'&&detail.data)store={...blank(),revision:detail.data.revision,tokens:[detail.data.token]};
  const walletData=useWalletTokenData(store,account.address,account.isConnected&&account.chainId===runtime.chainId&&online);
  store=walletData.store;
- const serviceError=active.isPending&&!(route.page==='detail'&&!route.id)?'loading':health.data?.chainId!==runtime.chainId?'chainMismatch':!health.data?.projectionReady?'protocolNotConfigured':active.error?.message??'';
+ const serviceError=health.isPending?'loading':health.isError?health.error.message:
+  health.data?.chainId!==runtime.chainId?'chainMismatch':!health.data?.projectionReady?'protocolNotConfigured':
+  active.isPending&&!(route.page==='detail'&&!route.id)?'loading':active.error?.message==='indexerCatchingUp'&&!active.data?'loading':active.error?.message??'';
  async function refreshStore(block?:bigint,target?:string){
   if(block!==undefined&&(minimumBlock.current===undefined||block>minimumBlock.current))minimumBlock.current=block;
   void client.invalidateQueries({queryKey:['wallet-token']});

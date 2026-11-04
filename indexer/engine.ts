@@ -1,3 +1,5 @@
+import {processReadModel,rebuildReadModel} from './processor';
+import {createStandsClient} from '../src/lib/stands-client';
 import { createHash } from 'node:crypto';
 import { createPublicClient, decodeEventLog, fallback, http, isAddress, type Address } from 'viem';
 import type { Pool, PoolClient } from 'pg';
@@ -14,6 +16,7 @@ export async function registerDeployment(db: PoolClient, d: Deployment) {
   if (rows[0].fingerprint !== fingerprint) throw new Error('Deployment configuration changed; use a new deploymentId or rebuild its index explicitly');
 }
 export function createRpc(d: Deployment) {
+  if(d.chainId===99901)return createStandsClient(d.rpcUrls);
   return createPublicClient({ transport: fallback(d.rpcUrls.map(url => http(url, { timeout: 10000, retryCount: 2 })), { rank: false }) });
 }
 export async function indexOnce(pool: Pool, d: Deployment, confirmations: number, chunk: number, rpc = createRpc(d)) {
@@ -45,8 +48,18 @@ export async function indexOnce(pool: Pool, d: Deployment, confirmations: number
           await db.query('DELETE FROM stands_events WHERE deployment_id=$1 AND block_number>$2', [d.deploymentId, previous.block_number]);
           await db.query('DELETE FROM stands_blocks WHERE deployment_id=$1 AND block_number>$2', [d.deploymentId, previous.block_number]);
           await db.query('UPDATE stands_cursors SET block_number=$2,block_hash=$3,updated_at=now() WHERE deployment_id=$1', [d.deploymentId, previous.block_number, previous.block_hash]);
+          const canonical=await rpc.getBlock({blockNumber:BigInt(previous.block_number)});
+          await processReadModel(db,d,BigInt(previous.block_number),canonical.timestamp,rpc);
           await db.query('COMMIT');
         } catch (error) { await db.query('ROLLBACK'); throw error; }
+      }
+    }
+    if(previous&&d.deploymentId==='stands-elysium-v1'){
+      const state=(await db.query('SELECT block_number,version FROM stands_read_model_state WHERE deployment_id=$1',[d.deploymentId])).rows[0];
+      if(!state||state.version!==1||BigInt(state.block_number)!==BigInt(previous.block_number)){
+        await db.query('BEGIN');
+        try{await rebuildReadModel(db,d,BigInt(previous.block_number),rpc);await db.query('COMMIT');}
+        catch(error){await db.query('ROLLBACK');throw error;}
       }
     }
     const from = previous ? BigInt(previous.block_number) + 1n : BigInt(d.startBlock);
@@ -89,14 +102,15 @@ export async function indexOnce(pool: Pool, d: Deployment, confirmations: number
           if (!log.transactionHash || log.logIndex === null) throw new Error('Incomplete mined log');
           let eventName: string | null = null, args: unknown = null;
           try { const decoded = decodeEventLog({ abi: d.abi, data: log.data, topics: log.topics }); eventName = decoded.eventName ?? null; args = decoded.args; } catch { /* Preserve unknown logs for later ABI upgrades/replay. */ }
-          await db.query(`INSERT INTO stands_events VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`,
-            [d.deploymentId, d.chainId, String(block.number), block.hash, log.transactionHash, log.logIndex, log.address.toLowerCase(), eventName, json(args), json(log.topics), log.data]);
+          await db.query(`INSERT INTO stands_events(deployment_id,chain_id,block_number,block_hash,transaction_hash,log_index,address,event_name,args,topics,data,block_timestamp) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`,
+            [d.deploymentId, d.chainId, String(block.number), block.hash, log.transactionHash, log.logIndex, log.address.toLowerCase(), eventName, json(args), json(log.topics), log.data,block.timestamp===undefined?null:String(block.timestamp)]);
         }
         await db.query('INSERT INTO stands_blocks VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING', [d.deploymentId, String(block.number), block.hash, block.parentHash]);
       }
       const last = blocks.at(-1)!;
       if ((await rpc.getBlock({ blockNumber: last.number! })).hash !== last.hash) throw new Error('Chain changed before commit');
       await db.query(`INSERT INTO stands_cursors VALUES($1,$2,$3,now()) ON CONFLICT(deployment_id) DO UPDATE SET block_number=$2,block_hash=$3,updated_at=now()`, [d.deploymentId, String(end), last.hash]);
+      await processReadModel(db,d,end,last.timestamp,rpc,from);
       await db.query('DELETE FROM stands_blocks WHERE deployment_id=$1 AND block_number<$2', [d.deploymentId, String(end - 127n)]);
       await db.query('COMMIT');
       return { caughtUp: end >= safe, indexedBlock: String(end) };

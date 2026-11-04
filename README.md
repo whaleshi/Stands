@@ -2,7 +2,7 @@
 
 React 19 + TypeScript + Vite。支持 PC / H5、中文 / English、亮色 / 暗色。
 
-已参考 ayoo 接入 RainbowKit/wagmi 钱包、集中 API 请求层、PostgreSQL 原始事件索引服务及 PM2/Nginx 部署。已导入 Elysium 实际部署地址与 ABI，用户交易和签名凭证说明见 [合约接入](docs/CONTRACTS.md)，运行方式见 [基础设施说明](docs/INTEGRATION.md)。环境变量模板默认使用 `live`，连接真实钱包与 RPC（Elysium，Chain ID 99901）；先复制 `.env.example` 为 `.env`。仅在需要本地演示时改为 `VITE_DATA_MODE=demo`。
+已参考 ayoo 接入 RainbowKit/wagmi 钱包、集中 API 请求层、PostgreSQL 事件与业务表索引服务及 PM2/Nginx 部署。已导入 Elysium 实际部署地址与 ABI，用户交易和签名凭证说明见 [合约接入](docs/CONTRACTS.md)，运行方式见 [基础设施说明](docs/INTEGRATION.md)。环境变量模板默认使用 `live`，连接真实钱包与 RPC（Elysium，Chain ID 99901）；先复制 `.env.example` 为 `.env`。仅在需要本地演示时改为 `VITE_DATA_MODE=demo`。
 
 ## 本地启动
 
@@ -108,3 +108,5 @@ node checks/rules-update.mjs
 ZIP 包含源码、锁定依赖清单、素材和本次生产构建。不含 `node_modules`、Git 历史、个人账户资料、托管凭据或内部浏览器测试截图。
 
 图片上传已接入服务端 Pinata/IPFS，使用 `stands.mypinata.cloud` 网关；配置及验证见 [IPFS 图片上传](docs/IPFS.md)。
+
+索引器的业务表、增量同步、链重组与回填流程见 [索引器说明](indexer/README.md)。市场 API 只读数据库；钱包余额和可领取金额由前端 Multicall 查询。

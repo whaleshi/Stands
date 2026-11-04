@@ -1,3 +1,4 @@
+import TokenGridSkeleton from "./TokenGridSkeleton";
 import type {TokenSummary} from '../../lib/token-api-types';
 import {marketCapUsd} from '../../lib/market';
 import {bn,sum} from '../../lib/number';
@@ -10,9 +11,11 @@ import { TokenCard } from "./TokenCard";
 import BrandState from "../ui/BrandState";
 import SortMenu from "./SortMenu";
 export default function Discover({ onToken, onCreate, onRules }: { onToken: (t: Pick<Token,"address">) => void; onCreate: () => void; onRules: () => void }) {
-  const { store, now, summaries, live } = useProduct(), { t } = useI18n();
+  const { store, now, summaries, live, serviceError } = useProduct(), { t } = useI18n();
   const [filter, setFilter] = useState("all"), [search, setSearch] = useState(""), [sort, setSort] = useState("new");
   const filters = [["all", t("全部", "All")], ["self", t("自主发行", "Self-launch")], ["pending", t("待站台", "Pending")], ["endorsed", t("已站台", "Endorsed")]];
+  const loading=live&&summaries===undefined&&serviceError==="loading";
+  const unavailable=live&&summaries===undefined&&!loading;
   const tokens:(Token|TokenSummary)[]=live?summaries??[]:store.tokens;
   const isInFilter = (p: Token|TokenSummary, kind: string) => kind === "all" || (kind === "pending" ? ["pending", "expired"].includes(status(p, now)) : status(p, now) === kind);
   const list = tokens.filter(p => isInFilter(p, filter)).filter(p =>
@@ -30,7 +33,7 @@ export default function Discover({ onToken, onCreate, onRules }: { onToken: (t: 
     </section>
     <div className="discovery-tools">
       <div className="segmented discovery-filters" aria-label={t("代币分类", "Token categories")}>
-        {filters.map(([key, label]) => <button key={key} aria-pressed={filter === key} className={filter === key ? "active" : ""} onClick={() => { setFilter(key); setSort("new"); }}>{label}<span>{tokens.filter(p => isInFilter(p, key)).length}</span></button>)}
+        {filters.map(([key, label]) => <button key={key} aria-pressed={filter === key} className={filter === key ? "active" : ""} onClick={() => { setFilter(key); setSort("new"); }}>{label}<span>{loading ? "—" : tokens.filter(p => isInFilter(p, key)).length}</span></button>)}
       </div>
       <div className="search-sort"><label className="search"><Search size={18}/><input aria-label={t("搜索代币或 X 账号", "Search tokens or X accounts")} placeholder={t("搜索代币 / X 账号", "Search tokens / X accounts")} value={search} onChange={e => setSearch(e.target.value)}/>{search && <button aria-label={t("清空搜索", "Clear search")} onClick={() => setSearch("")}>×</button>}</label>
         <SortMenu value={sort} onChange={setSort} options={[
@@ -39,7 +42,7 @@ export default function Discover({ onToken, onCreate, onRules }: { onToken: (t: 
           { value: "fdv", label: t("市值最高", "Highest MC") },
         ]}/></div>
     </div>
-    {list.length ? <div className="token-grid">{list.map(p => <TokenCard token={p} key={p.id} now={now} onClick={() => onToken(p)}/>)}</div> :
+    {loading ? <TokenGridSkeleton/> : unavailable ? <section className="panel"><BrandState kind="error" title={t("代币加载失败", "Unable to load tokens")} description={t("请检查网络后重试。", "Check your connection and try again.")} actionLabel={t("重新加载", "Reload")} onAction={()=>location.reload()}/></section> : list.length ? <div className="token-grid">{list.map(p => <TokenCard token={p} key={p.id} now={now} onClick={() => onToken(p)}/>)}</div> :
       <section className="panel"><BrandState kind="search" title={t("没有找到代币", "No tokens found")} description={t("换个关键词，或创建一个。", "Try another search or create a token.")} actionLabel={t("清除筛选", "Clear filters")} onAction={() => { setFilter("all"); setSearch(""); }}/></section>}
   </div>;
 }

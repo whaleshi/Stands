@@ -100,3 +100,7 @@ npm run build
 钱包连接后，HYPE 余额、代币 `balanceOf` 和手续费 `claimable` 由浏览器通过 Multicall3 批量读取，使用 React Query 每 5 秒刷新，交易确认后立即刷新，按链、钱包和代币列表隔离缓存，切页及刷新期间保留最近成功的余额。断开连接或网络不匹配时停止读取；单项读取失败不会伪造为零。API 不再调用用户 `balanceOf` 或 `claimable`，资产目录仅按已入库的 Transfer 记录筛选。
 
 Elysium 的 Multicall3 地址为 `0xcA11bde05977b3631167028862bE2a173976CA11`，已验证代码存在且 aggregate3 调用成功。公共合约读调用在 10ms 内按相同区块自动合并，按 8192 字节拆批。带钱包账户的交易模拟保持直接调用，避免改变 msg.sender；读取事件、区块和回执仍使用对应 RPC 方法。
+
+## 与 ayoo 一致的索引 / 查询分层
+
+市场接口已改为只读数据库业务表。采集、事件处理、静态信息缓存、事务和重组恢复见 [索引器说明](../indexer/README.md)。`npm run indexer:migrate` 升级表结构后，启动索引器会自动初始化旧日志的业务表；也可执行 `npm run indexer:rebuild`。历史日志只回填缺失的区块时间，不从部署区块重新扫描。

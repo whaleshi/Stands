@@ -1,0 +1,18 @@
+.token-skeleton{pointer-events:none}
+.token-skeleton .skeleton-block{display:block;flex:none;height:12px;border-radius:6px;background:var(--raised);animation:token-skeleton-pulse 1.5s ease-in-out infinite}
+.token-skeleton .skeleton-avatar{width:46px;height:46px;border-radius:13px}
+.token-skeleton .skeleton-identity{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+.token-skeleton .skeleton-name{width:55%;height:17px}
+.token-skeleton .skeleton-person{width:75%}
+.token-skeleton .skeleton-market{display:flex;justify-content:space-between;gap:24px;margin-top:18px}
+.token-skeleton .skeleton-market .skeleton-block{width:30%}
+.token-skeleton .card-metrics{margin-top:18px}
+.token-skeleton .card-metrics>div{gap:8px}
+.token-skeleton .skeleton-label{width:76px}
+.token-skeleton .skeleton-value{width:94px;height:23px}
+.token-skeleton .card-footer{margin-top:18px;padding-top:12px}
+.token-skeleton .skeleton-time{width:65px}
+.token-skeleton .skeleton-change{width:45px}
+@keyframes token-skeleton-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.token-skeleton .skeleton-block{animation:none}}
+@media(max-width:760px){.token-skeleton .skeleton-avatar{width:43px;height:43px}}

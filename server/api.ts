@@ -1,7 +1,7 @@
 import {tokenSummary,tokenDetail,platformStats} from './token-resources';
 import type {Store} from '../src/lib/domain';
 import { createIpfsHandler, IpfsError } from './ipfs';
-import { createOnchainProjection } from './projection';
+import {createDatabaseProjection,ProjectionError,type DatabaseInput} from './database-projection';
 import { createXLookup, XLookupError } from './x-users';
 import { existsSync } from 'node:fs';
 import { authHandler, AuthError, loadAuthConfig, type AuthConfig } from './auth';
@@ -14,6 +14,9 @@ import type { Pool } from 'pg';
 import { loadDeployment, integer, type Deployment } from './config';
 import { createPool } from './db';
 export type Projection = {
+  chart?:(input:DatabaseInput)=>Promise<unknown>;
+  trades?:(input:DatabaseInput&{page:number;anchor?:string|null})=>Promise<unknown>;
+  holders?:(input:DatabaseInput)=>Promise<unknown>;
   snapshot: (input: { pool: Pool; deployment: Deployment; address?: string; minimumBlock?: bigint;tokenAddress?:string;purpose?:string }) => Promise<unknown>;
 };
 const send = (res: ServerResponse, status: number, body: unknown) => {
@@ -78,7 +81,15 @@ export function createApi(pool: Pool, deployment?: Deployment, projection?: Proj
         if(tokenRoute?.[2]==='trades'&&(!/^[1-9]\d{0,6}$/.test(rawPage))){send(res,400,{success:false,error:{code:'invalidPagination'}});return;}
         const purpose=tokenRoute?(tokenRoute[2]?'history':'detail'):url.pathname==='/api/tokens'?'list':url.pathname==='/api/portfolio'?'portfolio':'platform';
         if(purpose==='portfolio'&&!address){send(res,400,{success:false,error:{code:'invalidAddress'}});return;}
-        const snapshot=await project({pool,deployment,address,minimumBlock:rawBlock===null?undefined:BigInt(rawBlock),tokenAddress:tokenRoute?.[1],purpose}) as Store;
+        const resourceInput={pool,deployment,address,minimumBlock:rawBlock===null?undefined:BigInt(rawBlock),tokenAddress:tokenRoute?.[1],purpose};
+        if(tokenRoute?.[2]==='trades'&&projection.trades){
+          const anchor=url.searchParams.get('anchor');
+          if(anchor!==null&&!/^0x[0-9a-fA-F]{64}:\d+$/.test(anchor)){send(res,400,{success:false,error:{code:'invalidPagination'}});return;}
+          send(res,200,{success:true,data:await projection.trades({...resourceInput,page:Number(rawPage),anchor})});return;
+        }
+        if(tokenRoute?.[2]==='chart'&&projection.chart){send(res,200,{success:true,data:await projection.chart(resourceInput)});return;}
+        if(tokenRoute?.[2]==='holders'&&projection.holders){send(res,200,{success:true,data:await projection.holders(resourceInput)});return;}
+        const snapshot=await project(resourceInput) as Store;
         if(url.pathname==='/api/tokens'){send(res,200,{success:true,data:{items:snapshot.tokens.map(token=>tokenSummary(token,url.searchParams.get('view')==='markets')),revision:snapshot.revision}});return;}
         if(url.pathname==='/api/portfolio'){send(res,200,{success:true,data:{...snapshot,tokens:snapshot.tokens.map(tokenDetail)}});return;}
         if(url.pathname==='/api/platform'){send(res,200,{success:true,data:platformStats(snapshot)});return;}
@@ -100,7 +111,7 @@ export function createApi(pool: Pool, deployment?: Deployment, projection?: Proj
       }
       send(res, 404, { success: false, error: { code: 'notFound' } });
     } catch (error) {
-      if (error instanceof AuthError || error instanceof XLookupError || error instanceof IpfsError) { send(res, error.status, { success: false, error: { code: error.code } }); return; }
+      if (error instanceof ProjectionError || error instanceof AuthError || error instanceof XLookupError || error instanceof IpfsError) { send(res, error.status, { success: false, error: { code: error.code } }); return; }
       // Do not expose connection strings, RPC credentials or internal SQL to browsers.
       send(res, 503, { success: false, error: { code: 'serviceUnavailable' } });
     }
@@ -115,7 +126,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     projection = await import(pathToFileURL(resolve(process.env.STANDS_PROJECTION_MODULE)).href);
     if (typeof projection?.snapshot !== 'function') throw new Error('Projection module must export snapshot');
   }
-  if (!projection && deployment?.deploymentId === 'stands-elysium-v1') projection = createOnchainProjection(undefined, integer(process.env.INDEXER_CONFIRMATIONS,2,1));
+  if (!projection && deployment?.deploymentId === 'stands-elysium-v1') projection = createDatabaseProjection();
   const server = createApi(pool, deployment, projection);
   server.listen(integer(process.env.API_PORT, 3001, 1), process.env.API_HOST || '127.0.0.1', () => console.log('Stands API listening'));
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { server.close(() => { void pool.end(); }); });

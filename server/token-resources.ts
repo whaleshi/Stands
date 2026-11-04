@@ -6,6 +6,7 @@ export function compactMarket(market:PoolMarket|undefined,extended=true):PoolMar
  if(!market)return undefined;
  const windows:NonNullable<PoolMarket['windows']>={};
  for(const hours of extended?[1,6,24]:[24]){
+  if(market.windows?.[hours]){windows[hours]=market.windows[hours];continue;}
   const cutoff=market.asOf-hours*3600000;
   const swaps=market.swaps.filter(s=>s.at>cutoff&&s.at<=market.asOf);
   windows[hours]={volumeWei:sum(swaps.map(s=>bn(s.amount0).abs())).toFixed(0),referenceSqrtPriceX96:market.swaps.filter(s=>s.at<=cutoff).at(-1)?.sqrtPriceX96??market.initialSqrtPriceX96,buys:swaps.filter(s=>bn(s.amount0).lt(0)).length,sells:swaps.filter(s=>bn(s.amount0).gt(0)).length};
@@ -15,10 +16,10 @@ export function compactMarket(market:PoolMarket|undefined,extended=true):PoolMar
 export function tokenSummary(token:Token,extended=false):TokenSummary{
  const {id,address,name,symbol,image,art,color,mode,createdAt,endorsedAt,target,creator,creatorName,buyTax,sellTax}=token;
  const {creator:earned,recipient,pending,expired}=token.ledger;
- return {id,address,name,symbol,image,art,color,mode,createdAt,endorsedAt,target,creator,creatorName,buyTax,sellTax,ledger:{creator:earned,recipient,pending,expired},market:compactMarket(token.onchain?.market,extended),...(extended?{holderCount:token.onchain?.holders?.length,top10:sum((token.onchain?.holders||[]).slice(0,10).map(h=>h.amount)).div(1e9).times(100).toFixed()}:{})};
+ return {id,address,name,symbol,image,art,color,mode,createdAt,endorsedAt,target,creator,creatorName,buyTax,sellTax,ledger:{creator:earned,recipient,pending,expired},market:compactMarket(token.onchain?.market,extended),...(extended?{holderCount:token.onchain?.holderCount??token.onchain?.holders?.length,top10:sum((token.onchain?.holders||[]).slice(0,10).map(h=>h.amount)).div(1e9).times(100).toFixed()}:{})};
 }
 export function tokenDetail(token:Token):Token{
- return {...token,trades:[],onchain:token.onchain?{...token.onchain,market:compactMarket(token.onchain.market),holders:token.onchain.holders?.slice(0,10),holderCount:token.onchain.holders?.length}:undefined} as Token;
+ return {...token,trades:[],onchain:token.onchain?{...token.onchain,market:compactMarket(token.onchain.market),holders:token.onchain.holders?.slice(0,10),holderCount:token.onchain.holderCount??token.onchain.holders?.length}:undefined} as Token;
 }
 export function platformStats(store:Store){
  return {ready:store.tokens.every(t=>t.onchain?.historyReady),native:platformTotals(store.tokens),protocolFees:sum(store.tokens.map(t=>t.onchain?.totalFees??NaN)).toNumber()};

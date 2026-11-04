@@ -1,13 +1,15 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {projectionBlock} from '../../server/projection';
-
-test('receipt refresh reads its included block while keeping indexed accounting unknown until caught up',()=>{
- assert.deepEqual(projectionBlock(300002n,2,300000n),{safe:300000n,indexedReady:true,historyReady:true});
- assert.deepEqual(projectionBlock(300002n,2,300000n,300002n),{safe:300002n,indexedReady:true,historyReady:false});
- assert.equal(projectionBlock(300004n,2,300002n,300002n).historyReady,true);
- assert.equal(projectionBlock(300010n,2,300000n,300002n).historyReady,false);
- assert.equal(projectionBlock(300010n,2,300009n,300002n).safe,300008n);
- assert.equal(projectionBlock(300010n,2,0n,300010n).historyReady,false);
- assert.throws(()=>projectionBlock(300010n,2,300008n,300011n),/not yet available/);
+import type {Pool} from 'pg';
+import type {Deployment} from '../../server/config';
+import {createDatabaseProjection} from '../../server/database-projection';
+test('receipt refresh waits for indexed database state without falling back to RPC',async()=>{
+ let indexed=300000n;
+ const db={query:async(sql:string)=>({rows:sql.includes('stands_read_model_state')?[{block_number:indexed.toString(),block_timestamp:'1700000000'}]:[]}),release:()=>{}};
+ const pool={connect:async()=>db} as unknown as Pool;
+ const input={pool,deployment:{deploymentId:'test',chainId:99901} as Deployment,minimumBlock:300002n};
+ const projection=createDatabaseProjection();
+ await assert.rejects(projection.snapshot(input),{code:'indexerCatchingUp'});
+ indexed=300002n;
+ assert.equal((await projection.snapshot(input)).revision,300002);
 });

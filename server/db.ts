@@ -1,4 +1,5 @@
-import { metadataSchema } from './projection';
+import {readFileSync} from 'node:fs';
+import { metadataSchema } from './token-metadata';
 import { xUsersSchema } from './x-users';
 import { authSchema } from './auth';
 import pg from 'pg';
@@ -31,4 +32,4 @@ CREATE INDEX IF NOT EXISTS stands_events_address ON stands_events(deployment_id,
 CREATE TABLE IF NOT EXISTS stands_cursors (
  deployment_id text PRIMARY KEY, block_number numeric(78,0) NOT NULL,
  block_hash text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
-);`;
+);` + readFileSync(new URL('../indexer/sql/read-model.sql',import.meta.url),'utf8');

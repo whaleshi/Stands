@@ -1,3 +1,4 @@
+import {ChartSkeleton} from "./MarketSkeleton";
 import {continuousChartLine} from "../../lib/chart-line";
 import {bn,sum} from "../../lib/number";
 import { useEffect, useMemo, useState } from "react";
@@ -15,6 +16,9 @@ export default function PriceChart({
   sellTax,
   theme,
   createdAt,
+  loading = false,
+  loadError = false,
+  onRetry,
   empty = false,
   emptyTitle,
   defaultLine = true,
@@ -30,6 +34,9 @@ export default function PriceChart({
   sellTax: number;
   theme: "light" | "dark";
   createdAt: number;
+  loading?: boolean;
+  loadError?: boolean;
+  onRetry?:()=>void;
   empty?: boolean;
   emptyTitle?: string;
   defaultLine?: boolean;
@@ -148,7 +155,7 @@ export default function PriceChart({
         </div>
       </div>
       <div className="chart-canvas" data-empty={empty || undefined}>
-        {!empty && <Liveline
+        {loading ? <ChartSkeleton/> : loadError ? <div className="chart-empty-state"><BrandState compact kind="error" title={t("图表加载失败", "Unable to load chart")} actionLabel={t("重试", "Retry")} onAction={onRetry}/></div> : !empty && <Liveline
           key={`${window}:${line}:${paused}`}
           padding={{ right: 104 }}
           data={empty ? [] : linePoints}
@@ -181,13 +188,13 @@ export default function PriceChart({
             })
           }
         />}
-        {empty && (
+        {!loading && !loadError && empty && (
           <div className="chart-empty-state">
             <BrandState compact title={emptyTitle || t("暂无行情", "No market data")}/>
           </div>
         )}
       </div>
-      {!!visibleVolumes.length && !empty && <div className="chart-volume-history"><div><span>{t("成交量 · USD", "Volume · USD")}</span><b>{usdCompact(sum(visibleVolumes.map(point=>point.value)))}</b></div><svg viewBox="0 0 600 44" preserveAspectRatio="none" role="img" aria-label={t("当前图表区间成交量", "Volume in the chart window")}>{visibleVolumes.map(point => <rect key={point.time} x={(point.time-volumeLeft)/window*600} y={44 - point.value / maxVolume * 40} width={Math.max(.5,120/window*600*.65)} height={point.value / maxVolume * 40}/>)}</svg></div>}
+      {!!visibleVolumes.length && !empty && !loading && !loadError && <div className="chart-volume-history"><div><span>{t("成交量 · USD", "Volume · USD")}</span><b>{usdCompact(sum(visibleVolumes.map(point=>point.value)))}</b></div><svg viewBox="0 0 600 44" preserveAspectRatio="none" role="img" aria-label={t("当前图表区间成交量", "Volume in the chart window")}>{visibleVolumes.map(point => <rect key={point.time} x={(point.time-volumeLeft)/window*600} y={44 - point.value / maxVolume * 40} width={Math.max(.5,120/window*600*.65)} height={point.value / maxVolume * 40}/>)}</svg></div>}
       <div className="chart-bottom">
         <span className="chart-status">
           <i className={paused ? "dot paused" : "dot"} />

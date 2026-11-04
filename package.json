@@ -17,7 +17,8 @@
     "typecheck:server": "tsc -p tsconfig.server.json",
     "test:integration": "tsx --test checks/integration/*.test.ts",
     "deploy": "bash scripts/deploy.sh",
-    "contracts:check": "tsx scripts/check-contracts.ts"
+    "contracts:check": "tsx scripts/check-contracts.ts",
+    "indexer:rebuild": "tsx indexer/rebuild-read-model.ts"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.0.0",
