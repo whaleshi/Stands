@@ -1,3 +1,4 @@
+import { CopyButton } from "../ui/CopyButton";
 import { bn } from "../../lib/number";
 import OnchainDialog from './OnchainDialog';
 import LiveAccountDialog from "../account/AccountDialog";
@@ -5,7 +6,7 @@ import { readRoute, routePath } from "../../app/routes";
 import { runtime } from "../../config/runtime";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion, useReducedMotion, useIsPresent } from "motion/react";
-import { ArrowRight, Check, Copy, LogOut, Wallet } from "lucide-react";
+import { ArrowRight, Check, LogOut, Wallet } from "lucide-react";
 import { useI18n } from "../../hooks/useI18n";
 import { useProduct } from "../../hooks/useProduct";
 import { resolveIdentity } from "../../lib/demo-data";
@@ -66,10 +67,6 @@ function WalletDialog({ onConnected, close, onAssets }: { onConnected: () => voi
         }); }}>{a.busy ? t("正在连接…", "Connecting…") : t("连接此钱包", "Connect wallet")}<ArrowRight size={16}/></button></>}
     <div className="wallet-tools"><button type="button" onClick={onAssets}><Wallet size={17}/>{t("我的资产", "My assets")}</button></div>
   </div></Tray>;
-}
-function CopyButton({ value }: { value: string }) {
-  const { t } = useI18n(), [copied, setCopied] = useState(false), [failed, setFailed] = useState(false);
-  return <button type="button" title={failed ? t("请手动复制", "Select to copy") : t("复制", "Copy")} aria-label={t("复制", "Copy")} onClick={async () => { try { await navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { setFailed(true); } }}>{copied ? <Check size={14}/> : <Copy size={14}/>}</button>;
 }
 function AccountDialog({ onConnected, close }: { onConnected: () => void; close: () => void }) {
   const { t, error } = useI18n(), { store, update, online } = useProduct(), a = useAction();

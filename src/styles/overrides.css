@@ -110,6 +110,10 @@ h1{font-size:28px}
 .trade-record small{color:var(--muted);font-size:11px}
 .trade-record.header{color:var(--muted);min-height:35px}
 .trade-record>span:last-child{color:var(--muted)}
+.trade-time{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:2px 6px}
+.trade-hash{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.trade-hash button{display:grid;place-items:center;width:26px;height:26px;border-radius:6px;color:inherit}
+.trade-hash button:hover,.trade-hash button:focus-visible{background:var(--raised);color:var(--ink)}
 .holders-table{margin:20px 0}
 .holder-line{position:relative;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:11px 0;font-size:12px;isolation:isolate}
 .holder-line small{color:var(--muted);margin-left:4px}
