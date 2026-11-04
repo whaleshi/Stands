@@ -99,9 +99,9 @@ export default function SharePoster({ content }: { content: ShareContent }) {
         ctx.fillStyle = '#a7a7ad'; font(28); text(content.name, 192, 445, 420);
         ctx.fillStyle = '#fff'; rightValue(reward, 398, 470, primarySize, primarySize);
         ctx.fillStyle = '#a7a7ad'; ctx.textAlign = 'right'; font(28); ctx.fillText(content.state === 'expired' ? t('未来交易手续费份额', 'Future trading-fee share') : content.state === 'endorsed' ? t('累计奖励', 'Cumulative rewards') : t('待认领奖励', 'Unclaimed rewards'), 1136, 445); ctx.textAlign = 'left';
-        if (content.state !== 'pending') {
+        if (content.state === 'expired') {
           ctx.fillStyle = '#8c8c94'; font(24);
-          text(content.state === 'expired' ? t('确认站台后，开始获得未来份额', 'Confirm your endorsement to earn future rewards') : t('未来交易手续费份额 45%', 'Future trading-fee share: 45%'), 64, 512, 1072);
+          text(t('确认站台后，开始获得未来份额', 'Confirm your endorsement to earn future rewards'), 64, 512, 1072);
         }
       }
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 526, 1200, 104);
