@@ -237,7 +237,9 @@ export async function handleRonspadDirectory(req: IncomingMessage, res: ServerRe
       return true;
     }
     const token = address(search);
-    const all = token ? [await detail(token)].filter(row => row !== null) : await cached(directories, window, 45_000, () => list(window));
+    const all = token && window === '24h'
+      ? [await detail(token)].filter(row => row !== null)
+      : await cached(directories, window, 45_000, () => list(window));
     const matches = all.filter(row => [row.name, row.symbol, row.address].some(value => value?.toLowerCase().includes(search)));
     const metric = (row: BoxaDirectoryToken) => (sort === 'volume' ? row.windows?.volumeHype?.[window]
       : sort === 'change' ? row.windows?.changePct?.[window] : sort === 'liquidity' ? row.tvlHype
