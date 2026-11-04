@@ -9,6 +9,7 @@ import { once } from 'node:events';
 import pg from 'pg';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { schema } from '../../server/db';
+import { loadAuthConfig } from '../../server/auth';
 import { createApi } from '../../server/api';
 const hasPg = spawnSync('initdb', ['--version']).status === 0;
 test('Wallet login and X OAuth integration with real SQL and signatures', { skip: !hasPg }, async t => {
@@ -138,4 +139,19 @@ test('Wallet login and X OAuth integration with real SQL and signatures', { skip
     await pool.query("UPDATE stands_auth_sessions SET expires_at=now()-interval '1 second'");
     assert.equal((await post('/api/auth/x/start', {}, fresh.cookie, fresh.data.csrfToken)).status, 401);
   });
+});
+
+test('HTTP IP authentication origin requires explicit opt-in', () => {
+  const original = { ...process.env };
+  try {
+    process.env.AUTH_APP_ORIGIN = 'http://160.153.172.43:18088';
+    delete process.env.AUTH_ALLOW_HTTP_IP;
+    assert.throws(() => loadAuthConfig(), /HTTPS origin/);
+    process.env.AUTH_ALLOW_HTTP_IP = 'true';
+    assert.equal(loadAuthConfig()?.origin, process.env.AUTH_APP_ORIGIN);
+    process.env.AUTH_APP_ORIGIN = 'http://example.com';
+    assert.throws(() => loadAuthConfig(), /HTTPS origin/);
+    process.env.AUTH_APP_ORIGIN = 'https://example.com';
+    assert.equal(loadAuthConfig()?.origin, 'https://example.com');
+  } finally { process.env = original; }
 });

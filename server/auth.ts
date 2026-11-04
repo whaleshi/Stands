@@ -4,6 +4,7 @@ import { readLaunch, standsClient } from '../src/lib/stands-client';
 import { normalizeProjectLink } from '../src/lib/project-links';
 import { issueEndorsement, EndorsementError } from './endorsement';
 import { xAvatarUrl } from './x-users';
+import { isIP } from 'node:net';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Pool } from 'pg';
@@ -44,7 +45,8 @@ export function loadAuthConfig(): AuthConfig | undefined {
   const raw = process.env.AUTH_APP_ORIGIN;
   if (!raw) return undefined;
   const origin = new URL(raw);
-  if (!['http:', 'https:'].includes(origin.protocol) || origin.origin !== raw || (!['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname) && origin.protocol !== 'https:')) throw new Error('AUTH_APP_ORIGIN must be an HTTPS origin (HTTP is allowed on localhost)');
+  const allowHttpIp = process.env.AUTH_ALLOW_HTTP_IP === 'true' && isIP(origin.hostname) !== 0;
+  if (!['http:', 'https:'].includes(origin.protocol) || origin.origin !== raw || (!['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname) && origin.protocol !== 'https:' && !allowHttpIp)) throw new Error('AUTH_APP_ORIGIN must be an HTTPS origin (HTTP is allowed on localhost, or IP with AUTH_ALLOW_HTTP_IP=true)');
   const chainId = Number(process.env.AUTH_CHAIN_ID || 99901), rpcUrl = process.env.AUTH_RPC_URL || 'https://rpc.thekleos.xyz/rpc';
   if (!Number.isSafeInteger(chainId) || chainId < 1 || !['http:', 'https:'].includes(new URL(rpcUrl).protocol)) throw new Error('Invalid auth chain configuration');
   return { origin: raw, chainId, rpcUrl, xClientId: process.env.X_CLIENT_ID || undefined, xClientSecret: process.env.X_CLIENT_SECRET || undefined };

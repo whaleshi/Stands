@@ -22,13 +22,18 @@ npm run indexer:migrate
 node_modules/.bin/tsx scripts/validate-server.ts
 ln -sfn "$RELEASE" "$BASE/current-next"
 mv -Tf "$BASE/current-next" "$BASE/current"
-for service in api indexer keeper; do sudo -n install -m 0644 "deploy/stands-$service.service" "/etc/systemd/system/stands-$service.service"; done
 sudo -n install -m 0644 deploy/nginx.conf /etc/nginx/sites-available/stands
 sudo -n ln -sfn /etc/nginx/sites-available/stands /etc/nginx/sites-enabled/stands
 sudo -n nginx -t
-sudo -n systemctl daemon-reload
-sudo -n systemctl enable stands-api stands-indexer stands-keeper
-sudo -n systemctl restart stands-api stands-indexer stands-keeper
+# Stop legacy Stands units before PM2 starts, especially the signing Keeper.
+for service in api indexer keeper; do
+  if systemctl cat "stands-$service.service" >/dev/null 2>&1; then
+    sudo -n systemctl disable --now "stands-$service.service"
+  fi
+done
+export STANDS_NODE_BINARY="$BASE/shared/node/bin/node"
+pm2 startOrReload ecosystem.config.cjs --only stands-api,stands-indexer,stands-keeper --update-env
+pm2 save
 sudo -n systemctl reload nginx
-systemctl is-active stands-api stands-indexer stands-keeper nginx
+curl --fail --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:5210/api/health
 printf 'Stands deployed from Git commit %s\n' "$SHA"
