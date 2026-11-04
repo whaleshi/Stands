@@ -1,6 +1,6 @@
 const path = require('node:path');
 const cwd = __dirname;
-const common = { cwd, interpreter: process.env.STANDS_NODE_BINARY || process.execPath, autorestart: true, restart_delay: 5000,
+const common = { cwd, exec_mode: 'fork', interpreter: process.env.STANDS_NODE_BINARY || process.execPath, autorestart: true, restart_delay: 5000,
   kill_timeout: 30000, max_memory_restart: '512M', env: { NODE_ENV: 'production' } };
 module.exports = { apps: [
   { ...common, name: 'stands-api', script: path.join(cwd, 'node_modules/tsx/dist/cli.mjs'), args: 'server/api.ts', instances: 1 },
