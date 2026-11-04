@@ -52,3 +52,14 @@ test('lagging or missing block responses fail over instead of triggering a reorg
  assert.equal(await s.pool.request({method:'eth_blockNumber'}),'0x201');
  await assert.rejects(s.pool.request({method:'eth_getBlockByNumber',params:['0x201',false]}),e=>e.name==='RpcUnavailableError');
 });
+
+
+test('pruned historical state fails over without changing the requested block',async()=>{
+ const params=[{to:'0x1111111111111111111111111111111111111111',data:'0x06fdde03'},'0x68607'];
+ const s=setup((url,m)=>url.includes('one')&&m==='eth_call'
+  ?new Response(JSON.stringify({error:{code:-32602,message:'missing trie node abc state 0xabc is not available, not found'}})):null);
+ assert.equal(await s.pool.request({method:'eth_call',params}),'0x100');
+ const reads=s.calls.filter(c=>c.method==='eth_call');
+ assert.deepEqual(reads.map(c=>c.url),['https://one.test','https://two.test']);
+ assert.ok(reads.every(c=>JSON.stringify(c.params)===JSON.stringify(params)));
+});

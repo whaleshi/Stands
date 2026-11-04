@@ -43,12 +43,14 @@ async function basics(db:PoolClient,d:Deployment,launch:TimedEvent,rpc:PublicCli
  const a=launch.args,token=String(a.token).toLowerCase();
  const existing=await db.query('SELECT data FROM stands_token_basics WHERE deployment_id=$1 AND token_address=$2',[d.deploymentId,token]);
  if(existing.rows[0])return existing.rows[0].data as {name:string;symbol:string;position:{liquidity:string;lowerTick:number};metadata?:IpfsMetadata};
- const blockNumber=BigInt(launch.block_number);
+ // These fields are fixed when this non-upgradeable token/vault is created.
+ // Read once from current state; pruned RPC nodes cannot serve creation-block storage.
+ // Balances, swaps and revenue continue to come only from canonical indexed events.
  const [name,symbol,liquidity,lower]=await Promise.all([
-  rpc.readContract({address:token as Address,abi:abis.token,functionName:'name',blockNumber}),
-  rpc.readContract({address:token as Address,abi:abis.token,functionName:'symbol',blockNumber}),
-  rpc.readContract({address:String(a.vault) as Address,abi:abis.vault,functionName:'initialLiquidity',blockNumber}),
-  rpc.readContract({address:String(a.vault) as Address,abi:abis.vault,functionName:'LOWER',blockNumber}),
+  rpc.readContract({address:token as Address,abi:abis.token,functionName:'name',blockTag:'latest'}),
+  rpc.readContract({address:token as Address,abi:abis.token,functionName:'symbol',blockTag:'latest'}),
+  rpc.readContract({address:String(a.vault) as Address,abi:abis.vault,functionName:'initialLiquidity',blockTag:'latest'}),
+  rpc.readContract({address:String(a.vault) as Address,abi:abis.vault,functionName:'LOWER',blockTag:'latest'}),
  ]);
  const metadata=await readIpfsMetadata(a.metadataURI);
  const value={name:String(name),symbol:String(symbol),position:{liquidity:String(liquidity),lowerTick:Number(lower)},metadata};

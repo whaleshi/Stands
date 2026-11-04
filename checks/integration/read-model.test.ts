@@ -58,7 +58,7 @@ test('materialized index is atomic, idempotent, reorg-safe and serves SQL-only p
  let reads=0,fail=false;
  const rpc={getChainId:async()=>99901,getBlockNumber:async()=>4n,getBlock:async({blockNumber}:{blockNumber:bigint})=>({number:blockNumber,hash:blockHash(Number(blockNumber)),parentHash:blockHash(Number(blockNumber)-1),timestamp:1000n+blockNumber}),
  getLogs:async({address,fromBlock,toBlock}:{address:string[];fromBlock:bigint;toBlock:bigint})=>{if(fail)throw new Error('RPC unavailable');return logs.filter(l=>address.some(a=>a.toLowerCase()===l.address.toLowerCase())&&l.blockNumber>=fromBlock&&l.blockNumber<=toBlock&&(!fork||l.blockNumber<2n));},
- readContract:async({functionName}:{functionName:string})=>{reads++;return {name:'Test',symbol:'TEST',initialLiquidity:1000n,LOWER:-120}[functionName];}} as unknown as PublicClient;
+ readContract:async({functionName,blockNumber,blockTag}:{functionName:string;blockNumber?:bigint;blockTag?:string})=>{assert.equal(blockNumber,undefined,'static metadata must not require pruned historical state');assert.equal(blockTag,'latest');reads++;return {name:'Test',symbol:'TEST',initialLiquidity:1000n,LOWER:-120}[functionName];}} as unknown as PublicClient;
  const d:Deployment={deploymentId:'stands-elysium-universal-v4',chainId:99901,startBlock:'1',rpcUrls:['http://unused.invalid'],addresses:[stands.addresses.factory,stands.addresses.revenue,stands.addresses.manager,stands.addresses.hook,stands.addresses.buyback],factoryAddress:stands.addresses.factory,abi:[...abis.factory,...abis.revenue,...abis.manager,...abis.hook,...abis.token,...abis.buyback]};
  await indexOnce(pool,d,1,100,rpc);
  assert.equal(reads,8,'static metadata is read only once');

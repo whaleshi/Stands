@@ -2,7 +2,7 @@ import {custom} from 'viem';
 export const ELYSIUM_RPC_URLS = ['https://rpc.eleos.fun','https://rpc.thekleos.pro/rpc','https://rpc.styxn.fun'];
 export const splitRpcUrls = value => [...new Set((Array.isArray(value)?value:String(value||'').split(/[\s,]+/)).filter(Boolean))];
 const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
-const transient = e => e.retryable || e.status===429 || e.status>=500 || e.code===-32005 || /rate.?limit|too many requests|timeout|timed out|fetch failed|network|busy|exceeds defined limit|header not found|block not found/i.test(e.message);
+const transient = e => e.retryable || e.status===429 || e.status>=500 || e.code===-32005 || /rate.?limit|too many requests|timeout|timed out|fetch failed|network|busy|exceeds defined limit|header not found|block not found|missing trie node|historical state (?:is )?(?:unavailable|not available)/i.test(e.message);
 export function createRpcPool(urls,{chainId,genesisHash,minIntervalMs=250,cooldownMs=30000,timeoutMs=10000,fetcher=fetch,now=Date.now,sleep=delay,onSwitch=()=>{}}={}) {
   const nodes=splitRpcUrls(urls).map(url=>{const u=new URL(url);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Invalid RPC URL');return {url,until:0,verified:false,disabled:false,failures:0};});
   if(!nodes.length||!Number.isFinite(minIntervalMs)||minIntervalMs<0||!Number.isFinite(cooldownMs)||cooldownMs<1)throw Error('Invalid RPC pool configuration');
