@@ -31,8 +31,14 @@ for service in api indexer keeper; do
     sudo -n systemctl disable --now "stands-$service.service"
   fi
 done
+export STANDS_APP_ROOT="$BASE/current"
 export STANDS_NODE_BINARY="$BASE/shared/node/bin/node"
-pm2 startOrReload ecosystem.config.cjs --only stands-api,stands-indexer,stands-keeper --update-env
+# PM2 retains pm_exec_path/cwd on reload, even when the ecosystem file changes.
+# Recreate only our three processes after graceful shutdown; persisted Keeper state stays intact.
+for app in stands-api stands-indexer stands-keeper; do
+  if pm2 describe "$app" >/dev/null 2>&1; then pm2 delete "$app"; fi
+done
+pm2 start ecosystem.config.cjs --only stands-api,stands-indexer,stands-keeper --update-env
 pm2 save
 sudo -n systemctl reload nginx
 curl --fail --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:5210/api/health

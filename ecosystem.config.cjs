@@ -1,5 +1,5 @@
 const path = require('node:path');
-const cwd = __dirname;
+const cwd = process.env.STANDS_APP_ROOT || __dirname;
 const common = { cwd, exec_mode: 'fork', interpreter: process.env.STANDS_NODE_BINARY || process.execPath, autorestart: true, restart_delay: 5000,
   kill_timeout: 30000, max_memory_restart: '512M', env: { NODE_ENV: 'production' } };
 module.exports = { apps: [
