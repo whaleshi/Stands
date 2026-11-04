@@ -25,7 +25,7 @@ function loadDraft(): Fields {
     return { ...blank, ...data, image: ipfsImageUri(data.image), handle: typeof data.handle === "string" ? data.handle.trim().replace(/^@+/, "") : "", mode: data.mode === "self" && (hasWork || data.modeChosen) ? "self" : "invite" };
   } catch { return blank; }
 }
-export default function Create({ open, onBridge }: { open: OpenSheet; onBridge: () => void }) {
+export default function Create({ open }: { open: OpenSheet }) {
   const { t, n, compact, error } = useI18n(), { store, wallet, live } = useProduct();
   const [fields, setFields] = useState(loadDraft), [target, setTarget] = useState<Identity | undefined>(undefined);
   const [imageBusy, setImageBusy] = useState(false), [issue, setIssue] = useState(""), [lookupIssue, setLookupIssue] = useState(""), [lookupBusy, setLookupBusy] = useState(false), [consent, setConsent] = useState(false);
@@ -113,7 +113,6 @@ export default function Create({ open, onBridge }: { open: OpenSheet; onBridge: 
       <aside className="create-preview"><section className="panel launch-preview">
         <Artwork kind="brand" color="#eee" image={fields.image}/><h2>{fields.name || t("你的代币", "Your token")}</h2><p className="muted">{"$" + (fields.symbol || "TOKEN")}</p>
         <dl className="facts"><Fact label={t("网络", "Network")}>Elysium</Fact><Fact label={t("总供应量", "Total supply")}>1,000,000,000</Fact><Fact label={t("首买前 FDV", "Pre-buy FDV")}>{live?"≈60.225574 HYPE":"60 HYPE"}</Fact><Fact label={t("开盘单价", "Opening price")}>0.00000006 HYPE</Fact><Fact label={t("创建费", "Creation fee")}>0 HYPE</Fact><Fact label={t("首买 + 预计 Gas", "Initial buy + est. gas")}>{n(initial + .00012, 5)} HYPE</Fact><Fact label={t("钱包余额", "Wallet balance")}>{wallet ? n(store.balance, 4) + " HYPE" : "—"}</Fact></dl>
-        <button type="button" className="bridge-entry" onClick={onBridge}>{t("充值 HYPE", "Deposit HYPE")}<ArrowRight size={14}/></button>
         <h3>{t("手续费分配", "Fee distribution")}</h3><Distribution mode={fields.mode}/>
         <p className="micro">{t("单边代币流动性 · V4 官方池 · LP 锁定", "Token-only initial liquidity · Official V4 pool · Locked LP")}</p>
         {fields.mode === "invite" && <p className="micro">{t("7 天内确认可获得暂存的 45%；超时全部转入回购，之后确认只获得未来份额。", "Endorse within 7 days to receive the held 45% share. After expiry, past rewards go to buyback; later endorsement earns future fees only.")}</p>}

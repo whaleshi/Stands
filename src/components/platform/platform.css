@@ -33,7 +33,6 @@
 .platform-trade-panel .slippage input{font-size:14px}
 .platform-zero-fee{font-size:11px;color:var(--muted);margin:0 0 18px;line-height:1.7}
 .platform-wallet-actions{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-top:14px;flex-wrap:wrap}
-.platform-wallet-actions .bridge-entry{margin:0;font-size:11px}
 .platform-wallet-actions .text-button{font-size:11px}
 .platform-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 16px;margin-top:22px;padding:26px}
 .platform-summary>button{text-align:left;padding:0;display:flex;flex-direction:column;gap:9px}

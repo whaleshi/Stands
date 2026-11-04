@@ -37,15 +37,6 @@ try{
  await page.locator('.rules-back').click();await page.locator('.create-form').waitFor();
  assert.equal(await page.getByLabel('代币名称',{exact:true}).inputValue(),'Keep my draft');
  console.log('PASS secondary rules route, sticky header, three stories and back-to-draft preservation');
- for(const width of [390,1440]){
-  await page.setViewportSize({width,height:984});await page.waitForTimeout(150);await page.goto(url+'bridge',{waitUntil:'networkidle'});
-  for(const direction of ['充值','提现']){
-   await page.locator('.bridge-switch').getByRole('button',{name:direction,exact:true}).click();
-   const styles=await page.locator('.bridge-network-top').evaluateAll(els=>els.map(el=>[...el.children].map(child=>{const s=getComputedStyle(child);return {size:s.fontSize,weight:s.fontWeight};})));
-   for(const row of styles)assert.deepEqual(row[0],row[1]);
-  }
- }
- console.log('PASS bridge network names match From/To type in both directions and sizes');
  await page.goto(url+'platform',{waitUntil:'networkidle'});
  assert.equal(await page.getByRole('button',{name:'交易待开放',exact:true}).isDisabled(),true);
  assert.equal(await page.getByRole('button',{name:'切换 K 线图',exact:true}).getAttribute('aria-pressed'),'true');
@@ -54,12 +45,10 @@ try{
  assert.equal(await page.locator('.platform-market-facts dd').allTextContents().then(v=>v.join('|')),'—|—|—');
  await page.getByLabel('平台币交易金额',{exact:true}).fill('0.5');
  await page.getByLabel('平台币滑点百分比',{exact:true}).fill('2');
- await page.getByRole('button',{name:'充值 HYPE',exact:true}).click();assert.match(page.url(),/from=platform/);
- await page.getByRole('button',{name:'返回平台币',exact:true}).click();
  assert.equal(await page.getByLabel('平台币交易金额',{exact:true}).inputValue(),'0.5');assert.equal(await page.getByLabel('平台币滑点百分比',{exact:true}).inputValue(),'2');
  await page.locator('#platform-records').getByRole('button',{name:'机制与发行资料',exact:true}).click();
  assert.match(await page.locator('#platform-records').innerText(),/1,000,000,000[\s\S]*60 HYPE[\s\S]*0% \/ 0%/);
- console.log('PASS unissued platform: empty market, candle default, no fake waveform, known issuance and bridge draft return');
+ console.log('PASS unissued platform: empty market, candle default, no fake waveform, known issuance');
  for(const [id,copy] of [['mira',/已认领.*站台份额/],['kai',/待认领奖励/],['echo',/历史奖励已转入回购/]]){
   await page.goto(url+'token/'+id,{waitUntil:'networkidle'});await page.getByRole('button',{name:'分享代币',exact:true}).click();
   const dialog=page.getByRole('dialog');assert.match(await dialog.locator('textarea').inputValue(),copy);

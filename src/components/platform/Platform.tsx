@@ -18,7 +18,7 @@ function loadTrade(): TradeDraft {
 }
 // The platform token has not been issued. Market values, holdings and execution
 // receipts stay unavailable until a public contract, official pool and adapters exist.
-export default function Platform({ open, theme, onBridge }: { open: OpenSheet; theme: "light" | "dark"; onBridge: () => void }) {
+export default function Platform({ open, theme }: { open: OpenSheet; theme: "light" | "dark" }) {
   const { t, n } = useI18n(), { store, wallet, now, online, storageError, live, serviceError } = useProduct();
   const funding = useFunding(), data = { ...funding.native, collected: funding.collected, spent: funding.spent, burned: funding.burned }, known = online && !storageError && (!live || !serviceError);
   const [tab, setTab] = useState<Tab>("trades"), [markers, setMarkers] = useState(true), [recordKind, setRecordKind] = useState("buybacks");
@@ -64,7 +64,7 @@ export default function Platform({ open, theme, onBridge }: { open: OpenSheet; t
         <dl className="facts trade-quote"><Fact label={t("预计收到", "Est. receive")}>—</Fact><Fact label={t("交易费 · 0%", "Trading fee · 0%")}>0 HYPE</Fact><Fact label={t("最低收到", "Minimum received")}>—</Fact><Fact label={t("价格影响", "Price impact")}>—</Fact><Fact label={t("预计 Gas", "Est. gas")}>—</Fact></dl>
         <label className="slippage"><span>{t("滑点容忍度", "Slippage tolerance")}</span><span><input aria-label={t("平台币滑点百分比", "Platform slippage percent")} inputMode="decimal" type="number" min="0.1" max="50" step="0.1" value={draft.slippage} onChange={e => setDraft(d => ({ ...d, slippage: e.target.value }))}/> %</span></label>
         <p className="platform-zero-fee">{t("买入费 0% · 卖出费 0% · Gas 另计", "0% buy · 0% sell · Gas separate")}</p>
-        <button className="primary wide" disabled>{t("交易待开放", "Trading not open")}</button><div className="platform-wallet-actions">{!wallet && <button className="text-button" onClick={() => open({ type: "wallet" })}>{t("连接钱包", "Connect wallet")}</button>}<button className="bridge-entry" onClick={onBridge}>{t("充值 HYPE", "Deposit HYPE")}<ArrowRight size={14}/></button></div>
+        <button className="primary wide" disabled>{t("交易待开放", "Trading not open")}</button>{!wallet && <div className="platform-wallet-actions"><button className="text-button" onClick={() => open({ type: "wallet" })}>{t("连接钱包", "Connect wallet")}</button></div>}
       </section></aside>
     </div>
     <section className="panel platform-summary" aria-label={t("回购与销毁摘要", "Buyback and burn summary")}>{[

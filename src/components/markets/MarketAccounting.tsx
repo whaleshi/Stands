@@ -25,7 +25,6 @@ export default function MarketAccounting({ marketVolume }: { marketVolume: numbe
     [t("外部服务费回购份额 · 20%", "External fee buyback share · 20%"), show(external?.buybackHype), t("以实际服务费为分母；归集与实际销毁分开", "20% of actual service fees; collection is separate from burns")],
     [t("外部服务费平台收入 · 80%", "External fee platform revenue · 80%"), show(external?.platformIncomeHype), t("进入平台收入钱包，不属于用户可领取收入", "Platform revenue wallet, separate from user-claimable income")],
     [t("平台币回购", "Platform-token buybacks"), show(funding.collected), t("归集资金；已执行 ", "Collected; executed ") + show(funding.spent)],
-    [t("跨链金额", "Bridged value"), "—", t("独立统计，不计入成交、手续费或回购", "Separate from volume, fees and buybacks")],
   ];
   return <section className="market-accounting"><button type="button" aria-expanded={expanded} aria-controls="market-accounting-body" onClick={() => setExpanded(value => !value)}><span>{t("统计口径与费用归属", "Data scope & fee ownership")}</span><MorphIcon shape={expanded ? "minus" : "plus"} size={16}/></button><AnimatePresence initial={false}>{expanded && <motion.div id="market-accounting-body" initial={{height:0,opacity:0}} animate={{height:"auto",opacity:1}} exit={{height:0,opacity:0}} transition={{duration:reduced?0:.18}}><dl>{rows.map(([label, value, scope]) => <div key={label}><dt>{label}<small>{scope}</small></dt><dd>{value}</dd></div>)}</dl></motion.div>}</AnimatePresence></section>;
 }

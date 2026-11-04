@@ -1,5 +1,5 @@
-export type Page = 'markets' | 'rules' | 'discover' | 'bridge' | 'create' | 'profile' | 'platform' | 'detail';
-const pages = ['markets', 'rules', 'bridge', 'create', 'profile', 'platform'];
+export type Page = 'markets' | 'rules' | 'discover' | 'create' | 'profile' | 'platform' | 'detail';
+const pages = ['markets', 'rules', 'create', 'profile', 'platform'];
 export function readRoute(pathname: string): { page: Page; id: string | null } {
   const path = pathname.replace(/\/+$/, '') || '/';
   const page = path.slice(1);
