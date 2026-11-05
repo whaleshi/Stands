@@ -6,7 +6,7 @@ import type {MarketAsset} from './market-catalog';
 export type ShareIntent = 'market' | 'endorsement';
 export type ShareContent = {
   id: string; name: string; symbol: string; source: string; art: string; color: string; image?: string;
-  kind: ShareIntent; verified: boolean; state: 'self' | 'pending' | 'endorsed' | 'expired' | 'external';
+  kind: ShareIntent; verified: boolean; platformToken?:boolean; state: 'self' | 'pending' | 'endorsed' | 'expired' | 'external';
   valuation: 'MC' | 'FDV'; valuationUsd: number | null; change24h: number | null;
   target?: Identity; reward: number | null; deadline: number | null;
 };
@@ -15,8 +15,8 @@ export function tokenShareContent(token: Token, now: number, intent: ShareIntent
   const state = status(token, now);
   const platform = isPlatformToken(token);
   const kind = intent === 'endorsement' && token.mode === 'invite' && token.target ? 'endorsement' : 'market';
-  return { id: token.id, name: token.name, symbol: token.symbol, source: 'Stands', art: token.art, color: token.color, image: token.image || (platform ? '/assets/logo.png' : undefined),
-    kind, state, verified: token.mode === 'invite' && state === 'endorsed', target: token.target,
+  return { id: token.id, name: token.name, symbol: platform ? token.symbol.toUpperCase() : token.symbol, source: 'Stands', art: token.art, color: token.color, image: token.image || (platform ? '/assets/logo.png' : undefined),
+    kind, state, platformToken:platform, verified: token.mode === 'invite' && state === 'endorsed', target: token.target,
     valuation: platform ? 'FDV' : 'MC', valuationUsd: marketKnown ? nonnegative(marketCapUsd(token, hypeUsd)) : null,
     change24h: marketKnown && Number.isFinite(tokenChange(token)) ? tokenChange(token) : null,
     // recipient is cumulative earned income; withdrawals do NOT reduce it.
@@ -36,6 +36,9 @@ export const shareReward = (value: number | null, language: 'zh' | 'en') => valu
 export const shareDeadline = (value: number | null, language: 'zh' | 'en') => value === null ? '—' : new Intl.DateTimeFormat(language === 'zh' ? 'zh-CN' : 'en-US', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(value) + ' UTC+8';
 export function shareCopy(content: ShareContent, link: string, language: 'zh' | 'en') {
   const zh = language === 'zh', project = content.name + ' $' + content.symbol, tag = '@' + content.target?.handle;
+  if (content.kind === 'market' && content.platformToken) return zh
+    ? '👀 谁值得你发一个币，为他站台？\n\n在 Stands，把支持做成代币，让被支持的人亲自回应。\n平台手续费的一部分，用于回购并销毁 $STANDS。\n\n来看看，大家正在为谁站台。\n' + link
+    : '👀 Who would you create a token for?\n\nOn Stands, turn support into a token and invite them to endorse it.\nPart of the platform’s trading fees buys back and burns $STANDS.\n\nSee who people are standing behind.\n' + link;
   if (content.kind === 'market') return zh
     ? project + '，你会为它站台吗？\n看走势，看最新成交，也看看谁在参与。\n' + link
     : project + ' — would you stand behind it?\nExplore the chart, the latest trades, and who’s taking part.\n' + link;

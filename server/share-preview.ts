@@ -4,11 +4,13 @@ import {resolve} from 'node:path';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import {shareCopy,type ShareContent} from '../src/lib/share-content';
 import {renderShareImage} from './share-image';
+import {SHARE_PREVIEW_VERSION} from '../shared/share-preview';
 
 export type PreviewRequest={address?:string;platform:boolean;intent:'market'|'endorsement';source?:string;language:'zh'|'en'};
 type Options={load:(request:PreviewRequest)=>Promise<ShareContent|undefined>;root?:string;render?:typeof renderShareImage;now?:()=>number};
 const ORIGIN='https://stands.social';
 const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+const removeSocialTags=(html:string)=>html.replace(/<meta\b[^>]*(?:name|property)\s*=\s*["'](?:og:[^"']*|twitter:[^"']*)["'][^>]*>/gi,'');
 export function previewHtml(template:string,content:ShareContent,url:string,imageUrl:string,language:'zh'|'en'){
   const copy=shareCopy(content,'',language).trim(),title=copy.split('\n')[0],description=copy.split('\n').slice(1).filter(Boolean).join(' ');
   const tags=[['property','og:type','website'],['property','og:site_name','Stands'],['property','og:url',url],['property','og:title',title],['property','og:description',description],['property','og:image',imageUrl],['property','og:image:secure_url',imageUrl],['property','og:image:type','image/png'],['property','og:image:width','1200'],['property','og:image:height','630'],['property','og:image:alt',content.name+' $'+content.symbol],['name','description',description],['name','twitter:card','summary_large_image'],['name','twitter:site','@standssocial'],['name','twitter:title',title],['name','twitter:description',description],['name','twitter:image',imageUrl],['name','twitter:image:alt',content.name+' $'+content.symbol]];
@@ -42,8 +44,8 @@ export function createSharePreview({load,root=process.env.STANDS_APP_ROOT||proce
       const version=url.searchParams.get('v');
       const pinned=picture&&version?snapshots.get(version):undefined;
       let content=pinned&&now()-pinned.at<30*60_000&&JSON.stringify(pinned.request)===JSON.stringify(request)?pinned.content:await getContent(request);
-      if(!content){res.writeHead(picture?404:200,{'Content-Type':picture?'text/plain':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(req.method==='HEAD'?undefined:picture?'Not found':template);return true;}
-      const v=createHash('sha256').update(JSON.stringify([request,content])).digest('hex').slice(0,20);
+      if(!content){res.writeHead(404,{'Content-Type':picture?'text/plain':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(req.method==='HEAD'?undefined:picture?'Not found':removeSocialTags(template));return true;}
+      const v=createHash('sha256').update(JSON.stringify([SHARE_PREVIEW_VERSION,request,content])).digest('hex').slice(0,20);
       let snapshot=snapshots.get(v);
       if(!snapshot){if(snapshots.size>=64)snapshots.delete(snapshots.keys().next().value!);snapshot={at:now(),content,request};snapshots.set(v,snapshot);}
       const params=new URLSearchParams({share:request.intent,lang:request.language});if(source)params.set('source',source);
@@ -56,6 +58,8 @@ export function createSharePreview({load,root=process.env.STANDS_APP_ROOT||proce
         res.writeHead(200,headers);res.end(req.method==='HEAD'?undefined:png);return true;
       }
       const pageParams=new URLSearchParams(params),ref=url.searchParams.get('ref');
+      const preview=url.searchParams.get('preview');
+      pageParams.set('preview',preview&&new RegExp('^'+SHARE_PREVIEW_VERSION+'-\\d{10,16}$').test(preview)?preview:SHARE_PREVIEW_VERSION);
       if(ref&&/^[a-zA-Z0-9_-]{1,160}$/.test(ref))pageParams.set('ref',ref);
       if(url.searchParams.get('from')==='markets')pageParams.set('from','markets');
       const canonical=ORIGIN+path+'?'+pageParams;params.set('v',v);
@@ -63,9 +67,9 @@ export function createSharePreview({load,root=process.env.STANDS_APP_ROOT||proce
       const html=previewHtml(template,content,canonical,imageUrl,request.language);
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=30','X-Content-Type-Options':'nosniff'});res.end(req.method==='HEAD'?undefined:html);return true;
     }catch{
-      // Preview services must never prevent the normal app from opening.
-      res.writeHead(picture?503:200,{'Content-Type':picture?'text/plain':'text/html; charset=utf-8','Cache-Control':'no-store',...(picture?{'Retry-After':'5'}:{})});
-      res.end(req.method==='HEAD'?undefined:picture?'Preview temporarily unavailable':template);return true;
+      // Keep the app bootstrap, but never cache the site's generic artwork as a token card.
+      res.writeHead(503,{'Content-Type':picture?'text/plain':'text/html; charset=utf-8','Cache-Control':'no-store','Retry-After':'5'});
+      res.end(req.method==='HEAD'?undefined:picture?'Preview temporarily unavailable':removeSocialTags(template));return true;
     }
   };
 }

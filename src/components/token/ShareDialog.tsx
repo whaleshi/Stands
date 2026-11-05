@@ -11,6 +11,7 @@ import { Tray } from '../ui/Tray';
 import { XMark } from '../ui/XMark';
 import SharePoster from './SharePoster';
 import './share.css';
+import {SHARE_PREVIEW_VERSION} from '../../../shared/share-preview';
 type Props = { close: () => void; sourceRole?: 'creator' | 'endorser' | 'community'; intent?: ShareIntent } & ({ token: Token; asset?: never } | { asset: MarketAsset; token?: never });
 export default function ShareDialog({ token, asset, close, sourceRole, intent = 'market' }: Props) {
   const { hypeUsd } = useHypePrice();
@@ -18,13 +19,15 @@ export default function ShareDialog({ token, asset, close, sourceRole, intent = 
   const state = token ? status(token, now) : 'external', known = !storageError && (!live || !serviceError);
   const content = useMemo(() => token ? tokenShareContent(token, now, intent, known, known && (!live || !!token.onchain?.market), hypeUsd) : assetShareContent(asset!, known), [token, asset, state, intent, known, live, hypeUsd]);
   const role = sourceRole || (token?.creator.toLowerCase() === address.toLowerCase() ? 'creator' : store.identity?.id === token?.target?.id && state === 'endorsed' ? 'endorser' : 'community');
+  const [previewId]=useState(()=>SHARE_PREVIEW_VERSION+'-'+Date.now());
   const source = token ? role === 'endorser' && store.identity?.id === token.target?.id ? `endorser-${store.identity!.id}-${token.id}` : `${role}-${token.id}` : undefined;
   const params = new URLSearchParams();
   if (source) params.set('ref', source);
-  if (content.kind === 'endorsement') params.set('share', 'endorsement');
+  params.set('share',content.kind);
   if (asset) params.set('from', 'markets');
   if (asset) params.set('source', asset.source.toLowerCase());
   params.set('lang', language);
+  params.set('preview',previewId);
   const link = 'https://stands.social' + (token && isPlatformToken(token)
     ? routePath('platform', null, params)
     : routePath('detail', token?.address || asset!.address, params));

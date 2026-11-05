@@ -60,7 +60,9 @@ export function createApi(pool: Pool, deployment?: Deployment, projection?: Proj
         kind:'market',state:'external',verified:false,valuation:mc===null?'FDV':'MC',valuationUsd:mc??usd(token.fdvHype),change24h:typeof change==='number'&&Number.isFinite(change)?change:null,reward:null,deadline:null};
     }
     if(!deployment||!projection)return;
-    const snapshot=await project({pool,deployment,tokenAddress:request.address,purpose:'list'}) as Store;
+    const tokenAddress=request.address??(request.platform?(await pool.query("SELECT token_address FROM stands_tokens WHERE deployment_id=$1 AND data #>> '{onchain,platformToken}'='true' ORDER BY launch_id LIMIT 1",[deployment.deploymentId])).rows[0]?.token_address:undefined);
+    if(!tokenAddress)return;
+    const snapshot=await project({pool,deployment,tokenAddress,purpose:'list'}) as Store;
     const token=snapshot.tokens.find(t=>request.platform?isPlatformToken(t):t.address.toLowerCase()===request.address);
     if(!token)return;
     const price=request.intent==='endorsement'&&token.mode==='invite'&&token.target?null:await getHypePriceQuote();
