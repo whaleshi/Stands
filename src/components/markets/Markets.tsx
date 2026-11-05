@@ -45,7 +45,7 @@ function useDirectory(source: ExternalMarketSource, search: string, sort: string
     queryFn: ({ pageParam, signal }) => boxaDirectory(search, sort, window, pageParam, signal, source),
     initialPageParam: 0,
     getNextPageParam: page => page.nextOffset ?? undefined,
-    enabled,
+    enabled: enabled && selected,
     staleTime: 30_000,
     refetchInterval: query => query.state.data?.pages[0]?.total === null ? 3_000 : selected ? (source === 'boxa' ? 30_000 : 45_000) : false,
   });
@@ -63,9 +63,9 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
   const boxa = useDirectory('boxa', search, filters.sort, filters.window, live && online, includesBoxa);
   const rons = useDirectory('ronspad', search, filters.sort, filters.window, ronsEnabled && online, includesRons);
   const kleos = useDirectory('kleos', search, filters.sort, filters.window, kleosEnabled && online, includesKleos);
-  const boxaPages = online && !boxa.isError ? boxa.data?.pages : undefined;
-  const ronsPages = ronsEnabled && online && !rons.isError ? rons.data?.pages : undefined;
-  const kleosPages = kleosEnabled && online && !kleos.isError ? kleos.data?.pages : undefined;
+  const boxaPages = online ? boxa.data?.pages : undefined;
+  const ronsPages = ronsEnabled && online ? rons.data?.pages : undefined;
+  const kleosPages = kleosEnabled && online ? kleos.data?.pages : undefined;
   const assets = useMemo(() => {
     const byAddress = new Map(catalog(live ? summaries ?? [] : store.tokens, hypeUsd)
       .filter(asset => launchpads.some(({ source }) => source === asset.source))

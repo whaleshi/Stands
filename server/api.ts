@@ -14,8 +14,8 @@ import { isAddress } from 'viem';
 import type { Pool } from 'pg';
 import { loadDeployment, integer, type Deployment } from './config';
 import { createPool } from './db';
-import { handleBoxaDirectory } from './boxa-directory';
-import { handleRonspadDirectory } from './ronspad-directory';
+import { handleBoxaDirectory, warmBoxaDirectory } from './boxa-directory';
+import { handleRonspadDirectory, warmRonspadDirectory } from './ronspad-directory';
 import { handleKleosDirectory, warmKleosDirectory } from './kleos-directory';
 import { handleHypePrice } from './hype-price';
 export type Projection = {
@@ -138,6 +138,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   if (!projection && deployment && isStandsDeployment(deployment)) projection = createDatabaseProjection();
   const server = createApi(pool, deployment, projection);
   server.once('close', warmKleosDirectory(process.env.STANDS_KLEOS_SNAPSHOT_FILE));
+  server.once('close', warmBoxaDirectory());
+  server.once('close', warmRonspadDirectory());
   server.listen(integer(process.env.API_PORT, 3001, 1), process.env.API_HOST || '127.0.0.1', () => console.log('Stands API listening'));
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { server.close(() => { void pool.end(); }); });
 }

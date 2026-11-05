@@ -230,6 +230,14 @@ async function directoryPage(search: string, sort: string, period: Period, offse
   });
 }
 
+export function warmBoxaDirectory() {
+  const warm = () => { void directoryPage('', 'mcap', '24h', 0).catch(() => undefined); };
+  warm();
+  const timer = setInterval(warm, 15_000);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
 const recentLimit = 12;
 const v4SwapTopic = toEventSelector('Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)');
 const v3SwapTopic = toEventSelector('Swap(address,address,int256,int256,uint160,uint128,int24)');

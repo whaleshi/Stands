@@ -6,6 +6,7 @@ import { stands } from '../src/lib/contracts';
 import { normalizeProjectLink, type ProjectLinkKind } from '../src/lib/project-links';
 import type { BoxaCandle, BoxaDirectoryToken, BoxaMarketTrade, BoxaMarketWindow } from '../shared/boxa-directory';
 import { getServerRpc } from './rpc';
+import { DirectoryCache } from './directory-cache';
 
 const prefix = '/api/markets/ronspad';
 const upstream = 'https://ronspad.fun/api/v1';
@@ -20,7 +21,7 @@ const pageSize = 50;
 type Json = Record<string, unknown>;
 type RonsRow = { token: Address; pool: Address; row: Json };
 type Cache<T> = Map<string, { until: number; value: Promise<T> }>;
-const directories: Cache<BoxaDirectoryToken[]> = new Map();
+const directories = new DirectoryCache<BoxaDirectoryToken[]>();
 const details: Cache<BoxaDirectoryToken | null> = new Map();
 const trades: Cache<BoxaMarketTrade[] | null> = new Map();
 const charts: Cache<{ candles: BoxaCandle[]; observedAt: number; candleWidth: number } | null> = new Map();
@@ -118,6 +119,15 @@ async function list(window: BoxaMarketWindow) {
     if (offset >= total) break;
   } while (true);
   return (await checked([...rows.values()])).map(row => market(row, window));
+}
+
+export function warmRonspadDirectory() {
+  if (!stands.ronspadAdapter) return () => {};
+  const warm = () => { void directories.get('24h', () => list('24h')).catch(() => undefined); };
+  warm();
+  const timer = setInterval(warm, 15_000);
+  timer.unref();
+  return () => clearInterval(timer);
 }
 
 function detail(token: Address) {
@@ -239,7 +249,7 @@ export async function handleRonspadDirectory(req: IncomingMessage, res: ServerRe
     const token = address(search);
     const all = token && window === '24h'
       ? [await detail(token)].filter(row => row !== null)
-      : await cached(directories, window, 45_000, () => list(window));
+      : await directories.get(window, () => list(window));
     const matches = all.filter(row => [row.name, row.symbol, row.address].some(value => value?.toLowerCase().includes(search)));
     const metric = (row: BoxaDirectoryToken) => (sort === 'volume' ? row.windows?.volumeHype?.[window]
       : sort === 'change' ? row.windows?.changePct?.[window] : sort === 'liquidity' ? row.tvlHype
