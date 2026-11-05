@@ -1,0 +1,6 @@
+.chart-controls .chart-return-live{width:auto;padding:0 10px;font-size:11px;white-space:nowrap;color:var(--blue);background:var(--raised)}
+.chart-canvas{touch-action:pan-y pinch-zoom}
+.chart-canvas[data-pannable="true"]{user-select:none;-webkit-user-select:none;cursor:grab}
+.chart-canvas[data-dragging="true"]{cursor:grabbing}
+.chart-canvas:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:6px}
+@media(max-width:480px){.chart-controls{gap:2px}.chart-controls .chart-return-live{padding:0 7px}}

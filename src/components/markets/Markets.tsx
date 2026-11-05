@@ -16,10 +16,11 @@ import { PlatformCardBorder } from "../ui/PlatformCardBorder";
 import SortMenu from "../discover/SortMenu";
 import BrandState from "../ui/BrandState";
 import "../../styles/markets.css";
-const launchpads = [{ source: "Stands", logo: "stands.png" }, { source: "Boxa", logo: "source-b.png" },
+const launchpads = [{ source: "Stands", logo: "stands.png" },
+  ...(runtime.mode === "live" && stands.ascendAdapter ? [{ source: "Ascend", logo: "source-ascend.jpg" }] as const : []),
+  { source: "Boxa", logo: "source-b.png" },
   ...(runtime.mode === "live" && stands.ronspadAdapter ? [{ source: "Ronspad", logo: "source-r.png" }] as const : []),
   ...(runtime.mode === "live" && stands.kleosAdapter ? [{ source: "Kleos", logo: "source-helmet.png" }] as const : []),
-  ...(runtime.mode === "live" && stands.ascendAdapter ? [{ source: "Ascend", logo: "source-ascend.jpg" }] as const : []),
 ] as const;
 const sourceFilters = ["all", ...launchpads.map(({ source }) => source)] as const;
 export function TradeState({ state }: { state: TradingState }) {

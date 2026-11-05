@@ -8,9 +8,11 @@ import { ChartNoAxesCombined, ChartCandlestick } from "lucide-react";
 import { MorphIcon } from "../ui/icons";
 import BrandState from "../ui/BrandState";
 import { useI18n } from "../../hooks/useI18n";
+import { useChartPan } from "../../hooks/useChartPan";
 import { usdCompact, usdPrice } from "../../lib/market";
 import { CHART_PADDING, type ChartBuyback } from "../../lib/chart-buybacks";
 import { ChartBuybacks } from "./ChartBuybacks";
+import "./price-chart.css";
 export default function PriceChart({
   base,
   symbol,
@@ -60,18 +62,16 @@ export default function PriceChart({
   const chartBase = bn(base).times(1e9).toNumber();
   const reduced = useReducedMotion();
   const { t, language } = useI18n();
-  // Freeze the source data, not Liveline's renderer: pausing the renderer also
-  // stops axis-label fade-out and leaves overlapping labels after range changes.
-  // Liveline uses a wall-clock viewport. Render a frozen historical snapshot
-  // in that viewport, while its labels retain the original source timestamps.
-  const historyOffset = useMemo(() => frozen && history?.length ? Math.floor(Date.now() / 1000) - history.at(-1)!.time : 0, [frozen, history]);
+  // Keep source timestamps intact for navigation, volumes and buyback markers.
+  // Liveline uses a wall-clock viewport; rebase only its display timestamps.
+  const [clock, setClock] = useState(() => Date.now() / 1000);
   const [paused, setPaused] = useState(false);
   const [markerPause, setMarkerPause] = useState<{now: number; end: number}>();
   const [line, setLine] = useState(defaultLine);
   const [window, setWindow] = useState(1800);
   const [points, setPoints] = useState(() => {
     if (empty) return [];
-    if (history) return history.map(point => ({ time: point.time + historyOffset, value: bn(point.value).times(1e9).toNumber() }));
+    if (history) return history.map(point => ({ time: point.time, value: bn(point.value).times(1e9).toNumber() }));
     const now = Math.floor(Date.now() / 1000);
     const length = Math.min(361, Math.max(1, Math.floor((Date.now() - createdAt) / 60000) + 1));
     return Array.from({ length }, (_, i) => ({
@@ -84,6 +84,16 @@ export default function PriceChart({
             (0.025 * Math.sin(i * 0.17) + 0.012 * Math.sin(i * 0.73))),
     }));
   });
+  const [snapshot, setSnapshot] = useState<{points:typeof points; candles:typeof candleHistory; volumes:typeof volumeHistory}>();
+  // Pause the source snapshot, keeping the renderer free to pan and fade axis labels.
+  const sourcePoints = paused && snapshot ? snapshot.points : points;
+  const candleSource = paused && snapshot ? snapshot.candles : candleHistory;
+  const volumes = paused && snapshot ? snapshot.volumes : volumeHistory;
+  useEffect(() => {
+    if (empty || loading || loadError) return;
+    const id = setInterval(() => setClock(Date.now() / 1000), 1000);
+    return () => clearInterval(id);
+  }, [empty, loading, loadError]);
   useEffect(() => {
     if (paused || reduced || empty || frozen) return;
     const id = setInterval(() => {
@@ -100,15 +110,15 @@ export default function PriceChart({
     return () => clearInterval(id);
   }, [paused, reduced, empty, chartBase, frozen]);
   useEffect(()=>{
-    if(history&&(!paused||onPauseChange))setPoints(history.map(point=>({time:point.time+historyOffset,value:bn(point.value).times(1e9).toNumber()})));
-  },[history,historyOffset,paused,onPauseChange]);
-  const candles = useMemo(() => {
-    if(candleHistory)return candleHistory.map(bar=>({...bar,time:bar.time+historyOffset,open:bn(bar.open).times(1e9).toNumber(),high:bn(bar.high).times(1e9).toNumber(),low:bn(bar.low).times(1e9).toNumber(),close:bn(bar.close).times(1e9).toNumber()}));
+    if(history&&(!paused||onPauseChange))setPoints(history.map(point=>({time:point.time,value:bn(point.value).times(1e9).toNumber()})));
+  },[history,paused,onPauseChange]);
+  const sourceCandles = useMemo(() => {
+    if(candleSource)return candleSource.map(bar=>({...bar,open:bn(bar.open).times(1e9).toNumber(),high:bn(bar.high).times(1e9).toNumber(),low:bn(bar.low).times(1e9).toNumber(),close:bn(bar.close).times(1e9).toNumber()}));
     const bars = new Map<
       number,
       { time: number; open: number; high: number; low: number; close: number }
     >();
-    for (const p of points) {
+    for (const p of sourcePoints) {
       const time = Math.floor(p.time / 120) * 120;
       const b = bars.get(time);
       if (b) {
@@ -125,16 +135,33 @@ export default function PriceChart({
         });
     }
     return [...bars.values()];
-  }, [points,candleHistory,historyOffset]);
-  const linePoints=useMemo(()=>continuousChartLine(points,window),[points,window]);
-  const volumeEnd=history?.at(-1)?.time||volumeHistory?.at(-1)?.time||0;
-  const visibleVolumes = (volumeHistory || []).filter(point => point.time > volumeEnd-window && point.time<=volumeEnd);
-  const volumeLeft=volumeEnd-window*0.985;
+  }, [sourcePoints,candleSource]);
+  const dataEnd = Math.max(sourcePoints.at(-1)?.time ?? 0, sourceCandles.at(-1)?.time ?? 0);
+  const first = Math.min(sourcePoints[0]?.time ?? Infinity, sourceCandles[0]?.time ?? Infinity);
+  const latest = markerPause?.now ?? (frozen ? dataEnd : clock);
+  const pan = useChartPan(first, latest, window, !empty && !loading && !loadError);
+  const viewEnd = pan.anchor;
+  const historyOffset = frozen || paused || pan.browsing ? clock - viewEnd : 0;
+  const linePoints = useMemo(() => {
+    const visible = sourcePoints.filter(point => point.time <= viewEnd);
+    const last = visible.at(-1);
+    if (last && last.time < viewEnd) visible.push({time:viewEnd,value:last.value});
+    return continuousChartLine(visible,window).map(point=>({...point,time:point.time+historyOffset}));
+  },[sourcePoints,window,viewEnd,historyOffset]);
+  const candles = useMemo(() => sourceCandles.filter(bar=>bar.time<=viewEnd)
+    .map(bar=>({...bar,time:bar.time+historyOffset})),[sourceCandles,viewEnd,historyOffset]);
+  const volumeLeft=viewEnd-window*0.985;
+  const visibleVolumes = (volumes || []).filter(point => point.time >= volumeLeft && point.time<=viewEnd);
   const maxVolume = Math.max(1, ...visibleVolumes.map(point => point.value));
   const live = candles.at(-1);
-  const value = points.at(-1)?.value || 0;
-  const sourceNow = Date.now() / 1000 - historyOffset;
-  const markerTime = markerPause ?? { now: sourceNow, end: history?.at(-1)?.time ?? sourceNow };
+  const value = linePoints.at(-1)?.value || 0;
+  function returnLive() {
+    pan.reset();
+    setMarkerPause(undefined);
+    setSnapshot(undefined);
+    setPaused(false);
+    if (paused) onPauseChange?.(false);
+  }
   return (
     <section className="chart-panel">
       <div className="chart-toolbar">
@@ -142,6 +169,9 @@ export default function PriceChart({
           {t("价格", "Price")} <span className="muted">· USD</span>
         </span>
         <div className="chart-controls">
+          {pan.browsing && <button type="button" className="chart-return-live" onClick={returnLive}>
+            {t("返回实时", "Back to live")}
+          </button>}
           <button
             className={line ? "selected" : ""}
             aria-label={t("切换折线图", "Line chart")}
@@ -162,7 +192,9 @@ export default function PriceChart({
             aria-label={paused ? t("恢复行情", "Resume chart") : t("暂停行情", "Pause chart")}
             aria-pressed={paused}
             onClick={() => {
-              setMarkerPause(paused ? undefined : markerTime);
+              setMarkerPause(paused ? undefined : {now:viewEnd,end:dataEnd});
+              setSnapshot(paused ? undefined : {points, candles:candleHistory, volumes:volumeHistory});
+              if (paused) pan.reset();
               setPaused(!paused);
               onPauseChange?.(!paused);
             }}
@@ -171,9 +203,12 @@ export default function PriceChart({
           </button>
         </div>
       </div>
-      <div className="chart-canvas" data-empty={empty || undefined}>
+      <div className="chart-canvas" data-empty={empty || undefined} data-pannable={pan.canPan || undefined}
+        data-dragging={pan.dragging || undefined} data-view-end={viewEnd} data-following={!pan.browsing}
+        role="group" aria-label={t("价格图表，左右拖动查看历史", "Price chart, drag horizontally to view history")}
+        tabIndex={pan.canPan ? 0 : undefined} {...pan.handlers}>
         {loading ? <ChartSkeleton/> : loadError ? <div className="chart-empty-state"><BrandState compact kind="error" title={t("图表加载失败", "Unable to load chart")} actionLabel={t("重试", "Retry")} onAction={onRetry}/></div> : !empty && <Liveline
-          key={`${window}:${line}:${paused}`}
+          key={`${window}:${line}`}
           padding={CHART_PADDING}
           data={empty ? [] : linePoints}
           value={value}
@@ -194,9 +229,9 @@ export default function PriceChart({
           momentum={false}
           badge={true}
           badgeVariant="minimal"
-          scrub={!reduced}
-          paused={paused}
-          pulse={!reduced}
+          scrub={!reduced && !pan.dragging}
+          cursor={pan.canPan ? pan.dragging ? "grabbing" : "grab" : "crosshair"}
+          pulse={!reduced && !pan.browsing && !paused}
           formatValue={(v) => usdPrice(bn(v).div(1e9))}
           formatTime={(t) =>
             new Date((t - historyOffset) * 1000).toLocaleTimeString(language === "zh" ? "zh-CN" : "en-US", {
@@ -206,14 +241,14 @@ export default function PriceChart({
           }
         />}
         {!loading && !loadError && !empty && !!buybacks?.length &&
-          <ChartBuybacks records={buybacks} now={markerTime.now} dataEnd={markerTime.end} window={window} candleWidth={line ? 0 : candleWidth}/>}
+          <ChartBuybacks records={buybacks} now={viewEnd} dataEnd={markerPause?.end ?? dataEnd} window={window} candleWidth={line ? 0 : candleWidth}/>}
         {!loading && !loadError && empty && (
           <div className="chart-empty-state">
             <BrandState compact title={emptyTitle || t("暂无行情", "No market data")}/>
           </div>
         )}
       </div>
-      {!!visibleVolumes.length && !empty && !loading && !loadError && <div className="chart-volume-history"><div><span>{t("成交量 · USD", "Volume · USD")}</span><b>{usdCompact(sum(visibleVolumes.map(point=>point.value)))}</b></div><svg viewBox="0 0 600 44" preserveAspectRatio="none" role="img" aria-label={t("当前图表区间成交量", "Volume in the chart window")}>{visibleVolumes.map(point => <rect key={point.time} x={(point.time-volumeLeft)/window*600} y={44 - point.value / maxVolume * 40} width={Math.max(.5,candleWidth/window*600*.65)} height={point.value / maxVolume * 40}/>)}</svg></div>}
+      {!!visibleVolumes.length && !empty && !loading && !loadError && <div className="chart-volume-history" data-view-end={viewEnd}><div><span>{t("成交量 · USD", "Volume · USD")}</span><b>{usdCompact(sum(visibleVolumes.map(point=>point.value)))}</b></div><svg viewBox="0 0 600 44" preserveAspectRatio="none" role="img" aria-label={t("当前图表区间成交量", "Volume in the chart window")}>{visibleVolumes.map(point => <rect key={point.time} x={(point.time-volumeLeft)/window*600} y={44 - point.value / maxVolume * 40} width={Math.max(.5,candleWidth/window*600*.65)} height={point.value / maxVolume * 40}/>)}</svg></div>}
       <div className="chart-bottom">
         <span className="chart-status">
           <i className={paused ? "dot paused" : "dot"} />
@@ -228,7 +263,7 @@ export default function PriceChart({
           ].map(([sec, label]) => (
             <button
               key={sec}
-              onClick={() => { setWindow(Number(sec)); onRangeChange?.(Number(sec)); }}
+              onClick={() => { returnLive(); setWindow(Number(sec)); onRangeChange?.(Number(sec)); }}
               className={window === sec ? "active" : ""}
               aria-pressed={window === sec}
             >
