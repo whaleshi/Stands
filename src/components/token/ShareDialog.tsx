@@ -23,7 +23,9 @@ export default function ShareDialog({ token, asset, close, sourceRole, intent = 
   if (source) params.set('ref', source);
   if (content.kind === 'endorsement') params.set('share', 'endorsement');
   if (asset) params.set('from', 'markets');
-  const link = location.origin + (token && isPlatformToken(token)
+  if (asset) params.set('source', asset.source.toLowerCase());
+  params.set('lang', language);
+  const link = 'https://stands.social' + (token && isPlatformToken(token)
     ? routePath('platform', null, params)
     : routePath('detail', token?.address || asset!.address, params));
   const generatedDraft = shareCopy(content, link, language);

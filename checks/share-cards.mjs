@@ -11,7 +11,7 @@ const now = Date.now(), tokens = createInitialStore(now).tokens, token = id => t
 const earned = { ...token('mira'), ledger: { ...token('mira').ledger, recipient: 100, recipientWithdrawn: 80, creator: 555, pending: 999, expired: 777 } };
 const confirmed = share.tokenShareContent(earned, now, 'endorsement');
 assert.equal(confirmed.reward, 100); assert.equal(confirmed.verified, true);
-assert.match(share.shareCopy(confirmed, 'https://stands.social/token/mira', 'zh'), /累计奖励 100 HYPE/);
+assert.match(share.shareCopy(confirmed, 'https://stands.social/token/mira', 'zh'), /已确认站台，回应了这份支持/);
 assert.doesNotMatch(share.shareCopy(confirmed, 'x', 'zh'), /本次领取|已到账|555|999|777/);
 assert.equal(share.tokenShareContent({ ...earned, ledger: { ...earned.ledger, recipient: 0 } }, now, 'endorsement').reward, 0);
 assert.equal(share.shareReward(0, 'zh'), '0'); assert.equal(share.shareReward(null, 'en'), '—');
@@ -21,7 +21,7 @@ const pending = share.tokenShareContent(token('kai'), now, 'endorsement');assert
 const expired = share.tokenShareContent(token('echo'), now, 'endorsement');assert.equal(expired.reward, null);assert.equal(expired.verified, false);
 assert.doesNotMatch(share.shareCopy(expired, 'x', 'zh'), /待认领奖励/);assert.match(share.shareCopy(expired, 'x', 'zh'), /45%/);
 const unknown = share.tokenShareContent(token('kai'), now, 'endorsement', false, false);assert.equal(unknown.reward, null);assert.equal(unknown.valuationUsd, null);
-const fdv = share.assetShareContent(externalAssets[5]);assert.equal(fdv.valuation, 'FDV');assert.equal(fdv.verified, false);assert.match(share.shareCopy(fdv, 'x', 'zh'), /FDV/);
+const fdv = share.assetShareContent(externalAssets[5]);assert.equal(fdv.valuation, 'FDV');assert.equal(fdv.verified, false);assert.match(share.shareCopy(fdv, 'x', 'zh'), /你会为它站台吗/);
 assert.equal(share.assetShareContent({ ...externalAssets[0], priceUsd: NaN }).valuationUsd, null);
 assert.equal(share.shareValue(0), '$0');assert.equal(share.shareChange(0), '0%');assert.equal(share.shareChange(-2.6), '-2.6%');assert.equal(share.shareChange(18.4), '+18.4%');
 for (const [value, expected] of [[1234, '$1.23K'], [1234567, '$1.23M'], [1234567890, '$1.23B']]) assert.equal(share.shareValue(value), expected);
@@ -55,8 +55,8 @@ try {
    if (item.id === 'echo' && item.intent === 'endorsement') { assert.match(canvasAlt, /45%/);assert.doesNotMatch(canvasAlt, /待认领奖励|Unclaimed rewards/); }
    const editor = dialog.locator('textarea'), draft = await editor.inputValue(), link = await dialog.locator('.share-url').inputValue();
    assert.equal(decodeURIComponent(new URL(link).pathname.slice(7)), item.id); assert.ok(draft.endsWith(link));
-   if (item.id === 'mira' && item.intent === 'endorsement') assert.match(draft, language === 'zh' ? /累计奖励/ : /Cumulative rewards/);
-   if (item.id === externalAssets[5].id) assert.match(draft, /FDV/);
+   if (item.id === 'mira' && item.intent === 'endorsement') assert.match(draft, language === 'zh' ? /已确认站台/ : /officially endorsed/);
+   if (item.id === externalAssets[5].id) assert.match(draft, language === 'zh' ? /看最新成交/ : /latest trades/);
    if (language === 'en') assert.ok(!/[\u3400-\u9fff]/.test(await dialog.innerText()));
    await editor.fill('My editable share draft'); assert.equal(new URL(await dialog.locator('a.primary').getAttribute('href')).searchParams.get('text'), 'My editable share draft');
    await dialog.getByRole('button', { name: language === 'zh' ? '复制链接' : 'Copy link', exact: true }).click(); assert.equal(await p.evaluate(() => window.__copiedLink), link);

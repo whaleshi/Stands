@@ -17,8 +17,13 @@ import { createPool } from './db';
 import { handleBoxaDirectory, warmBoxaDirectory } from './boxa-directory';
 import { handleRonspadDirectory, warmRonspadDirectory } from './ronspad-directory';
 import { handleKleosDirectory, warmKleosDirectory } from './kleos-directory';
-import { handleHypePrice } from './hype-price';
+import { handleHypePrice, getHypePriceQuote } from './hype-price';
 import { handleAscendDirectory, warmAscendDirectory } from './ascend-directory';
+import {createSharePreview} from './share-preview';
+import {tokenShareContent} from '../src/lib/share-content';
+import {bn} from '../src/lib/number';
+import {isPlatformToken} from '../src/lib/domain';
+import type {BoxaDirectoryToken,ExternalMarketSource} from '../shared/boxa-directory';
 export type Projection = {
   chart?:(input:DatabaseInput)=>Promise<unknown>;
   trades?:(input:DatabaseInput&{page:number;anchor?:string|null})=>Promise<unknown>;
@@ -41,9 +46,30 @@ export function createApi(pool: Pool, deployment?: Deployment, projection?: Proj
     const entry={at:Infinity,pending:Promise.resolve(undefined) as Promise<unknown>};
     entry.pending=projection!.snapshot(input).then(value=>{entry.at=Date.now();return value;}).catch(error=>{projections.delete(key);throw error;});projections.set(key,entry);return entry.pending;
   };
+  const handleShare=createSharePreview({load:async request=>{
+    if(request.source&&request.address){
+      const price=await getHypePriceQuote();
+      const endpoint=`http://127.0.0.1:${integer(process.env.API_PORT,3001,1)}/api/markets/${request.source}?`+new URLSearchParams({search:request.address,sort:'mcap',window:'24h',offset:'0'});
+      const response=await fetch(endpoint,{signal:AbortSignal.timeout(12_000),redirect:'error'});
+      const body=await response.json() as {success?:boolean;data?:{items?:BoxaDirectoryToken[]}};
+      const token=body.success?body.data?.items?.find(t=>t.address.toLowerCase()===request.address):undefined;
+      if(!token)return;
+      const usd=(v:unknown)=>price&&typeof v==='number'&&Number.isFinite(v)&&v>=0?bn(v).times(price.price).toNumber():null;
+      const mc=usd(token.marketCapHype),change=token.windows?.changePct?.['24h'];
+      return {id:token.address,name:token.name||token.address,symbol:token.symbol||'—',source:({boxa:'Boxa',ronspad:'Ronspad',kleos:'Kleos',ascend:'Ascend'} as const)[request.source as ExternalMarketSource],art:'brand',color:'#eee',image:token.marketImage??undefined,
+        kind:'market',state:'external',verified:false,valuation:mc===null?'FDV':'MC',valuationUsd:mc??usd(token.fdvHype),change24h:typeof change==='number'&&Number.isFinite(change)?change:null,reward:null,deadline:null};
+    }
+    if(!deployment||!projection)return;
+    const snapshot=await project({pool,deployment,tokenAddress:request.address,purpose:'list'}) as Store;
+    const token=snapshot.tokens.find(t=>request.platform?isPlatformToken(t):t.address.toLowerCase()===request.address);
+    if(!token)return;
+    const price=request.intent==='endorsement'&&token.mode==='invite'&&token.target?null:await getHypePriceQuote();
+    return tokenShareContent(token,Date.now(),request.intent,true,!!price&&!!token.onchain?.market,price?.price??NaN);
+  }});
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     try {
       const url = new URL(req.url || '/', 'http://localhost');
+      if(await handleShare(req,res,url))return;
       if (await handleHypePrice(req, res, url)) return;
       if (await handleBoxaDirectory(req, res, url)) return;
       if (await handleRonspadDirectory(req, res, url)) return;

@@ -1,7 +1,8 @@
 import { formatCompactNumber, formatBigNumberDown, type BigNumber } from "./number";
 import { deadline, isPlatformToken, status, type Identity, type Token } from './domain';
 import { HYPE_USD, marketCapUsd, tokenChange, usdCompact } from './market';
-import { assetValuation, type MarketAsset } from './market-catalog';
+import {assetValuation} from './asset-valuation';
+import type {MarketAsset} from './market-catalog';
 export type ShareIntent = 'market' | 'endorsement';
 export type ShareContent = {
   id: string; name: string; symbol: string; source: string; art: string; color: string; image?: string;
@@ -35,8 +36,14 @@ export const shareReward = (value: number | null, language: 'zh' | 'en') => valu
 export const shareDeadline = (value: number | null, language: 'zh' | 'en') => value === null ? '—' : new Intl.DateTimeFormat(language === 'zh' ? 'zh-CN' : 'en-US', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(value) + ' UTC+8';
 export function shareCopy(content: ShareContent, link: string, language: 'zh' | 'en') {
   const zh = language === 'zh', project = content.name + ' $' + content.symbol, tag = '@' + content.target?.handle;
-  if (content.kind === 'market') return project + ' · ' + content.source + '\n' + (content.valuation === 'FDV' ? 'FDV' : zh ? '市值' : 'Market cap') + ' ' + shareValue(content.valuationUsd) + ' · 24h ' + shareChange(content.change24h) + '\n' + link;
-  if (content.state === 'endorsed') return tag + (zh ? ' 已为 ' + project + ' 确认站台。' : ' has endorsed ' + project + '.') + '\n' + (zh ? '累计奖励 ' : 'Cumulative rewards ') + shareReward(content.reward, language) + (zh ? ' HYPE，未来交易手续费份额 45%。' : ' HYPE. Future trading-fee share: 45%.') + '\n' + link;
+  if (content.kind === 'market') return zh
+    ? project + '，你会为它站台吗？\n看走势，看最新成交，也看看谁在参与。\n' + link
+    : project + ' — would you stand behind it?\nExplore the chart, the latest trades, and who’s taking part.\n' + link;
+  if (content.state === 'endorsed') return zh
+    ? '$' + content.symbol + '，等到本人了。\n' + tag + ' 已确认站台，回应了这份支持。\n' + link
+    : '$' + content.symbol + ' — the wait is over.\n' + tag + ' has officially endorsed it, showing up for the people who backed them.\n' + link;
   if (content.state === 'expired') return tag + (zh ? '，' + project + ' 的站台邀请仍然有效。' : ', your invitation to endorse ' + project + ' is still open.') + '\n' + (zh ? '确认后获得未来交易手续费份额 45%。' : 'Confirm to earn 45% of future trading fees.') + '\n' + link;
-  return tag + (zh ? '，你的站台邀请到了。' : ', your Stands invitation is here.') + '\n' + project + (zh ? ' 当前有 ' : ' currently has ') + shareReward(content.reward, language) + (zh ? ' HYPE 待认领奖励。' : ' HYPE in unclaimed rewards.') + '\n' + (zh ? '请在 ' : 'Confirm your endorsement and claim by ') + shareDeadline(content.deadline, language) + (zh ? ' 前确认站台并认领。' : '.') + '\n' + link;
+  return zh
+    ? '👋 ' + tag + '，有人把对你的支持，做成了 $' + content.symbol + '。\n\n现在，邀请你亲自站台，认领已累积的手续费奖励。\n' + link
+    : '👋 ' + tag + ', someone turned their support for you into $' + content.symbol + '.\n\nYou’re invited to endorse it and claim your accumulated trading fee rewards.\n' + link;
 }

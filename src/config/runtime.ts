@@ -17,4 +17,4 @@ export function readConfig(env: Record<string, string | undefined>): RuntimeConf
     chainName: env.VITE_CHAIN_NAME || 'Elysium', rpcUrls, explorerUrl: env.VITE_EXPLORER_URL || '',
     walletConnectProjectId: env.VITE_WALLETCONNECT_PROJECT_ID || '' };
 }
-export const runtime = readConfig(import.meta.env ?? {});
+export const runtime = readConfig((import.meta as ImportMeta & {env?:Record<string,string|undefined>}).env ?? {});

@@ -51,7 +51,7 @@ export function createHypePriceFeed(fetcher = fetch, now = Date.now) {
   };
 }
 
-const getQuote = createHypePriceFeed();
+export const getHypePriceQuote = createHypePriceFeed();
 
 export async function handleHypePrice(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (url.pathname !== HYPE_PRICE_PATH) return false;
@@ -66,7 +66,7 @@ export async function handleHypePrice(req: IncomingMessage, res: ServerResponse,
     send(405, { success: false, error: { code: 'methodNotAllowed' } });
     return true;
   }
-  const data = await getQuote();
+  const data = await getHypePriceQuote();
   if (data) send(200, { success: true, data });
   else send(503, { success: false, error: { code: 'priceUnavailable' } });
   return true;

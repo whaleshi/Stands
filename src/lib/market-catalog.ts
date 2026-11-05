@@ -1,4 +1,6 @@
 import type {TokenSummary} from './token-api-types';
+import {assetValuation} from './asset-valuation';
+export {assetValuation} from './asset-valuation';
 import {hypePerToken,poolVolumeHype,poolChange} from './token-market';
 import {lockedPoolAmounts} from './token-market';
 import { bn, sum, type BigNumber } from "./number";
@@ -75,7 +77,6 @@ export function catalog(tokens: (Token|TokenSummary)[], hypeUsd: BigNumber.Value
   // A token is one network+contract entry, even with multiple venues or names.
   return [...new Map([...tokens.map(token => 'sold' in token?standsMarketAsset(token,hypeUsd):summaryMarketAsset(token,hypeUsd)), ...(runtime.mode === "live" ? [] : externalAssets)].map(asset => [asset.id, asset])).values()];
 }
-export const assetValuation = (asset: MarketAsset) => asset.valuationUsd ?? bn(asset.priceUsd).times(asset.valuation === "MC" ? asset.circulatingSupply! : asset.totalSupply).toNumber();
 export function filterMarketSearch(assets: MarketAsset[], query: string) {
   const search = query.trim().toLowerCase(), exact = /^0x[0-9a-f]{40}$/.test(search);
   if (!search) return assets;
