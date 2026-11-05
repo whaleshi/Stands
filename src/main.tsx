@@ -13,6 +13,9 @@ import { ProductProvider } from "./providers/ProductProvider";
 import { ExternalTradingProvider } from "./providers/ExternalTradingProvider";
 import { externalAdapter } from "./lib/external-adapter";
 import "./styles/markets.css";
+import { installPageZoomLock } from "./lib/page-zoom";
+const removePageZoomLock = installPageZoomLock();
+if (import.meta.hot) import.meta.hot.dispose(removePageZoomLock);
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}><I18nProvider><GlobalPrice/><ProductProvider><ExternalTradingProvider adapter={externalAdapter}><App /></ExternalTradingProvider></ProductProvider></I18nProvider></QueryClientProvider>
