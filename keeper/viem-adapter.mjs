@@ -1,11 +1,12 @@
 import {createRpcPoolTransport,splitRpcUrls,ELYSIUM_RPC_URLS} from '../shared/rpc-pool.mjs';
-import { createPublicClient, createWalletClient, defineChain, http, encodeFunctionData, decodeEventLog, getAddress, keccak256, zeroAddress } from 'viem';
+import { createPublicClient, createWalletClient, defineChain, http, encodeFunctionData, decodeEventLog, getAddress, keccak256, zeroAddress, multicall3Abi } from 'viem';
 import { foundry } from 'viem/chains';
 import { factoryAbi, revenueAbi, buybackAbi, accessAbi, tokenAbi } from './abi.mjs';
 import { networkPolicy, assertRpcUrl } from './network.mjs';
 
 const equal=(a,b)=>a?.toLowerCase()===b?.toLowerCase();
 const blockArg=n=>n==='latest'||n==null?{}:{blockNumber:BigInt(n)};
+const MULTICALL3='0xcA11bde05977b3631167028862bE2a173976CA11';
 /** Only fee realization, fixed-payee flush, expiry and automatic buy-and-burn can be signed. */
 export class ViemKeeperAdapter {
   constructor({rpcUrl,addresses,account=null,network='local',chainId,rpcUrls,broadcastRpcUrls,minIntervalMs=250,cooldownMs=30000}) {
@@ -64,7 +65,7 @@ export class ViemKeeperAdapter {
     const read=functionName=>this.public.readContract({address:this.addresses.revenue,abi:revenueAbi,functionName,args:[wallet],...blockArg(number)});
     const [due,accrued,paid]=await Promise.all([read('platformDue'),read('platformAccrued'),read('platformPaid')]);return {wallet,due,accrued,paid};
   }
-  async getPlatformAccounts(number,hints=[]) {
+  async getPlatformWallets(number,hints=[]) {
     const count=await this.public.readContract({address:this.addresses.revenue,abi:revenueAbi,functionName:'platformPayeeCount',...blockArg(number)});
     if(count>100000n)throw new Error('Platform payee enumeration exceeds the local service bound');
     const wallets=new Map(hints.map(wallet=>[wallet.toLowerCase(),wallet]));
@@ -73,7 +74,10 @@ export class ViemKeeperAdapter {
       const batch=await Promise.all(Array.from({length:Math.min(32,Number(count)-start)},(_,offset)=>this.public.readContract({address:this.addresses.revenue,abi:revenueAbi,functionName:'platformPayeeAt',args:[BigInt(start+offset)],...blockArg(number)})));
       for(const wallet of batch)wallets.set(wallet.toLowerCase(),wallet);
     }
-    const accounts=[];for(const wallet of wallets.values())accounts.push(await this.getPlatformAccount(wallet,number));return accounts;
+    return [...wallets.values()];
+  }
+  async getPlatformAccounts(number,hints=[]) {
+    const accounts=[];for(const wallet of await this.getPlatformWallets(number,hints))accounts.push(await this.getPlatformAccount(wallet,number));return accounts;
   }
   async previewPlatformFlush(wallet,number) {
     try{return {amount:await this.public.readContract({address:this.addresses.revenue,abi:revenueAbi,functionName:'flushPlatform',args:[wallet],...blockArg(number)})};}
@@ -87,12 +91,23 @@ export class ViemKeeperAdapter {
   }
   async getAccountingStatus(number) {
     const read=(name,args)=>this.public.readContract({address:this.addresses.revenue,abi:revenueAbi,functionName:name,...(args?{args}:{}),...blockArg(number)});
-    const [manager,liabilities,pendingPlatform,solvent,native,budget,released,userLiability,pendingRewardLiability,totalPlatformPaid,sources,unrealizedFees,totalPlatformAccrued,availableBudget,receivable,payees]=await Promise.all([
-      read('manager'),read('accountedLiabilities'),read('pendingPlatform'),read('solvent'),this.public.getBalance({address:this.addresses.revenue,...blockArg(number)}),
-      read('buybackBudget'),read('totalBuybackReleased'),read('userLiability'),read('pendingRewardLiability'),read('totalPlatformPaid'),this.#readBuybackSources(read),
-      read('unrealizedFees'),read('totalPlatformAccrued'),read('availableBuybackBudget'),read('buybackReceivable'),this.getPlatformAccounts(number),
-    ]);
-    const actualClaims=await this.public.readContract({address:manager,abi:[{type:'function',name:'balanceOf',stateMutability:'view',inputs:[{type:'address'},{type:'uint256'}],outputs:[{type:'uint256'}]}],functionName:'balanceOf',args:[this.addresses.revenue,0n],...blockArg(number)});
+    const [manager,count,wallets]=await Promise.all([read('manager'),this.#buybackSourceCount(read),this.getPlatformWallets(number)]);
+    const fields=['accountedLiabilities','pendingPlatform','solvent','buybackBudget','totalBuybackReleased','userLiability','pendingRewardLiability','totalPlatformPaid','unrealizedFees','totalPlatformAccrued','availableBuybackBudget','buybackReceivable'];
+    const call=(functionName,args=[])=>({address:this.addresses.revenue,abi:revenueAbi,functionName,args});
+    // One EVM invocation: never compare an older global total with a newer
+    // wallet mapping or balance, even if an RPC mishandles historical tags.
+    const values=await this.public.multicall({multicallAddress:MULTICALL3,allowFailure:false,batchSize:0,...blockArg(number),contracts:[
+      ...fields.map(name=>call(name)),
+      {address:MULTICALL3,abi:multicall3Abi,functionName:'getEthBalance',args:[this.addresses.revenue]},
+      {address:manager,abi:[{type:'function',name:'balanceOf',stateMutability:'view',inputs:[{type:'address'},{type:'uint256'}],outputs:[{type:'uint256'}]}],functionName:'balanceOf',args:[this.addresses.revenue,0n]},
+      call('manager'),call('platformPayeeCount'),
+      ...Array.from({length:count},(_,index)=>call('buybackSources',[BigInt(index)])),
+      ...wallets.flatMap(wallet=>['platformDue','platformAccrued','platformPaid'].map(name=>call(name,[wallet]))),
+    ]});
+    const [liabilities,pendingPlatform,solvent,budget,released,userLiability,pendingRewardLiability,totalPlatformPaid,unrealizedFees,totalPlatformAccrued,availableBudget,receivable,native,actualClaims,actualManager,actualCount]=values;
+    if(!equal(actualManager,manager)||actualCount!==BigInt(wallets.length))throw Error('Revenue payee registry changed during accounting snapshot; retry');
+    const sources=values.slice(16,16+count);
+    const payees=wallets.map((wallet,index)=>({wallet,due:values[16+count+index*3],accrued:values[17+count+index*3],paid:values[18+count+index*3]}));
     const sourceTotal=sources.reduce((sum,amount)=>sum+amount,0n);
     const reserved=userLiability+pendingRewardLiability+pendingPlatform,freeNative=native>reserved?native-reserved:0n,expectedAvailable=freeNative<budget?freeNative:budget;
     const totals=payees.reduce((sum,payee)=>({due:sum.due+payee.due,accrued:sum.accrued+payee.accrued,paid:sum.paid+payee.paid}),{due:0n,accrued:0n,paid:0n});
@@ -101,7 +116,7 @@ export class ViemKeeperAdapter {
       platformMatches:totalPlatformAccrued>=totalPlatformPaid&&totalPlatformAccrued-totalPlatformPaid===pendingPlatform&&totals.due===pendingPlatform&&totals.accrued===totalPlatformAccrued&&totals.paid===totalPlatformPaid&&payees.every(payee=>payee.accrued>=payee.paid&&payee.accrued-payee.paid===payee.due),
       budgetMatches:sourceTotal>=released&&sourceTotal-released===budget,liabilitiesMatch:userLiability+pendingRewardLiability+budget+pendingPlatform===liabilities};
   }
-  async #readBuybackSources(read) {
+  async #buybackSourceCount(read) {
     let count;
     try {
       count = await read('BUYBACK_SOURCE_COUNT');
@@ -113,7 +128,7 @@ export class ViemKeeperAdapter {
       count = 4n;
     }
     if (count !== 4n && count !== 5n) throw new Error('Unsupported Revenue buyback source count');
-    return Promise.all(Array.from({length:Number(count)}, (_,index) => read('buybackSources',[BigInt(index)])));
+    return Number(count);
   }
   async quoteAuto(amount,number) {
     try {

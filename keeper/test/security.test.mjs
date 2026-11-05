@@ -141,6 +141,10 @@ test('accounting counts tracked claims and deferred payees without treating clai
  let claims=100n;
  const values={manager:addr(9),accountedLiabilities:100n,pendingPlatform:30n,solvent:true,buybackBudget:60n,totalBuybackReleased:0n,userLiability:10n,pendingRewardLiability:0n,totalPlatformPaid:0n,unrealizedFees:100n,totalPlatformAccrued:30n,availableBuybackBudget:0n,buybackReceivable:60n,platformPayeeCount:1n,platformPayeeAt:wallet,platformDue:30n,platformAccrued:30n,platformPaid:0n};
  adapter.public={getBalance:async()=>0n,readContract:async query=>query.functionName==='balanceOf'?claims:query.functionName==='BUYBACK_SOURCE_COUNT'?5n:query.functionName==='buybackSources'?(query.args[0]===0n?50n:query.args[0]===4n?10n:0n):values[query.functionName]};
+ adapter.public.multicall=async({contracts,batchSize,allowFailure,blockNumber})=>{
+  assert.equal(batchSize,0);assert.equal(allowFailure,false);assert.equal(blockNumber,5n);
+  return Promise.all(contracts.map(query=>query.functionName==='getEthBalance'?0n:adapter.public.readContract(query)));
+ };
  const a=await adapter.getAccountingStatus(5);assert.equal(a.assets,100n);assert.equal(a.nativeAssets,0n);assert.equal(a.actualClaims,100n);assert.equal(a.availableBudget,0n);assert.equal(a.receivable,60n);assert.equal(a.platformMatches,true);assert.equal(a.claimsBacked,true);assert.equal(a.budgetMatches,true);
  assert.deepEqual(a.sources,[50n,0n,0n,0n,10n]);
  claims=99n;assert.equal((await adapter.getAccountingStatus(5)).claimsBacked,false);
@@ -149,16 +153,34 @@ test('accounting counts tracked claims and deferred payees without treating clai
 test('legacy Revenue falls back to four sources only when the source count selector is absent',async()=>{
  const adapter=new ViemKeeperAdapter({rpcUrl:'http://127.0.0.1:8545',addresses}),indices=[];
  let error=Object.assign(new Error('execution reverted'),{name:'ContractFunctionRevertedError',raw:'0x'});
- adapter.getPlatformAccounts=async()=>[];
+ adapter.getPlatformWallets=async()=>[];
  adapter.public={getBalance:async()=>0n,readContract:async ({functionName,args})=>{
    if(functionName==='BUYBACK_SOURCE_COUNT')throw error;
    if(functionName==='buybackSources')indices.push(args[0]);
+   if(functionName==='manager')return addr(9);
    return 0n;
  }};
+ adapter.public.multicall=async({contracts})=>Promise.all(contracts.map(query=>adapter.public.readContract(query)));
  assert.deepEqual((await adapter.getAccountingStatus(5)).sources,[0n,0n,0n,0n]);
  assert.deepEqual(indices,[0n,1n,2n,3n]);
  error=new Error('RPC unavailable');
  await assert.rejects(adapter.getAccountingStatus(5),/RPC unavailable/);
+});
+test('global liabilities, wallet accruals and both asset balances come from one EVM snapshot',async()=>{
+ const adapter=new ViemKeeperAdapter({rpcUrl:'http://127.0.0.1:8545',addresses}),wallet=addr(8);
+ const metadata={manager:addr(9),BUYBACK_SOURCE_COUNT:5n,platformPayeeCount:1n,platformPayeeAt:wallet};
+ const snapshot={accountedLiabilities:110n,pendingPlatform:40n,solvent:true,buybackBudget:60n,totalBuybackReleased:0n,userLiability:10n,pendingRewardLiability:0n,totalPlatformPaid:0n,unrealizedFees:110n,totalPlatformAccrued:40n,availableBuybackBudget:0n,buybackReceivable:60n,platformDue:40n,platformAccrued:40n,platformPaid:0n,getEthBalance:0n,balanceOf:110n,...metadata};
+ let batches=0;
+ adapter.public={readContract:async({functionName})=>{assert.ok(functionName in metadata,'Financial field must not be read outside atomic call: '+functionName);return metadata[functionName];},
+  multicall:async({contracts,batchSize,allowFailure,blockNumber})=>{
+   batches++;assert.equal(batchSize,0);assert.equal(allowFailure,false);assert.equal(blockNumber,20n);
+   return contracts.map(query=>query.functionName==='buybackSources'?(query.args[0]===0n?60n:0n):snapshot[query.functionName]);
+  }};
+ const state=await adapter.getAccountingStatus(20);
+ assert.equal(batches,1);assert.equal(state.assets,110n);assert.equal(state.platformMatches,true);assert.equal(state.claimsBacked,true);assert.equal(state.liabilitiesMatch,true);
+ metadata.platformPayeeCount=2n;adapter.getPlatformWallets=async()=>[wallet];
+ snapshot.platformPayeeCount=2n;
+ await assert.rejects(adapter.getAccountingStatus(20),/registry changed/);
 });
 test('realization receipt accepts actual new-fee amount or concurrent zero, never substitutes old estimates',async()=>{
  const adapter=new ViemKeeperAdapter({rpcUrl:'http://127.0.0.1:8545',addresses}),plan={kind:'realizeFees',expectedAmount:10n};

@@ -143,6 +143,53 @@ test('legitimate platform accrual and tracked claims do not halt or become spend
  f.adapter.auto.availableBudget=0n;f.adapter.getAccountingStatus=async()=>({assets:E,nativeAssets:0n,trackedClaims:E,actualClaims:E,liabilities:E,pendingPlatform:E/3n,unrealizedFees:E,solvent:true,claimsBacked:true,platformMatches:true});
  assert.equal((await f.runtime.runOnce()).state,'waiting');assert.equal(f.adapter.broadcasts.length,0);assert.equal(f.store.get('halt'),null);
 }));
+test('a transient inconsistent accounting read retries without persisting a halt or signing',t=>run(t,async f=>{
+ let reads=0;f.adapter.getAccountingStatus=async()=>({assets:E,liabilities:E,solvent:true,platformMatches:++reads>1});
+ await assert.rejects(f.runtime.runOnce(),/reads disagreed/);
+ assert.equal(f.store.get('halt'),null);assert.equal(f.adapter.signs.length,0);
+ assert.equal((await f.runtime.runOnce()).state,'broadcast');
+}));
+test('an accounting halt recovers only after two passing confirmed snapshots and retains nonce and jobs',t=>run(t,async f=>{
+ f.store.set('halt',{reason:'Revenue accounting invariant failed',at:10});
+ f.store.set('expectedNonce',0);
+ const reads=[];f.adapter.getAccountingStatus=async block=>{reads.push(block);return {assets:E,liabilities:E,solvent:true,platformMatches:true};};
+ const result=await f.runtime.runOnce();
+ assert.equal(result.state,'accounting-recovered');assert.deepEqual(reads,[0,1]);
+ assert.equal(f.store.get('halt'),null);assert.equal(f.store.get('expectedNonce'),0);assert.equal(f.store.get('cursor'),null);
+ assert.equal(f.adapter.signs.length,0);assert.equal(f.store.jobs().length,0);
+ assert.equal((await f.runtime.runOnce()).state,'broadcast');
+}));
+test('one good checkpoint cannot release an accounting halt while another still has a mismatch',t=>run(t,async f=>{
+ f.store.set('halt',{reason:'Revenue accounting invariant failed',at:10});
+ f.adapter.getAccountingStatus=async block=>({assets:E,liabilities:E,solvent:true,platformMatches:block===0});
+ assert.equal((await f.runtime.runOnce()).state,'halted');assert.ok(f.store.get('halt'));assert.equal(f.adapter.signs.length,0);
+}));
+test('RPC failure during accounting recovery preserves the halt and transaction journal',t=>run(t,async f=>{
+ await f.runtime.runOnce();const job=f.store.activeJob();
+ f.store.set('halt',{reason:'Revenue accounting invariant failed',at:10});
+ f.adapter.getAccountingStatus=async()=>{throw Error('RPC unavailable');};
+ await assert.rejects(f.runtime.runOnce(),/RPC unavailable/);
+ assert.ok(f.store.get('halt'));assert.equal(f.store.activeJob().tx_hash,job.tx_hash);assert.equal(f.adapter.signs.length,1);
+}));
+test('successful accounting recovery reconciles the original signed job before any new spending',t=>run(t,async f=>{
+ await f.runtime.runOnce();const job=f.store.activeJob();
+ f.store.set('halt',{reason:'Revenue accounting invariant failed',at:10});
+ f.adapter.getAccountingStatus=async()=>({assets:E,liabilities:E,solvent:true});
+ assert.equal((await f.runtime.runOnce()).state,'accounting-recovered');
+ assert.equal(f.store.activeJob().tx_hash,job.tx_hash);assert.equal(f.adapter.signs.length,1);
+ assert.equal((await f.runtime.runOnce()).state,'pending');assert.equal(f.adapter.signs.length,1);
+}));
+test('a reorg during recovery cannot erase the accounting halt',t=>run(t,async f=>{
+ f.store.set('halt',{reason:'Revenue accounting invariant failed',at:10});
+ f.adapter.getAccountingStatus=async block=>{f.adapter.blocks[block].hash=hash('replacement');return {assets:E,liabilities:E,solvent:true};};
+ await assert.rejects(f.runtime.runOnce(),/snapshot changed during reading/);
+ assert.ok(f.store.get('halt'));assert.equal(f.adapter.signs.length,0);
+}));
+test('non-accounting safety halts stay sticky even if accounting now passes',t=>run(t,async f=>{
+ f.store.set('halt',{reason:'Unknown pending nonce; refusing a second transaction',at:10});
+ f.adapter.getAccountingStatus=async()=>{throw Error('Must not try accounting recovery');};
+ assert.equal((await f.runtime.runOnce()).state,'halted');assert.ok(f.store.get('halt'));assert.equal(f.adapter.signs.length,0);
+}));
 test('canonical actual platform payment evidence remains indexed independently of accrual',t=>run(t,async f=>{
  const base={blockNumber:1,blockHash:f.adapter.blocks[1].hash,transactionHash:hash('fee-tx')};
  f.adapter.getIncomeEvents=async()=>[

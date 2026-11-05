@@ -29,8 +29,9 @@ try{
   let delay=c.pollMs;
   try{
    const result=await runtime.runOnce();console.log(encode(result));
-   if(result.state==='halted'){process.exitCode=1;break;}
-   if(result.state==='indexing')delay=1000;
+   if(result.state==='halted'&&!result.recoverable){process.exitCode=1;break;}
+   if(result.state==='halted')delay=60000;
+   if(result.state==='indexing'||result.state==='accounting-recovered')delay=1000;
   }catch(e){console.error(JSON.stringify({state:'error',message:rpcErrorDetail(e)}));delay=Math.min(60000,c.pollMs*2**Math.min(store.get('service')?.consecutiveFailures??0,5));}
   if(stopping)break;
   await new Promise(resolve=>{const stop=()=>{clearTimeout(timer);process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);resolve();};const timer=setTimeout(stop,delay);process.once('SIGINT',stop);process.once('SIGTERM',stop);});

@@ -16,6 +16,11 @@ export const rpcErrorDetail=error=>{
  return parts.join(' | ');
 };
 export class SafetyHalt extends Error {}
+const ACCOUNTING_HALT='Revenue accounting invariant failed';
+export function accountingFailures(accounting) {
+  return [...(!accounting.solvent?['solvent']:[]),...(BigInt(accounting.assets)<BigInt(accounting.liabilities)?['assets']:[]),
+    ...['claimsBacked','platformMatches','availableMatches','budgetMatches','liabilitiesMatch'].filter(name=>accounting[name]===false)];
+}
 
 /** Adapter methods are injected; this engine never constructs an unrestricted contract call. */
 export class KeeperRuntime {
@@ -36,6 +41,23 @@ export class KeeperRuntime {
     const after=await this.adapter.getBlock(block.number);
     if(after?.hash!==expectedHash)throw new Error('Canonical snapshot changed during reading; retry');
     return value;
+  }
+  async recoverAccounting(halt,head) {
+    if(!this.adapter.getAccountingStatus||head.number-this.confirmations-1<this.activationBlock)return {state:'halted',...halt,recoverable:true};
+    const first=await this.adapter.getBlock(head.number-this.confirmations-1),last=await this.adapter.getBlock(head.number-this.confirmations);
+    if(!first||!last||last.parentHash!==first.hash)throw Error('Recovery checkpoints changed; retry');
+    const snapshots=[];
+    for(const block of [first,last]) {
+      const accounting=await this.canonicalSnapshot(block,()=>this.adapter.getAccountingStatus(block.number));
+      if(accountingFailures(accounting).length)return {state:'halted',...halt,recoverable:true};
+      snapshots.push({...accounting,blockNumber:block.number,blockHash:block.hash});
+    }
+    this.assertLease();
+    this.store.transaction(()=>{
+      this.store.audit('safety.accounting-recovered',{priorAt:halt.at,priorChecks:halt.failedChecks??[],checkpoints:snapshots.map(({blockNumber,blockHash})=>({blockNumber,blockHash}))},this.now());
+      this.store.remove('halt');this.store.set('lastAccounting',snapshots.at(-1));
+    });
+    return {state:'accounting-recovered',blockNumber:last.number};
   }
   async nonceSnapshotChanged(head,latest,pending) {
     const [again,nextLatest,nextPending]=await Promise.all([this.adapter.getHead(),this.adapter.getLatestNonce(),this.adapter.getPendingNonce()]);
@@ -65,13 +87,20 @@ export class KeeperRuntime {
       const fingerprint=await this.adapter.deploymentFingerprint();
       if (bound && bound !== fingerprint) this.halt('Deployment changed; use a separate database');
       this.store.set('deployment',fingerprint);
-      if (this.store.get('halt')) return {state:'halted',...this.store.get('halt')};
+      const halted=this.store.get('halt');
+      if(halted&&halted.reason!==ACCOUNTING_HALT)return {state:'halted',...halted};
       const head=await this.adapter.getHead();
       this.store.set('chainHead',head);
+      if(halted)return await this.recoverAccounting(halted,head);
       await this.syncCanonical(head);
       if(head.number >= this.activationBlock && this.adapter.getAccountingStatus) {
         const accounting=await this.canonicalSnapshot(head,()=>this.adapter.getAccountingStatus(head.number));
-        if(!accounting.solvent || BigInt(accounting.assets)<BigInt(accounting.liabilities)||accounting.claimsBacked===false||accounting.platformMatches===false||accounting.availableMatches===false||accounting.budgetMatches===false||accounting.liabilitiesMatch===false)this.halt('Revenue accounting invariant failed',accounting);
+        if(accountingFailures(accounting).length) {
+          const checked=await this.canonicalSnapshot(head,()=>this.adapter.getAccountingStatus(head.number));
+          const failedChecks=accountingFailures(checked);
+          if(!failedChecks.length)throw Error('Accounting reads disagreed; retry a fresh canonical snapshot');
+          this.halt(ACCOUNTING_HALT,{...checked,failedChecks,blockNumber:head.number,blockHash:head.hash});
+        }
         this.store.set('lastAccounting',{...accounting,blockNumber:head.number,blockHash:head.hash});
       }
       // More than one confirmed receipt can be orphaned by a deep reorg; reconcile in order.
@@ -88,7 +117,7 @@ export class KeeperRuntime {
       if (!this.executeLocal) return {state:'dry-run',plan};
       return await this.prepareAndBroadcast(plan,head);
     } catch(error) {
-      if (error instanceof SafetyHalt) return {state:'halted',reason:error.message};
+      if (error instanceof SafetyHalt) return {state:'halted',reason:error.message,...(error.message===ACCOUNTING_HALT?{recoverable:true}:{})};
       this.store.audit('cycle.error',{error:errText(error)},this.now());
       throw error;
     } finally {clearInterval(heartbeat);this.store.releaseLease(this.owner);}

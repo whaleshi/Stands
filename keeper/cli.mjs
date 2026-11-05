@@ -19,7 +19,7 @@ try {
  const runtime=new KeeperRuntime({store,adapter,executeLocal,network:c.network,chainId:c.chainId,confirmations:c.confirmations,startBlock:c.startBlock,activationBlock:c.activationBlock,minGasBalance:c.minGasBalance});
  let stopping=false;process.on('SIGINT',()=>{stopping=true;});process.on('SIGTERM',()=>{stopping=true;});
  do {
-  try{const result=await runtime.runOnce();process.stdout.write(encode(result)+'\n');if(result.state==='halted')break;}
+  try{const result=await runtime.runOnce();process.stdout.write(encode(result)+'\n');if(result.state==='halted'&&!result.recoverable)break;}
   catch(e){process.stderr.write(encode({state:'error',error:e.shortMessage??e.message})+'\n');if(command==='once'){process.exitCode=1;break;}}
   if(command!=='run'||stopping)break;
   // This is a service polling interval, not a fixed buy-and-burn schedule.
