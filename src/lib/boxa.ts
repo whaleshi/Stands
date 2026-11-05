@@ -45,7 +45,8 @@ export async function verifyBoxa(client:PublicClient){
 export type BoxaPool={token:Address;symbol:string;decimals:number;poolId:Hex;enabled:boolean;authorized:boolean;ready:boolean;buybackReady:boolean;liquidity:string;version?:3|4};
 type PinnedSource = Exclude<ExternalMarketSource, 'boxa'>;
 const pinned = { ronspad: new WeakMap<PublicClient, { at: number; pending: Promise<void> }>(),
-  kleos: new WeakMap<PublicClient, { at: number; pending: Promise<void> }>() };
+  kleos: new WeakMap<PublicClient, { at: number; pending: Promise<void> }>(),
+  ascend: new WeakMap<PublicClient, { at: number; pending: Promise<void> }>() };
 async function verifyPinnedAdapter(client: PublicClient, source: PinnedSource) {
   const cache = pinned[source];
   const previous = cache.get(client);
@@ -67,6 +68,7 @@ async function verifyPinnedAdapter(client: PublicClient, source: PinnedSource) {
 }
 export const verifyRonspad = (client: PublicClient) => verifyPinnedAdapter(client, 'ronspad');
 export const verifyKleos = (client: PublicClient) => verifyPinnedAdapter(client, 'kleos');
+export const verifyAscend = (client: PublicClient) => verifyPinnedAdapter(client, 'ascend');
 export async function inspectExternalPool(client: PublicClient, token: Address, source: ExternalMarketSource) {
   if (source === 'boxa') return inspectBoxaPool(client, token);
   await verifyPinnedAdapter(client, source);

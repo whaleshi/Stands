@@ -16,9 +16,10 @@ import { PlatformCardBorder } from "../ui/PlatformCardBorder";
 import SortMenu from "../discover/SortMenu";
 import BrandState from "../ui/BrandState";
 import "../../styles/markets.css";
-const launchpads = [{ source: "Stands", logo: "stands" }, { source: "Boxa", logo: "source-b" },
-  ...(runtime.mode === "live" && stands.ronspadAdapter ? [{ source: "Ronspad", logo: "source-r" }] as const : []),
-  ...(runtime.mode === "live" && stands.kleosAdapter ? [{ source: "Kleos", logo: "source-helmet" }] as const : []),
+const launchpads = [{ source: "Stands", logo: "stands.png" }, { source: "Boxa", logo: "source-b.png" },
+  ...(runtime.mode === "live" && stands.ronspadAdapter ? [{ source: "Ronspad", logo: "source-r.png" }] as const : []),
+  ...(runtime.mode === "live" && stands.kleosAdapter ? [{ source: "Kleos", logo: "source-helmet.png" }] as const : []),
+  ...(runtime.mode === "live" && stands.ascendAdapter ? [{ source: "Ascend", logo: "source-ascend.jpg" }] as const : []),
 ] as const;
 const sourceFilters = ["all", ...launchpads.map(({ source }) => source)] as const;
 export function TradeState({ state }: { state: TradingState }) {
@@ -47,7 +48,7 @@ function useDirectory(source: ExternalMarketSource, search: string, sort: string
     getNextPageParam: page => page.nextOffset ?? undefined,
     enabled: enabled && selected,
     staleTime: 30_000,
-    refetchInterval: query => query.state.data?.pages[0]?.total === null ? 3_000 : selected ? (source === 'boxa' ? 30_000 : 45_000) : false,
+    refetchInterval: query => query.state.data?.pages[0]?.total === null || query.state.data?.pages[0]?.metricsPending ? 3_000 : selected ? (source === 'boxa' ? 30_000 : 45_000) : false,
   });
 }
 export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAsset) => void; notify: (message: string) => void }) {
@@ -60,24 +61,28 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
   const includesRons = ronsEnabled && (filters.source === 'all' || filters.source === 'Ronspad');
   const kleosEnabled = live && !!stands.kleosAdapter;
   const includesKleos = kleosEnabled && (filters.source === 'all' || filters.source === 'Kleos');
+  const ascendEnabled = live && !!stands.ascendAdapter;
+  const includesAscend = ascendEnabled && (filters.source === 'all' || filters.source === 'Ascend');
   const boxa = useDirectory('boxa', search, filters.sort, filters.window, live && online, includesBoxa);
   const rons = useDirectory('ronspad', search, filters.sort, filters.window, ronsEnabled && online, includesRons);
   const kleos = useDirectory('kleos', search, filters.sort, filters.window, kleosEnabled && online, includesKleos);
+  const ascend = useDirectory('ascend', search, filters.sort, filters.window, ascendEnabled && online, includesAscend);
   const boxaPages = online ? boxa.data?.pages : undefined;
   const ronsPages = ronsEnabled && online ? rons.data?.pages : undefined;
   const kleosPages = kleosEnabled && online ? kleos.data?.pages : undefined;
+  const ascendPages = ascendEnabled && online ? ascend.data?.pages : undefined;
   const assets = useMemo(() => {
     const byAddress = new Map(catalog(live ? summaries ?? [] : store.tokens, hypeUsd)
       .filter(asset => launchpads.some(({ source }) => source === asset.source))
       .map(asset => [asset.id, asset]));
-    for (const [source, pages] of [['boxa', boxaPages], ['ronspad', ronsPages], ['kleos', kleosPages]] as const) {
+    for (const [source, pages] of [['boxa', boxaPages], ['ronspad', ronsPages], ['kleos', kleosPages], ['ascend', ascendPages]] as const) {
       for (const page of pages ?? []) for (const token of page.items) {
         const asset = boxaMarketAsset(token, hypeUsd, source);
         if (!byAddress.has(asset.id)) byAddress.set(asset.id, asset);
       }
     }
     return [...byAddress.values()];
-  }, [store.tokens, summaries, live, hypeUsd, boxaPages, ronsPages, kleosPages]);
+  }, [store.tokens, summaries, live, hypeUsd, boxaPages, ronsPages, kleosPages, ascendPages]);
   useEffect(() => { try { sessionStorage.setItem("stands-market-filters", JSON.stringify({ ...filters, version: 2 })); } catch {} }, [filters]);
   const set = (value: Partial<typeof filters>) => setFilters((current: typeof filters) => ({ ...current, ...value }));
   const matches = filterMarketSearch(assets, filters.search);
@@ -87,14 +92,16 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
   const boxaCount = currentSearch ? boxaPages?.[0]?.total ?? undefined : undefined;
   const ronsCount = !ronsEnabled ? 0 : currentSearch ? ronsPages?.[0]?.total ?? undefined : undefined;
   const kleosCount = !kleosEnabled ? 0 : currentSearch ? kleosPages?.[0]?.total ?? undefined : undefined;
+  const ascendCount = !ascendEnabled ? 0 : currentSearch ? ascendPages?.[0]?.total ?? undefined : undefined;
   const sourceCount = (source: string): number | undefined => {
     if (live && source === 'Boxa') return boxaCount;
     if (live && source === 'Ronspad') return ronsCount;
     if (live && source === 'Kleos') return kleosCount;
+    if (live && source === 'Ascend') return ascendCount;
     if (live && source === 'all') {
-      return boxaCount === undefined || ronsCount === undefined || kleosCount === undefined || summaries === undefined
+      return boxaCount === undefined || ronsCount === undefined || kleosCount === undefined || ascendCount === undefined || summaries === undefined
         ? undefined
-        : matches.filter(asset => asset.source === 'Stands').length + boxaCount + ronsCount + kleosCount;
+        : matches.filter(asset => asset.source === 'Stands').length + boxaCount + ronsCount + kleosCount + ascendCount;
     }
     return source === 'all' ? matches.length : matches.filter(asset => asset.source === source).length;
   };
@@ -107,6 +114,7 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
     { label: 'Boxa', query: boxa, checking: checkingBoxa, visible: live && includesBoxa },
     { label: 'Ronspad', query: rons, checking: rons.isPending, visible: includesRons },
     { label: 'Kleos', query: kleos, checking: kleos.isPending || kleos.data?.pages[0]?.total === null, visible: includesKleos },
+    { label: 'Ascend', query: ascend, checking: ascend.isPending, visible: includesAscend },
   ].filter(feed => feed.visible);
   const loading = online && externalFeeds.some(({query, checking}) => checking && !query.isError);
   const incomplete = externalFeeds.some(({query, checking}) => checking || query.isError || query.hasNextPage);
@@ -119,7 +127,7 @@ export default function Markets({ onAsset, notify }: { onAsset: (asset: MarketAs
   }
   return <div className="markets-page">
     <div className="page-heading market-heading"><h1>{t("行情", "Markets")}</h1></div>
-    <dl className="market-overview"><div><dt>{search ? t("匹配代币", "Matching tokens") : t("已收录代币", "Listed tokens")}</dt><dd>{countLabel(filters.source)}</dd></div><div><dt>{period} {incomplete ? t("已加载成交额", "loaded volume") : t("成交额", "volume")}</dt><dd>{loading && !list.length ? "—" : usdCompact(totals.volumeUsd)}</dd></div><div><dt>{period} {incomplete ? t("已加载成交笔数", "loaded transactions") : t("成交笔数", "transactions")}</dt><dd>{loading && !list.length ? "—" : n(totals.trades, 0)}</dd></div><div><dt>{t("市场范围", "Coverage")}</dt><dd className="market-scope launchpad-logos">{launchpads.map(({ source, logo }) => <img key={source} src={`/assets/launchpads/${logo}.png`} alt={source} title={source} width="32" height="32"/>)}</dd></div></dl>
+    <dl className="market-overview"><div><dt>{search ? t("匹配代币", "Matching tokens") : t("已收录代币", "Listed tokens")}</dt><dd>{countLabel(filters.source)}</dd></div><div><dt>{period} {incomplete ? t("已加载成交额", "loaded volume") : t("成交额", "volume")}</dt><dd>{loading && !list.length ? "—" : usdCompact(totals.volumeUsd)}</dd></div><div><dt>{period} {incomplete ? t("已加载成交笔数", "loaded transactions") : t("成交笔数", "transactions")}</dt><dd>{loading && !list.length ? "—" : n(totals.trades, 0)}</dd></div><div><dt>{t("市场范围", "Coverage")}</dt><dd className="market-scope launchpad-logos">{launchpads.map(({ source, logo }) => <img key={source} src={`/assets/launchpads/${logo}`} alt={source} title={source} width="32" height="32"/>)}</dd></div></dl>
     <div className="market-controls"><div className="market-source-tabs" aria-label={t("发行来源", "Launch source")}>{sourceFilters.map(source => <button key={source} aria-pressed={filters.source === source} className={filters.source === source ? "active" : ""} onClick={() => set({ source })}>{source === "all" ? t("全部", "All") : source}<small>{countLabel(source)}</small></button>)}</div>
       <div className="market-tools"><label className="search market-search"><Search size={17}/><input aria-label={t("搜索名称、简称或合约地址", "Search name, symbol or contract")} placeholder={t("名称 / 简称 / 合约地址", "Name / symbol / contract")} value={filters.search} onChange={e => set({ search: e.target.value })}/>{filters.search && <button type="button" aria-label={t("清空搜索", "Clear search")} onClick={() => set({ search: "" })}><X size={14}/></button>}</label><div className="range market-period" aria-label={t("行情时间范围", "Market time range")}>{(["1", "6", "24"] as MarketWindow[]).map(window => <button key={window} className={window === filters.window ? "active" : ""} aria-pressed={window === filters.window} onClick={() => set({ window })}>{window}h</button>)}</div><SortMenu value={filters.sort} onChange={sort => set({ sort })} options={[{ value: "volume", label: t("成交额", "Volume") }, { value: "change", label: t("涨跌幅", "Change") }, { value: "liquidity", label: t("流动性", "Liquidity") }, { value: "new", label: t("上线时间", "Listed time") }, { value: "valuation", label: t("市值", "Market cap") }]}/></div>
     </div>

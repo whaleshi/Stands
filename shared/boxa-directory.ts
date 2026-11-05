@@ -1,5 +1,5 @@
 export type BoxaMarketWindow = "1h" | "6h" | "24h";
-export type ExternalMarketSource = 'boxa' | 'ronspad' | 'kleos';
+export type ExternalMarketSource = 'boxa' | 'ronspad' | 'kleos' | 'ascend';
 type BoxaMetric = Partial<Record<BoxaMarketWindow, number | null>>;
 export type BoxaDirectoryToken = {
   address: string;

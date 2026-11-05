@@ -18,6 +18,7 @@ import { handleBoxaDirectory, warmBoxaDirectory } from './boxa-directory';
 import { handleRonspadDirectory, warmRonspadDirectory } from './ronspad-directory';
 import { handleKleosDirectory, warmKleosDirectory } from './kleos-directory';
 import { handleHypePrice } from './hype-price';
+import { handleAscendDirectory, warmAscendDirectory } from './ascend-directory';
 export type Projection = {
   chart?:(input:DatabaseInput)=>Promise<unknown>;
   trades?:(input:DatabaseInput&{page:number;anchor?:string|null})=>Promise<unknown>;
@@ -47,6 +48,7 @@ export function createApi(pool: Pool, deployment?: Deployment, projection?: Proj
       if (await handleBoxaDirectory(req, res, url)) return;
       if (await handleRonspadDirectory(req, res, url)) return;
       if (await handleKleosDirectory(req, res, url)) return;
+      if (await handleAscendDirectory(req, res, url)) return;
       if (await handleAuth(req, res, url)) return;
       if (await handleIpfs(req, res, url)) return;
       if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); send(res, 405, { success: false, error: { code: 'methodNotAllowed' } }); return; }
@@ -140,6 +142,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   server.once('close', warmKleosDirectory(process.env.STANDS_KLEOS_SNAPSHOT_FILE));
   server.once('close', warmBoxaDirectory());
   server.once('close', warmRonspadDirectory());
+  server.once('close', warmAscendDirectory());
   server.listen(integer(process.env.API_PORT, 3001, 1), process.env.API_HOST || '127.0.0.1', () => console.log('Stands API listening'));
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { server.close(() => { void pool.end(); }); });
 }

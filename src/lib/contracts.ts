@@ -12,6 +12,7 @@ import manager from '../../contracts/abi/PoolManager.json';
 import boxaAdapter from '../../contracts/abi/StandsBoxaAdapter.json';
 import ronspadAdapter from '../../contracts/abi/StandsRonspadAdapter.json';
 import kleosAdapter from '../../contracts/abi/StandsKleosAdapter.json';
+import ascendAdapter from '../../contracts/abi/StandsAscendAdapter.json';
 export const stands = {
   chainId: deployment.chainId,
   genesisHash: deployment.genesisHash,
@@ -21,6 +22,7 @@ export const stands = {
   boxaHypeAdapter: (deployment as typeof deployment & { boxaHypeAdapter?: { address: Address; codeHash: Hex } }).boxaHypeAdapter,
   ronspadAdapter: (deployment as typeof deployment & { ronspadAdapter?: { address: Address; codeHash: Hex } }).ronspadAdapter,
   kleosAdapter: (deployment as typeof deployment & { kleosAdapter?: { address: Address; codeHash: Hex } }).kleosAdapter,
+  ascendAdapter: (deployment as typeof deployment & { ascendAdapter?: { address: Address; codeHash: Hex } }).ascendAdapter,
   uniswapV4: (deployment as typeof deployment & {
     uniswapV4?: {
       router: { address: Address };
@@ -29,7 +31,7 @@ export const stands = {
     };
   }).uniswapV4,
 };
-const contractAbis = { factory, access, revenue, router, hook, token, buyback, vault, manager, boxaAdapter, ronspadAdapter, kleosAdapter };
+const contractAbis = { factory, access, revenue, router, hook, token, buyback, vault, manager, boxaAdapter, ronspadAdapter, kleosAdapter, ascendAdapter };
 export const abis = contractAbis as Record<keyof typeof contractAbis, Abi>;
 export const endorsementTypes = { Endorsement: [
   { name: 'launchId', type: 'uint256' }, { name: 'targetXId', type: 'uint256' },

@@ -3,14 +3,15 @@ import { assetKey, type MarketAsset, type MarketWindow } from './market-catalog'
 import { bn, type BigNumber } from './number';
 
 import type { BoxaChartHistory, BoxaChartSpan, BoxaDirectoryToken, BoxaMarketTrade, BoxaMarketWindow, ExternalMarketSource } from '../../shared/boxa-directory';
-type BoxaDirectoryPage = { items: BoxaDirectoryToken[]; total: number | null; nextOffset: number | null };
+type BoxaDirectoryPage = { items: BoxaDirectoryToken[]; total: number | null; nextOffset: number | null; metricsPending?: boolean };
 
 const order: Record<string, string> = { volume: 'volume', change: 'change', liquidity: 'liquidity', new: 'newest', valuation: 'mcap' };
-export const externalMarketLabels = {boxa:'Boxa', ronspad:'Ronspad', kleos:'Kleos'} as const;
+export const externalMarketLabels = {boxa:'Boxa', ronspad:'Ronspad', kleos:'Kleos', ascend:'Ascend'} as const;
 export const externalMarketProject = {
   boxa: (token: string) => `https://boxa.club/asset?address=${token}`,
   ronspad: (token: string) => `https://ronspad.fun/token?token=${token}`,
   kleos: (token: string) => `https://www.thekleos.pro/token/${token}`,
+  ascend: (token: string) => `https://app.ascendlaunch.xyz/tokens/${token}`,
 };
 export const boxaDirectory = (search: string, sort: string, window: MarketWindow, offset: number, signal?: AbortSignal, source: ExternalMarketSource = 'boxa') =>
   request<BoxaDirectoryPage>(`/api/markets/${source}?` + new URLSearchParams({

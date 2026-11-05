@@ -5,7 +5,7 @@ import { bn, sum, type BigNumber } from "./number";
 import { runtime } from "../config/runtime";
 import { isPlatformToken, poolHype, price, SUPPLY, type Token } from "./domain";
 import { HYPE_USD, ordinaryHolders, tokenVolumeHype, tokenChange } from "./market";
-export type MarketSource = "Stands" | "Boxa" | "Ronspad" | "ElysPump" | "Kleos";
+export type MarketSource = "Stands" | "Boxa" | "Ronspad" | "ElysPump" | "Kleos" | "Ascend";
 export type MarketWindow = "1" | "6" | "24";
 export type TradingState = "available" | "pending" | "restricted" | "paused";
 export type WindowStats = { volumeUsd: number; change: number; buys: number; sells: number };

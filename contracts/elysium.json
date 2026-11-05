@@ -168,5 +168,9 @@
   "kleosAdapter": {
     "address": "0xbde62f98adE786Eab90228c0364d3d59F9c87dfD",
     "codeHash": "0x138f596e7c1dc848877da0954c4e9212c6846fa62c2ac05b853fd56f46c5756f"
+  },
+  "ascendAdapter": {
+    "address": "0x3460ECa53CBa97F40E6956Cb463108043a4F5e60",
+    "codeHash": "0x9a85d298a1c40a95b0f202f6d3472e189d1173a5a2a0b05a6b7d52074f9386cd"
   }
 }
