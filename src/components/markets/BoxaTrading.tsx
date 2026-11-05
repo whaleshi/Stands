@@ -35,7 +35,7 @@ export default function BoxaTrading(props: BoxaTradingProps) {
 function BoxaPrice({ data, theme, source }: { data: BoxaDirectoryToken; theme: BoxaTradingProps['theme']; source: ExternalMarketSource }) {
   const { t, n } = useI18n();
   const { hypeUsd, stale } = useHypePrice(true);
-  const [span, setSpan] = useState<'6h' | '24h'>('6h');
+  const [span, setSpan] = useState<'6h' | '24h'>('24h');
   const [paused, setPaused] = useState(false);
   const cache = useQueryClient();
   const history = useQuery({

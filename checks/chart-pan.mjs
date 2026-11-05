@@ -10,6 +10,10 @@ const setup=page=>page.addInitScript(()=>{
 });
 async function chart(page,path){
  await page.goto(base+path,{waitUntil:'domcontentloaded'});
+ const panel=page.locator('.chart-panel').first();
+ await panel.getByRole('button',{name:'1d',exact:true}).waitFor();
+ assert.equal(await panel.getByRole('button',{name:'1d',exact:true}).getAttribute('aria-pressed'),'true');
+ await panel.getByRole('button',{name:'30m',exact:true}).click();
  const canvas=page.locator('.chart-canvas[data-pannable="true"]').first();
  await canvas.locator('canvas').waitFor({timeout:30000});
  await canvas.scrollIntoViewIfNeeded();

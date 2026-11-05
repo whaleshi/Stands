@@ -68,7 +68,7 @@ export default function PriceChart({
   const [paused, setPaused] = useState(false);
   const [markerPause, setMarkerPause] = useState<{now: number; end: number}>();
   const [line, setLine] = useState(defaultLine);
-  const [window, setWindow] = useState(1800);
+  const [window, setWindow] = useState(86400);
   const [points, setPoints] = useState(() => {
     if (empty) return [];
     if (history) return history.map(point => ({ time: point.time, value: bn(point.value).times(1e9).toNumber() }));
