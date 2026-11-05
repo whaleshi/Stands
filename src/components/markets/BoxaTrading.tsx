@@ -92,7 +92,7 @@ function BoxaPrice({ data, theme, source }: { data: BoxaDirectoryToken; theme: B
             if (!usdReady) void cache.invalidateQueries({ queryKey: ['hype-usd'] });
           }}
           history={chart.points} candleHistory={chart.candles} volumeHistory={chart.volumes} candleWidth={history.data?.candleWidth}
-          empty={!chart.points.length} frozen defaultLine={false}
+          empty={!chart.points.length} frozen
           onRangeChange={seconds => setSpan(seconds === 86400 ? '24h' : '6h')} onPauseChange={setPaused}
           contextLabel={`${asset.symbol} / HYPE · ${asset.source}`}
         />
