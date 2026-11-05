@@ -21,7 +21,8 @@
 .platform-market-grid{display:grid;grid-template-columns:minmax(0,1fr) 298px;gap:20px;align-items:start}
 .platform-price-panel{padding:24px;min-width:0}
 .platform-price-head{display:flex;flex-direction:column;align-items:flex-start;gap:7px}
-.platform-price-head>span,.platform-price-head>small{font-size:12px;color:var(--muted)}
+.platform-price-head>span,.platform-price-head>small{font-size:12px}
+.platform-price-head>span{color:var(--muted)}
 .platform-price-head>strong{font-size:34px;line-height:1.35}
 .platform-market-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:22px 0}
 .platform-market-facts dt{color:var(--muted);font-size:11px;line-height:1.6;margin-bottom:7px}
