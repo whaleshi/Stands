@@ -89,6 +89,6 @@ export function CollectionRecords() {
 }
 export function BuybackRecords({ burns = false }: { burns?: boolean }) {
   const { t, date } = useI18n(), amount = useFeeAmount(), data=useFunding();
-  const rows = (data.buybackRows??data.fees?.buybacks)?.filter(record => !burns || record.tokensBurned > 0);
+  const rows = (data.buybackRows??data.fees?.buybacks)?.filter(record => !burns || record.tokensBurned > 0).sort((a,b) => b.at - a.at);
   return rows?.length ? <div className="collection-records">{rows.map(row => <div className="collection-record" key={row.id}><span>{burns ? t("实际销毁", "Actual burn") : t("实际回购", "Executed buyback")}<small>{date(row.at)}</small></span><b>{amount(burns ? row.tokensBurned : row.hypeSpent)} {burns ? t("枚", "tokens") : "HYPE"}</b><span title={row.txHash}>{short(row.txHash)}</span></div>)}</div> : <BrandState compact title={rows == null ? t("执行记录待同步", "Execution records awaiting sync") : burns ? t("暂无销毁记录", "No burn records") : t("暂无已执行回购", "No executed buybacks")} description={t("归集不等于买入或销毁，实际执行后分别记录。", "Collection is separate from purchases and burns. Each is recorded after execution.")}/>;
 }
