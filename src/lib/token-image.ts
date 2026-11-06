@@ -53,3 +53,11 @@ export async function cropTokenImage(file: File): Promise<string> {
     if (objectURL) URL.revokeObjectURL(objectURL);
   }
 }
+
+export async function prepareTokenImage(file: File) {
+  const [header, encoded] = (await cropTokenImage(file)).split(",");
+  const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+  const type = header.match(/^data:([^;]+)/)?.[1] || "image/webp";
+  const extension = type === "image/png" ? "png" : type === "image/jpeg" ? "jpg" : "webp";
+  return new File([bytes], `token.${extension}`, { type });
+}

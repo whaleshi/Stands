@@ -1,26 +1,42 @@
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Play, Search } from "lucide-react";
 import { useI18n } from "../../hooks/useI18n";
-import { launchIdeaImage, type LaunchIdea } from "../../lib/launch-ideas";
+import { launchIdeaMedia, type LaunchIdea } from "../../lib/launch-ideas";
 import "./launch-ideas.css";
 
 type SelectIdea = (idea: LaunchIdea) => void;
+
+function IdeaIdentity({ idea }: { idea: LaunchIdea }) {
+  const { t } = useI18n();
+  const media = launchIdeaMedia(idea);
+  const [failed, setFailed] = useState(false);
+  const showMedia = media && !failed;
+
+  return <div className="launch-idea-top">
+    {showMedia && <div className="launch-idea-media">
+      <img src={media.path} alt={t(
+        media.kind === "video" ? "X 原帖视频封面" : "X 原帖配图",
+        media.kind === "video" ? "Video cover from the X post" : "Image from the X post",
+      )} width="64" height="64" loading="lazy" onError={() => setFailed(true)}/>
+      {media.kind === "video" && <span className="launch-idea-media-badge" aria-hidden="true"><Play size={10}/></span>}
+    </div>}
+    <div className="launch-idea-identity">
+      <h3 className="launch-idea-name">{idea.name}</h3>
+      <div className="launch-idea-meta">
+        <span className="launch-idea-symbol">${idea.symbol}</span>
+        <span className="launch-idea-handle">@{idea.handle}</span>
+      </div>
+      {!showMedia && <p className="launch-idea-summary">{t(idea.context[0], idea.context[1])}</p>}
+    </div>
+  </div>;
+}
 
 function IdeaCards({ ideas, onCreate }: { ideas: readonly LaunchIdea[]; onCreate: SelectIdea }) {
   const { t } = useI18n();
 
   return <ul className="launch-ideas-list">
     {ideas.map(idea => <li className="launch-idea" key={idea.id}>
-      <div className="launch-idea-top">
-        <img className="launch-idea-art" src={launchIdeaImage(idea)} alt="" width="48" height="48" loading="lazy"/>
-        <div className="launch-idea-identity">
-          <h3 className="launch-idea-name">{idea.name}</h3>
-          <div className="launch-idea-meta">
-            <span className="launch-idea-symbol">${idea.symbol}</span>
-            <span className="launch-idea-handle">@{idea.handle}</span>
-          </div>
-        </div>
-      </div>
+      <IdeaIdentity idea={idea}/>
       <div className="launch-idea-actions">
         <a className="launch-idea-source" href={idea.post} target="_blank" rel="noopener noreferrer"
           aria-label={t(`查看 @${idea.handle} 的 X 原帖`, `View @${idea.handle}’s original X post`)}>
@@ -42,7 +58,7 @@ export default function LaunchIdeas({ ideas, onCreate, onViewAll }: { ideas: rea
 
   return <section className="launch-ideas" aria-labelledby="launch-ideas-title">
     <header className="launch-ideas-heading">
-      <h2 id="launch-ideas-title">{t("今日有梗", "Today’s Meme Picks")}</h2>
+      <h2 id="launch-ideas-title">{t("发行灵感", "Launch Ideas")}</h2>
       <button className="launch-ideas-view-all" type="button" onClick={onViewAll}
         aria-label={t("查看全部灵感", "View all ideas")}>
         <ArrowRight size={16} aria-hidden="true"/>

@@ -10,7 +10,7 @@ export type ActionSheet =
   | { type: "external-share"; assetId: string }
   | { type: "wallet"; resume?: ActionSheet }
   | { type: "account"; resume?: ActionSheet }
-  | { type: "create"; draft: CreateDraft; ideaId?: LaunchIdea["id"] }
+  | { type: "create"; draft: CreateDraft; ideaId?: LaunchIdea["id"]; useIdeaMedia?: boolean }
   | { type: "trade"; tokenId: string; quote: Quote; quotedAt: number }
   | { type: "claim"; tokenId: string }
   | { type: "withdraw"; tokenId: string; role: IncomeRole }

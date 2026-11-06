@@ -14,18 +14,19 @@ import TokenImageUpload from "./TokenImageUpload";
 import FeeSelect from "./FeeSelect";
 import { normalizeProjectLink, type ProjectLinkKind } from "../../lib/project-links";
 import type { OpenSheet } from "../../types/actions";
-import { createDraftStorageKey, type LaunchIdea } from "../../lib/launch-ideas";
+import { createDraftStorageKey, launchIdeaMedia, type LaunchIdea } from "../../lib/launch-ideas";
 const blank = { name: "", symbol: "", description: "", image: undefined as string | undefined, imageRemoved: false, mode: "invite" as "self" | "invite", modeChosen: false, handle: "", buyTax: 1, sellTax: 1, first: "", x: "", telegram: "", website: "" };
 type Fields = typeof blank;
-function loadDraft(storageKey: string, defaults: Fields, previousName?: string): Fields {
+function loadDraft(storageKey: string, defaults: Fields, idea?: LaunchIdea): Fields {
   try {
     const data = JSON.parse(sessionStorage.getItem(storageKey) || "null");
     if (!data || typeof data.name !== "string") return defaults;
     // Migrate an untouched old default; keep intentional choices and existing work.
     const hasWork = ["name", "symbol", "description", "image", "handle", "first", "x", "telegram", "website"].some(key => !!data[key]) || (data.buyTax != null && data.buyTax !== 1) || (data.sellTax != null && data.sellTax !== 1);
+    const savedImage = ipfsImageUri(data.image);
     return { ...defaults, ...data,
-      name: data.name === previousName && data.symbol === defaults.symbol ? defaults.name : data.name,
-      image: data.imageRemoved === true ? undefined : ipfsImageUri(data.image) ?? defaults.image,
+      name: data.name === idea?.previousName && data.symbol === defaults.symbol ? defaults.name : data.name,
+      image: data.imageRemoved === true || savedImage === idea?.legacyImage ? undefined : savedImage,
       handle: typeof data.handle === "string" ? data.handle.trim().replace(/^@+/, "") : defaults.handle,
       mode: data.mode === "self" && (hasWork || data.modeChosen) ? "self" : "invite",
     };
@@ -38,11 +39,12 @@ export default function Create({ open, idea }: { open: OpenSheet; idea?: LaunchI
     ...blank,
     name: idea.name,
     symbol: idea.symbol,
-    image: idea.image,
     description: t(idea.description[0], idea.description[1]),
     handle: idea.handle,
     modeChosen: true,
-  } : blank, idea?.previousName));
+  } : blank, idea));
+  const sourceMedia = idea && !fields.imageRemoved && !fields.image ? launchIdeaMedia(idea) : undefined;
+  const previewImage = fields.image ?? sourceMedia?.path;
   const [target, setTarget] = useState<Identity | undefined>(undefined);
   const [imageBusy, setImageBusy] = useState(false), [issue, setIssue] = useState(""), [lookupIssue, setLookupIssue] = useState(""), [lookupBusy, setLookupBusy] = useState(false), [consent, setConsent] = useState(true);
   useEffect(() => { try { sessionStorage.setItem(storageKey, JSON.stringify(fields)); } catch {} }, [fields, storageKey]);
@@ -88,10 +90,10 @@ export default function Create({ open, idea }: { open: OpenSheet; idea?: LaunchI
       catch { setIssue(key === "x" ? "projectX" : key === "telegram" ? "projectTelegram" : "projectWebsite"); return; }
     }
     if (!live && initial > 0 && !initialQuote) { setIssue("liquidity"); return; }
-    const draft: CreateDraft = { name: fields.name, symbol: fields.symbol, description: fields.description, image: fields.image,
+    const draft: CreateDraft = { name: fields.name, symbol: fields.symbol, description: fields.description, image: live ? fields.image : previewImage,
       mode: fields.mode, target: identity, buyTax: fields.buyTax, sellTax: fields.sellTax, initialBuy: initial, initialBuyText: fields.first || "0",
       xUrl: links.x, telegramUrl: links.telegram, websiteUrl: links.website };
-    open({ type: "create", draft, ideaId: idea?.id });
+    open({ type: "create", draft, ideaId: idea?.id, useIdeaMedia: live && !!sourceMedia });
   }
   return <div className="create-page">
     <div className="page-heading"><h1>{t("创建代币", "Create a token")}</h1><button className="text-button" onClick={() => open({ type: "rules" })}>{t("玩法规则", "How it works")} <ArrowRight size={15}/></button></div>
@@ -104,7 +106,7 @@ export default function Create({ open, idea }: { open: OpenSheet; idea?: LaunchI
         </fieldset>
         <div className="form-two"><label>{t("代币名称", "Token name")}<input required maxLength={40} value={fields.name} onChange={e => set("name", e.target.value)} placeholder="Stands.social"/></label>
           <label>{t("代币简称", "Symbol")}<input required maxLength={12} pattern="[A-Za-z0-9]{1,12}" value={fields.symbol} onChange={e => set("symbol", e.target.value.toUpperCase())} placeholder="STAND" autoCapitalize="characters"/></label></div>
-        <TokenImageUpload value={fields.image} onChange={image => { setFields(fields => ({ ...fields, image, imageRemoved: !image })); setIssue(""); }} onBusyChange={setImageBusy}/>
+        <TokenImageUpload value={previewImage} sourceMedia={sourceMedia?.kind} onChange={image => { setFields(fields => ({ ...fields, image, imageRemoved: !image })); setIssue(""); }} onBusyChange={setImageBusy}/>
         <label className="description-field"><span className="field-caption">{t("简介", "Description")}<span className="optional">{t("选填", "Optional")}</span></span><textarea rows={3} maxLength={280} value={fields.description} onChange={e => set("description", e.target.value)} placeholder={t("介绍一下这个代币", "What is this token about?")}/><small className="counter">{fields.description.length}/280</small></label>
         {idea && <small className="muted">{t(idea.context[0], idea.context[1])}{" "}<a href={idea.post} target="_blank" rel="noopener noreferrer">{t("查看 X 原帖", "View the original X post")}</a></small>}
         {fields.mode === "invite" && <fieldset><legend>{t("站台对象", "Endorser")}</legend>
@@ -128,7 +130,7 @@ export default function Create({ open, idea }: { open: OpenSheet; idea?: LaunchI
         <button className="primary wide" type="submit" disabled={imageBusy || lookupBusy}>{imageBusy ? t("图片处理中…", "Processing image…") : t("预览并创建", "Review launch")}<ArrowRight size={17}/></button>
       </form>
       <aside className="create-preview"><section className="panel launch-preview">
-        <Artwork kind="brand" color="#eee" image={fields.image}/><h2>{fields.name || t("你的代币", "Your token")}</h2><p className="muted">{"$" + (fields.symbol || "TOKEN")}</p>
+        <Artwork kind="brand" color="#eee" image={previewImage}/><h2>{fields.name || t("你的代币", "Your token")}</h2><p className="muted">{"$" + (fields.symbol || "TOKEN")}</p>
         <dl className="facts"><Fact label={t("网络", "Network")}>Elysium</Fact><Fact label={t("总供应量", "Total supply")}>1,000,000,000</Fact><Fact label={t("首买前 FDV", "Pre-buy FDV")}>{live?"≈60.225574 HYPE":"60 HYPE"}</Fact><Fact label={t("开盘单价", "Opening price")}>0.00000006 HYPE</Fact><Fact label={t("创建费", "Creation fee")}>0 HYPE</Fact><Fact label={t("首买 + 预计 Gas", "Initial buy + est. gas")}>{n(initial + .00012, 5)} HYPE</Fact><Fact label={t("钱包余额", "Wallet balance")}>{wallet ? n(store.balance, 4) + " HYPE" : "—"}</Fact></dl>
         <h3>{t("手续费分配", "Fee distribution")}</h3><Distribution mode={fields.mode}/>
         <p className="micro">{t("单边代币流动性 · V4 官方池 · LP 锁定", "Token-only initial liquidity · Official V4 pool · Locked LP")}</p>

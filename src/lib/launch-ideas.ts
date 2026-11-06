@@ -1,4 +1,5 @@
 import { extraLaunchIdeas } from "./launch-ideas-catalog";
+import { launchIdeaPostMedia } from "./launch-idea-media";
 
 export type LaunchIdea = {
   id: string;
@@ -8,8 +9,7 @@ export type LaunchIdea = {
   name: string;
   previousName?: string;
   symbol: string;
-  image: string;
-  artwork?: string;
+  legacyImage: string;
   context: readonly [string, string];
   description: readonly [string, string];
 };
@@ -23,9 +23,9 @@ export const launchIdeas: readonly LaunchIdea[] = [
     name: "Red Candle Jelly",
     previousName: "红盘果冻",
     symbol: "REDJELLY",
-    image: "ipfs://bafkreied62otosyjlxs643icrrpngsknx74lrdjn74j4y7u6mr7b4rtyiy",
-    context: ["史莱姆晒出红色皮肤，调侃它和当天的仓位同色。", "Slymz posted a red slime to match the color of their portfolios."],
-    description: ["今天的仓位，捏一捏还有弹性。", "Even on a red day, this jelly still has some bounce."],
+    legacyImage: "ipfs://bafkreied62otosyjlxs643icrrpngsknx74lrdjn74j4y7u6mr7b4rtyiy",
+    context: ["slymz 展示了红色史莱姆皮肤，调侃当天全红的仓位。", "Slymz shared a red slime trait to match a day of red portfolios."],
+    description: ["灵感来自 slymz 的红色史莱姆，把红盘这件事留给一只果冻。", "A jelly for red days, inspired by the red slime in Slymz’s original post."],
   },
   {
     id: "boot-key",
@@ -35,9 +35,9 @@ export const launchIdeas: readonly LaunchIdea[] = [
     name: "Boot Key",
     previousName: "开机键",
     symbol: "BOOTKEY",
-    image: "ipfs://bafkreibk5sckhdy266rupsllcmqxdt4zc6mc5vrpeaduyt4acm4efnmvim",
-    context: ["Elysium Machines 把发布预告写成了一次机器开机。", "Elysium Machines framed its launch announcement as a machine booting up."],
-    description: ["别刷了，按开机键。", "Stop refreshing. Hit the power button."],
+    legacyImage: "ipfs://bafkreibk5sckhdy266rupsllcmqxdt4zc6mc5vrpeaduyt4acm4efnmvim",
+    context: ["Elysium Machines 在发布预告中写到，持有一枚 $MACHINE，钱包里就会出现一台机器。", "In its launch announcement, Elysium Machines said holding one $MACHINE makes a machine appear in the wallet."],
+    description: ["一枚代币，就是机器的开机键。灵感来自 Elysium Machines 的发布预告。", "One token, one power switch. Inspired by the Elysium Machines launch teaser."],
   },
   {
     id: "gate-9",
@@ -47,15 +47,17 @@ export const launchIdeas: readonly LaunchIdea[] = [
     name: "Gate Nine",
     previousName: "九号门",
     symbol: "GATE9",
-    image: "ipfs://bafkreibjxeuo574tei4tgmock3na762gu6wdxl3twzypfuwg2qgcm7maz4",
+    legacyImage: "ipfs://bafkreibjxeuo574tei4tgmock3na762gu6wdxl3twzypfuwg2qgcm7maz4",
     context: ["Elysium 公布了 11 月 9 日的主网发布日期。", "Elysium announced November 9 as its mainnet launch date."],
-    description: ["去 Elysium 的乘客，请到九号门。", "Passengers to Elysium, please proceed to Gate Nine."],
+    description: ["一张通往 Elysium 的登机牌，日期取自原帖公布的 11 月 9 日。", "A boarding pass to Elysium, dated November 9 after the original mainnet announcement."],
   },
   ...extraLaunchIdeas,
 ];
 
-export function launchIdeaImage(idea: LaunchIdea) {
-  return `/assets/launch-ideas/${idea.artwork ?? idea.id}.png`;
+export function launchIdeaMedia(idea: LaunchIdea) {
+  const postId = idea.post.split("/").at(-1);
+  const attachment = postId && launchIdeaPostMedia[postId];
+  if (attachment) return { ...attachment, path: `/assets/idea-posts/${postId}.jpg` };
 }
 
 export function findLaunchIdea(id: unknown) {

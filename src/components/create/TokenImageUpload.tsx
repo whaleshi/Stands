@@ -5,14 +5,16 @@ import { Artwork } from "../ui/icons";
 import BrandState from "../ui/BrandState";
 import { api, ApiError } from "../../lib/api";
 import { maxIpfsImageBytes, validateIpfsImageFile } from "../../lib/image-file";
-import { cropTokenImage } from "../../lib/token-image";
+import { prepareTokenImage } from "../../lib/token-image";
 
 export default function TokenImageUpload({
   value,
+  sourceMedia,
   onChange,
   onBusyChange,
 }: {
   value?: string;
+  sourceMedia?: "photo" | "video";
   onChange: (image: string | undefined) => void;
   onBusyChange: (busy: boolean) => void;
 }) {
@@ -22,6 +24,7 @@ export default function TokenImageUpload({
   const controller = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const sourceLabel = sourceMedia === "video" ? t("X 原帖视频封面", "Video cover from the X post") : t("X 原帖配图", "Image from the X post");
   useEffect(
     () => () => {
       request.current++;
@@ -44,13 +47,8 @@ export default function TokenImageUpload({
     try {
       const invalid = await validateIpfsImageFile(file);
       if (invalid) { setError(file.size > maxIpfsImageBytes ? "imageTooLarge" : "invalidImage"); return; }
-      const image = await cropTokenImage(file);
+      const cropped = await prepareTokenImage(file);
       if (current !== request.current) return;
-      const [header, encoded] = image.split(',');
-      const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
-      const type = header.match(/^data:([^;]+)/)?.[1] || 'image/webp';
-      const extension = type === 'image/png' ? 'png' : type === 'image/jpeg' ? 'jpg' : 'webp';
-      const cropped = new File([bytes], `token.${extension}`, {type});
       const result = await api.pinImage(cropped, upload.signal);
       if (current === request.current) onChange(result.uri);
     } catch (reason) {
@@ -106,7 +104,7 @@ export default function TokenImageUpload({
         <span className="image-upload-copy">
           <b>{busy ? t("正在上传…", "Uploading…") : value ? t("点击更换图片", "Replace image") : t("点击上传图片", "Upload image")}</b>
           <span id="token-image-hint">
-            {value ? t("正方形 · 512 × 512", "Square · 512 × 512") : t("最大 5 MB · 自动裁剪为正方形", "Up to 5 MB · Cropped to a square")}
+            {sourceMedia ? sourceLabel : value ? t("正方形 · 512 × 512", "Square · 512 × 512") : t("最大 5 MB · 自动裁剪为正方形", "Up to 5 MB · Cropped to a square")}
           </span>
 
         </span>
@@ -119,9 +117,11 @@ export default function TokenImageUpload({
       <span className="sr-only" role="status">
         {busy
           ? t("正在上传至 IPFS", "Uploading to IPFS")
-          : value
-            ? t("图片已保存至 IPFS", "Image saved to IPFS")
-            : t("未上传图片", "No image uploaded")}
+          : sourceMedia
+            ? sourceLabel
+            : value
+              ? t("图片已保存至 IPFS", "Image saved to IPFS")
+              : t("未上传图片", "No image uploaded")}
       </span>
       {error && (
         <div role="alert">
