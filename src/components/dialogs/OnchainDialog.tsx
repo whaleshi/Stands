@@ -1,4 +1,5 @@
 import {api} from '../../lib/api';
+import {createDraftStorageKey,findLaunchIdea} from '../../lib/launch-ideas';
 import {useQueryClient} from '@tanstack/react-query';
 import {runtime} from '../../config/runtime';
 import { formatCompactNumber } from '../../lib/number';
@@ -15,7 +16,7 @@ import { contractError } from '../../lib/contract-errors';
 import { Tray } from '../ui/Tray';
 import { Fact } from '../ui/Fact';
 type Sheet=Extract<ActionSheet,{type:'create'|'onchain-trade'|'claim'|'withdraw'}>;
-export default function OnchainDialog({sheet,close,open,onCreated}:{sheet:Sheet;close:()=>void;open:OpenSheet;onCreated:(token:Pick<Token,'id'|'address'>)=>void}) {
+export default function OnchainDialog({sheet,close,open,onCreated,onIdeaPublished}:{sheet:Sheet;close:()=>void;open:OpenSheet;onCreated:(token:Pick<Token,'id'|'address'>)=>void;onIdeaPublished:(id:string)=>void}) {
   const {data:walletClient}=useWalletClient(),{store,address,wrongChain,connect,login,authenticated,issueEndorsement,refresh}=useProduct(),{t,error}=useI18n();
   const queryClient=useQueryClient();
   const [busy,setBusy]=useState(false),[issue,setIssue]=useState(''),[hash,setHash]=useState(''),[createdId,setCreatedId]=useState(''),[consent,setConsent]=useState(false),[metadataWarning,setMetadataWarning]=useState(false);
@@ -36,15 +37,19 @@ export default function OnchainDialog({sheet,close,open,onCreated}:{sheet:Sheet;
         const d=sheet.draft;
         if(!authenticated)await login();
         const first=d.initialBuyText??String(d.initialBuy);
-        const metadata=await api.pinMetadata({name:d.name,symbol:d.symbol,description:d.description,image:d.image,x:d.xUrl,telegram:d.telegramUrl,website:d.websiteUrl});
-        const result=await createStandsToken(standsClient,walletClient,{name:d.name,symbol:d.symbol,metadataURI:metadata.uri,targetXId:d.mode==='self'?'0':d.target?.id||'',buyPercent:d.buyTax,sellPercent:d.sellTax,initialBuy:first});
+        const targetXId = d.mode === 'self' ? '0' : d.target?.id || '';
+        const idea = findLaunchIdea(sheet.ideaId);
+        const launchIdeaId = idea?.targetXId === targetXId ? idea.id : undefined;
+        const metadata=await api.pinMetadata({name:d.name,symbol:d.symbol,description:d.description,image:d.image,x:d.xUrl,telegram:d.telegramUrl,website:d.websiteUrl,launchIdeaId});
+        const result=await createStandsToken(standsClient,walletClient,{name:d.name,symbol:d.symbol,metadataURI:metadata.uri,targetXId,buyPercent:d.buyTax,sellPercent:d.sellTax,initialBuy:first});
         setHash(result.receipt.transactionHash);setCreatedId(result.launchId.toString());setCreatedToken({id:result.launchId.toString(),address:result.token});targetAddress=result.token;
+        if (launchIdeaId) onIdeaPublished(launchIdeaId);
         confirmedBlock=result.receipt.blockNumber;launchId=result.launchId.toString();
         metadataTask=(async()=>{try{
           const session=await queryClient.fetchQuery({queryKey:['session',runtime.chainId,address.toLowerCase()],queryFn:({signal})=>authApi.session(signal),staleTime:0});
           if(!session.csrfToken||session.address?.toLowerCase()!==address.toLowerCase())throw new Error('accountChanged');
           await authApi.metadata({launchId:result.launchId.toString(),description:d.description,image:d.image,x:d.xUrl,telegram:d.telegramUrl,website:d.websiteUrl},session.csrfToken);
-          sessionStorage.removeItem('stands-create-draft');
+          sessionStorage.removeItem(createDraftStorageKey(sheet.ideaId));
         }catch{setMetadataWarning(true);}})();
       }else if(sheet.type==='onchain-trade'){
         const receipt=await swapStands(standsClient,walletClient,BigInt(sheet.tokenId),sheet.quote.buy,sheet.quote.amount,sheet.minimumOut,sheet.quote.deadline);

@@ -21,13 +21,14 @@ export default function LiveProduct({children}:{children:ReactNode}){
  const health=useQuery({queryKey:['health',runtime.chainId],queryFn:({signal})=>api.health(signal),enabled:online});
  const available=online&&health.data?.projectionReady&&health.data.chainId===runtime.chainId;
  const view=route.page==='markets'?'markets':'list';
- const list=useQuery({queryKey:['tokens',runtime.chainId,view],queryFn:({signal})=>api.tokens(view,signal),enabled:!!available&&(route.page==='discover'||route.page==='markets')});
+ const needsList=route.page==='discover'||route.page==='markets'||route.page==='ideas'||(route.page==='create'&&new URLSearchParams(location.search).has('idea'));
+ const list=useQuery({queryKey:['tokens',runtime.chainId,view],queryFn:({signal})=>api.tokens(view,signal),enabled:!!available&&needsList});
  const address=account.address?.toLowerCase();
  const tokenKey=['token',runtime.chainId,route.id,address];
  const detail=useQuery({queryKey:tokenKey,queryFn:({signal})=>api.token(route.id!,address,signal,minimumBlock.current),enabled:!!available&&route.page==='detail'&&!!route.id});
  const portfolio=useQuery({queryKey:['portfolio',runtime.chainId,address],queryFn:({signal})=>api.portfolio(address!,signal,minimumBlock.current),enabled:!!available&&route.page==='profile'&&!!address});
  const platform=useQuery({queryKey:['platform',runtime.chainId],queryFn:({signal})=>api.platform(signal),enabled:!!available&&route.page==='platform'});
- const active=route.page==='platform'?platform:route.page==='detail'?detail:route.page==='profile'&&address?portfolio:route.page==='discover'||route.page==='markets'?list:health;
+ const active=route.page==='platform'?platform:route.page==='detail'?detail:route.page==='profile'&&address?portfolio:needsList?list:health;
  let store=route.page==='profile'&&address&&portfolio.data?portfolio.data:blank();
  if(route.page==='detail'&&detail.data)store={...blank(),revision:detail.data.revision,tokens:[detail.data.token]};
  if(route.page==='platform'&&platform.data?.token)store={...blank(),revision:platform.data.revision,tokens:[platform.data.token]};

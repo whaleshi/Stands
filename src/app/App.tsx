@@ -1,5 +1,5 @@
 import { readRoute, routePath, type Page } from "./routes";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { Compass, Moon, Sun, UserRound, Wallet, Info, ArrowLeftRight } from "lucide-react";
 import { useI18n } from "../hooks/useI18n";
@@ -9,6 +9,7 @@ import { MorphIcon, StandsLogoIcon } from "../components/ui/icons";
 import { XMark } from "../components/ui/XMark";
 import type { ActionSheet } from "../types/actions";
 import Discover from "../components/discover/Discover";
+import { LaunchIdeaLibrary } from "../components/discover/LaunchIdeas";
 import Create from "../components/create/Create";
 import Detail from "../components/token/Detail";
 import Profile from "../components/profile/Profile";
@@ -17,6 +18,7 @@ import Dialogs from "../components/dialogs/Dialogs";
 import BrandState from "../components/ui/BrandState";
 import { externalAssets, type MarketAsset } from "../lib/market-catalog";
 import { stands } from "../lib/contracts";
+import { findLaunchIdea, launchIdeas, publishedLaunchIdea, type LaunchIdea } from "../lib/launch-ideas";
 import "../styles/markets.css";
 
 const Markets = lazy(() => import("../components/markets/Markets"));
@@ -31,19 +33,36 @@ function getTheme(): "light" | "dark" {
   try { return JSON.parse(localStorage.getItem("stands-theme") || '"light"') === "dark" ? "dark" : "light"; } catch { return "light"; }
 }
 export default function App() {
-  const { t, n, language, setLanguage, error } = useI18n(), { store, wallet, online, storageError, update, live, balanceReady, walletError, connect, serviceError } = useProduct();
+  const { t, n, language, setLanguage, error } = useI18n(), { store, summaries, wallet, online, storageError, update, live, balanceReady, walletError, connect, serviceError } = useProduct();
   const [theme, setTheme] = useState(getTheme), [current, setCurrent] = useState(route), [sheet, setSheet] = useState<ActionSheet | null>(null), [toast, setToast] = useState("");
   useEffect(()=>{window.dispatchEvent(new Event("stands:navigate"));},[current.page,current.id]);
   const [profileKey, setProfileKey] = useState(0);
+  const [confirmedIdeas, setConfirmedIdeas] = useState<ReadonlySet<string>>(new Set());
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined), visited = useRef("");
   const token = store.tokens.find(p => p.address.toLowerCase() === current.id), externalAsset = !live ? externalAssets.find(asset => asset.address.toLowerCase() === current.id) : undefined;
   const detailFrom = new URLSearchParams(location.search).get("from");
   const sourceParam = new URLSearchParams(location.search).get("source");
+  const ideaId = current.page === "create" ? new URLSearchParams(location.search).get("idea") : null;
+  const idea = findLaunchIdea(ideaId);
+  const indexedTokens = live ? summaries : store.tokens;
+  const publishedIdeas = useMemo(() => {
+    const result = new Set(confirmedIdeas);
+    for (const token of indexedTokens ?? []) {
+      const id = publishedLaunchIdea(token);
+      if (id) result.add(id);
+    }
+    return result;
+  }, [confirmedIdeas, indexedTokens]);
+  const availableIdeas = launchIdeas.filter(candidate => !publishedIdeas.has(candidate.id));
+  const ideasReady = indexedTokens !== undefined;
+  const ideasStatus = serviceError === "loading"
+    ? <BrandState kind="loading" title={t("正在加载灵感", "Loading ideas")}/>
+    : <BrandState kind="error" title={t("暂时无法核对发币状态", "Unable to check launch status")} actionLabel={t("重新加载", "Reload")} onAction={() => location.reload()}/>;
   const externalSource = sourceParam === "boxa" || (sourceParam === "ronspad" && stands.ronspadAdapter)
     || (sourceParam === "kleos" && stands.kleosAdapter)
     || (sourceParam === "ascend" && stands.ascendAdapter) ? sourceParam : null;
   const externalAddress = live && current.page === "detail" && externalSource ? current.id : null;
-  const activePage = current.page === "detail" ? detailFrom === "assets" ? "profile" : externalAsset || detailFrom === "markets" ? "markets" : "discover" : current.page;
+  const activePage = current.page === "detail" ? detailFrom === "assets" ? "profile" : externalAsset || detailFrom === "markets" ? "markets" : "discover" : current.page === "ideas" ? "discover" : current.page;
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem("stands-theme", JSON.stringify(theme)); } catch {} }, [theme]);
   useEffect(() => { const pop = () => { setCurrent(route()); setSheet(null); }; window.addEventListener("popstate", pop); return () => { window.removeEventListener("popstate", pop); if (toastTimer.current) clearTimeout(toastTimer.current); }; }, []);
   useEffect(() => {
@@ -76,9 +95,8 @@ export default function App() {
     }
     setSheet(next);
   }
-  function go(page: Page, selected?: Pick<Token,"address"|"onchain">&{platformToken?:boolean}) {
+  function go(page: Page, selected?: Pick<Token,"address"|"onchain">&{platformToken?:boolean}, params = new URLSearchParams()) {
     if(page==="detail"&&(selected?.onchain?.platformToken||selected?.platformToken)){page="platform";selected=undefined;}
-    const params = new URLSearchParams();
     if (page === "detail" && selected && current.id === selected.address.toLowerCase()) {
       const ref = new URLSearchParams(location.search).get("ref");
       if (ref) params.set("ref", ref);
@@ -91,6 +109,9 @@ export default function App() {
     if (current.page === "rules") { window.scrollTo({ top: 0, behavior: "instant" }); return; }
     history.pushState({ rulesReturn: location.pathname + location.search }, "", "/rules");
     setCurrent({ page: "rules", id: null }); setSheet(null); window.scrollTo({ top: 0, behavior: "instant" });
+  }
+  function goCreate(selectedIdea?: LaunchIdea) {
+    go("create", undefined, selectedIdea ? new URLSearchParams({ idea: selectedIdea.id }) : undefined);
   }
   function returnFromRules() {
     const previous = history.state?.rulesReturn;
@@ -154,10 +175,13 @@ export default function App() {
       {walletError && <div className="connection-state"><BrandState kind="error" compact horizontal title={t("钱包操作未完成", "Wallet action incomplete")} description={t("请检查已安装的钱包、连接授权与目标网络后重试。", "Check your installed wallet, connection approval and target network, then retry.")}/></div>}
       {!online && <div className="connection-state"><BrandState kind="offline" compact horizontal title={t("网络已断开", "You’re offline")} description={t("当前显示已保存数据，恢复连接后可继续操作。", "Showing saved data. Reconnect to continue.")}/></div>}
       {storageError && <div className="connection-state"><BrandState kind="error" compact horizontal title={t("账户数据未能同步", "Account data unavailable")} description={t("请检查浏览器存储后重新加载。", "Check browser storage and reload.")} actionLabel={t("重新加载", "Reload")} onAction={() => location.reload()}/></div>}
-      {current.page === "discover" && <Discover onToken={p => go("detail", p)} onCreate={() => go("create")} onRules={() => openSheet({ type: "rules" })}/>}
+      {current.page === "discover" && <Discover onToken={p => go("detail", p)} ideas={ideasReady ? availableIdeas : []} onCreate={goCreate} onIdeas={() => go("ideas")} onRules={() => openSheet({ type: "rules" })}/>}
+      {current.page === "ideas" && (ideasReady ? <LaunchIdeaLibrary ideas={availableIdeas} onCreate={goCreate} onBack={() => go("discover")}/> : ideasStatus)}
       {current.page === "rules" && <Suspense fallback={<BrandState kind="loading" title={t("正在加载规则", "Loading rules")}/>}><RulesPage theme={theme} onBack={returnFromRules}/></Suspense>}
       {current.page === "markets" && <Suspense fallback={<BrandState kind="loading" title={t("正在加载行情", "Loading markets")}/>}><Markets onAsset={goMarketAsset} notify={notify}/></Suspense>}
-      {current.page === "create" && <Create open={openSheet}/>}
+      {current.page === "create" && (idea && !ideasReady ? ideasStatus : idea && publishedIdeas.has(idea.id)
+        ? <BrandState title={t("这个点子已经发币", "This idea has already launched")} actionLabel={t("返回灵感库", "Back to the idea library")} onAction={() => go("ideas")}/>
+        : <Create key={idea?.id ?? "create"} open={openSheet} idea={idea}/>)}
       {externalAddress && externalSource ? <Suspense fallback={<BrandState kind="loading" title={t("正在加载交易", "Loading trading")}/>}><BoxaTrading key={externalSource + externalAddress} tokenAddress={externalAddress} source={externalSource} theme={theme} backLabel={detailFrom === "assets" ? t("我的资产", "My assets") : t("行情", "Markets")} onBack={() => detailFrom === "assets" ? goAssets() : go("markets")}/></Suspense> :
         current.page === "detail" && (token ? <Detail key={token.id} token={token} open={openSheet} onBack={() => detailFrom === "markets" ? go("markets") : detailFrom === "assets" ? goAssets() : go("discover")} backLabel={detailFrom === "markets" ? t("行情", "Markets") : detailFrom === "assets" ? t("我的资产", "My assets") : undefined} theme={theme} notify={notify}/> : externalAsset ? <Suspense fallback={<BrandState kind="loading" title={t("正在加载行情", "Loading markets")}/>}><ExternalDetail key={externalAsset.id} asset={externalAsset} theme={theme} open={openSheet} notify={notify} backLabel={detailFrom === "assets" ? t("我的资产", "My assets") : t("行情", "Markets")} onBack={() => detailFrom === "assets" ? goAssets() : go("markets")}/></Suspense> : serviceError === "loading" ? <BrandState kind="loading" title={t("正在加载", "Loading")}/> : <BrandState kind="error" title={t("未找到代币", "Token not found")} description={t("请检查链接，或返回发现页面。", "Check the link or return to Discover.")} actionLabel={t("返回发现", "Back to Discover")} onAction={() => go("discover")}/>)}
       {current.page === "profile" && <Profile key={profileKey} open={openSheet} onToken={p => go("detail", p)} onAsset={goMarketAsset}/>}
@@ -165,7 +189,7 @@ export default function App() {
     </main>
     <footer className="site-footer"><span><b>stands</b> · Stand for something.</span><button onClick={() => openSheet({ type: "rules" })}>{t("玩法规则", "How it works")} <Info size={12}/></button></footer>
     </div>
-    <AnimatePresence mode="wait">{sheet && <Dialogs key={sheet.type + ("tokenId" in sheet ? sheet.tokenId : "")} sheet={sheet} close={() => setSheet(null)} open={openSheet} onCreated={p => go("detail", p)} onWalletAssets={goAssets}/>}</AnimatePresence>
+    <AnimatePresence mode="wait">{sheet && <Dialogs key={sheet.type + ("tokenId" in sheet ? sheet.tokenId : "")} sheet={sheet} close={() => setSheet(null)} open={openSheet} onCreated={p => go("detail", p)} onWalletAssets={goAssets} onIdeaPublished={id => setConfirmedIdeas(ids => new Set([...ids, id]))}/>}</AnimatePresence>
     <AnimatePresence>{toast && <motion.div className="toast" role="status" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }}>{toast}</motion.div>}</AnimatePresence>
   </div></MotionConfig>;
 }

@@ -2,6 +2,7 @@ import type { StandsQuote } from '../lib/stands-client';
 import type { CreateDraft, IncomeRole, Quote } from "../lib/domain";
 import type { ShareIntent } from "../lib/share-content";
 import type { ExternalQuote } from "../lib/external-fees";
+import type { LaunchIdea } from "../lib/launch-ideas";
 export type ActionSheet =
   | { type: "onchain-trade"; tokenId: string; quote: StandsQuote; minimumOut: bigint }
   | { type: "rules" }
@@ -9,7 +10,7 @@ export type ActionSheet =
   | { type: "external-share"; assetId: string }
   | { type: "wallet"; resume?: ActionSheet }
   | { type: "account"; resume?: ActionSheet }
-  | { type: "create"; draft: CreateDraft }
+  | { type: "create"; draft: CreateDraft; ideaId?: LaunchIdea["id"] }
   | { type: "trade"; tokenId: string; quote: Quote; quotedAt: number }
   | { type: "claim"; tokenId: string }
   | { type: "withdraw"; tokenId: string; role: IncomeRole }

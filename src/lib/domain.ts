@@ -22,7 +22,7 @@ export type Ledger = {
 export type Trade = { id: string; wallet: string; side: "buy" | "sell"; hype: number; quantity: number; fee: number; at: number };
 export type Token = {
   onchain?: { platformToken?:boolean; platformConfiguredAt?:number; market?:PoolMarket; holderCount?:number; walletBalance?:string; launchId: string; claimable?: string; blockNumber: string; metadataReady: boolean; historyReady?: boolean; holders?: {address:string;amount:number;creator:boolean}[]; totalFees?: number; poolTokens?:number; burned?:number };
-  id: string; name: string; symbol: string; metadataURI?:string; description: string; descriptionEn?: string;
+  id: string; name: string; symbol: string; metadataURI?:string; launchIdeaId?: string; description: string; descriptionEn?: string;
   color: string; art: string; image?: string; mode: Mode; target?: Identity;
   rulesVersion?: typeof RULES_VERSION | "legacy";
   creator: string; creatorName: string; address: string; createdAt: number; endorsedAt?: number;

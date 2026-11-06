@@ -10,8 +10,16 @@ import { status, isPlatformToken, type Token } from "../../lib/domain";
 import { TokenCard } from "./TokenCard";
 import BrandState from "../ui/BrandState";
 import SortMenu from "./SortMenu";
+import LaunchIdeas from "./LaunchIdeas";
+import type { LaunchIdea } from "../../lib/launch-ideas";
 const defaultSort = "fdv";
-export default function Discover({ onToken, onCreate, onRules }: { onToken: (t: Pick<Token,"address">) => void; onCreate: () => void; onRules: () => void }) {
+export default function Discover({ onToken, ideas, onCreate, onIdeas, onRules }: {
+  onToken: (token: Pick<Token, "address">) => void;
+  ideas: readonly LaunchIdea[];
+  onCreate: (idea?: LaunchIdea) => void;
+  onIdeas: () => void;
+  onRules: () => void;
+}) {
   const { store, now, summaries, live, serviceError } = useProduct(), { t } = useI18n();
   const [filter, setFilter] = useState("all"), [search, setSearch] = useState(""), [sort, setSort] = useState(defaultSort);
   const filters = [["all", t("全部", "All")], ["self", t("自主发行", "Self-launch")], ["pending", t("待站台", "Pending")], ["endorsed", t("已站台", "Endorsed")]];
@@ -29,9 +37,10 @@ export default function Discover({ onToken, onCreate, onRules }: { onToken: (t: 
     <section className="brand-banner" aria-label="Stand for something">
       <img src="/assets/banner.png" alt="" fetchPriority="high"/>
       <div className="banner-copy"><h2>Stand for something.</h2>
-        <div className="banner-actions"><button onClick={onCreate}>{t("创建代币", "Create a token")}</button><button className="rules-entry" onClick={onRules}>{t("玩法规则", "How it works")}</button></div>
+        <div className="banner-actions"><button onClick={() => onCreate()}>{t("创建代币", "Create a token")}</button><button className="rules-entry" onClick={onRules}>{t("玩法规则", "How it works")}</button></div>
       </div>
     </section>
+    <LaunchIdeas ideas={ideas} onCreate={onCreate} onViewAll={onIdeas}/>
     <div className="discovery-tools">
       <div className="segmented discovery-filters" aria-label={t("代币分类", "Token categories")}>
         {filters.map(([key, label]) => <button key={key} aria-pressed={filter === key} className={filter === key ? "active" : ""} onClick={() => { setFilter(key); setSort(defaultSort); }}>{label}<span>{loading ? "—" : tokens.filter(p => isInFilter(p, key)).length}</span></button>)}

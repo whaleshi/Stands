@@ -34,7 +34,7 @@ export type IndexerHealth = { chainId: number; deploymentId: string; indexedBloc
 export type IndexedEvent = { blockNumber: string; transactionHash: string; logIndex: number; address: string; eventName: string | null; args: unknown };
 const params=(address?:string,minimumBlock?:bigint)=>{const query=new URLSearchParams();if(address)query.set('address',address);if(minimumBlock!==undefined)query.set('minBlock',minimumBlock.toString());return query;};
 export const api = {
- pinMetadata:(data:{name:string;symbol:string;description:string;image?:string;x?:string;telegram?:string;website?:string})=>request<{cid:string;uri:string;url:string}>('/api/ipfs/pin-metadata',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),credentials:'same-origin'}),
+ pinMetadata:(data:{name:string;symbol:string;description:string;image?:string;x?:string;telegram?:string;website?:string;launchIdeaId?:string})=>request<{cid:string;uri:string;url:string}>('/api/ipfs/pin-metadata',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),credentials:'same-origin'}),
  tokens:(view='list',signal?:AbortSignal)=>request<TokenList>('/api/tokens?view='+view,{signal}),
  token:(token:string,address?:string,signal?:AbortSignal,minimumBlock?:bigint)=>request<TokenDetail>('/api/tokens/'+token+'?'+params(address,minimumBlock),{signal}),
  chart:(token:string,signal?:AbortSignal)=>request<TokenChart>('/api/tokens/'+token+'/chart',{signal}),

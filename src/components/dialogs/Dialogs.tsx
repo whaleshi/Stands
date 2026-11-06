@@ -1,5 +1,6 @@
 import { CopyButton } from "../ui/CopyButton";
 import { bn } from "../../lib/number";
+import { createDraftStorageKey } from "../../lib/launch-ideas";
 import OnchainDialog from './OnchainDialog';
 import LiveAccountDialog from "../account/AccountDialog";
 import { readRoute, routePath } from "../../app/routes";
@@ -108,7 +109,7 @@ function CreateDialog({ sheet, close, onCreated }: { sheet: Extract<ActionSheet,
       <button className="primary wide" disabled={a.busy || d.initialBuy + GAS > store.balance} onClick={() => a.run(() => {
         let token: Token | undefined;
         update(s => { const result = createToken(s, d, WALLET); token = result.token; return { ...result.store, events: [...result.store.events, { id: crypto.randomUUID(), name: "create" as const, tokenId: token.id, at: Date.now() }].slice(-500) }; });
-        setCreated(token); try { sessionStorage.removeItem("stands-create-draft"); } catch {}
+        setCreated(token); try { sessionStorage.removeItem(createDraftStorageKey(sheet.ideaId)); } catch {}
       })}>{a.busy ? t("正在确认…", "Confirming…") : t("确认创建", "Confirm launch")}</button>
       {d.initialBuy + GAS > store.balance && <ErrorMessage text={error("balance")}/>}
     </>}</Tray>;
@@ -183,14 +184,14 @@ function PayoutDialog({ close }: { close: () => void }) {
       {!verified && !a.issue && <p className="micro">{t("需由原 X 身份和新钱包共同确认。", "Requires the original X identity and confirmation from the new wallet.")}</p>}
     </>}</Tray>;
 }
-export default function Dialogs({ sheet, close, open, onCreated, onWalletAssets }: { sheet: ActionSheet; close: () => void; open: OpenSheet; onCreated: (token: Pick<Token,"id"|"address">) => void; onWalletAssets: () => void }) {
+export default function Dialogs({ sheet, close, open, onCreated, onWalletAssets, onIdeaPublished }: { sheet: ActionSheet; close: () => void; open: OpenSheet; onCreated: (token: Pick<Token,"id"|"address">) => void; onWalletAssets: () => void; onIdeaPublished: (id: string) => void }) {
   const { store, wallet, live } = useProduct(), { t } = useI18n();
   if (live && sheet.type === 'account') return <LiveAccountDialog close={close}/>;
   if (live && sheet.type === 'wallet') return <WalletDialog close={close} onConnected={close} onAssets={onWalletAssets}/>;
   if (live && ['create','claim','withdraw','onchain-trade'].includes(sheet.type)) {
     if (!wallet) return <WalletDialog close={close} onConnected={()=>{}} onAssets={onWalletAssets}/>;
     if (sheet.type==='claim' && !store.identity) return <LiveAccountDialog close={close}/>;
-    return <OnchainDialog key={sheet.type+('tokenId'in sheet?sheet.tokenId:'')} sheet={sheet as Extract<ActionSheet,{type:'create'|'claim'|'withdraw'|'onchain-trade'}>} close={close} open={open} onCreated={onCreated}/>;
+    return <OnchainDialog key={sheet.type+('tokenId'in sheet?sheet.tokenId:'')} sheet={sheet as Extract<ActionSheet,{type:'create'|'claim'|'withdraw'|'onchain-trade'}>} close={close} open={open} onCreated={onCreated} onIdeaPublished={onIdeaPublished}/>;
   }
   if (live && !['external-share', 'external-trade', 'share', 'rules'].includes(sheet.type)) return <Tray title={t('功能接入中', 'Integration pending')} onClose={close}><BrandState title={t('等待 Stands 合约接入', 'Waiting for Stands contracts')} description={t('钱包已接入真实账户；发行、交易和认领将在合约接入后开放。', 'Wallets use real accounts. Launching, trading and claiming require configured contracts.')}/></Tray>;
   const requiresWallet = ["create", "trade", "external-trade", "claim", "withdraw", "payout"].includes(sheet.type);

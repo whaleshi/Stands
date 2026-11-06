@@ -14,9 +14,9 @@ export function compactMarket(market:PoolMarket|undefined,extended=true):PoolMar
  return {initialSqrtPriceX96:market.initialSqrtPriceX96,sqrtPriceX96:market.sqrtPriceX96,asOf:market.asOf,windows,swaps:[],...(extended?{position:market.position}:{})};
 }
 export function tokenSummary(token:Token,extended=false):TokenSummary{
- const {id,address,name,symbol,image,art,color,mode,createdAt,endorsedAt,target,creator,creatorName,buyTax,sellTax}=token;
+ const {id,address,name,symbol,image,art,color,mode,createdAt,endorsedAt,target,creator,creatorName,buyTax,sellTax,launchIdeaId}=token;
  const {creator:earned,recipient,pending,expired}=token.ledger;
- return {id,address,name,symbol,image,art,color,mode,createdAt,endorsedAt,target,creator,creatorName,buyTax,sellTax,platformToken:token.onchain?.platformToken,ledger:{creator:earned,recipient,pending,expired},market:compactMarket(token.onchain?.market,extended),...(extended?{holderCount:token.onchain?.holderCount??token.onchain?.holders?.length,top10:sum((token.onchain?.holders||[]).slice(0,10).map(h=>h.amount)).div(1e9).times(100).toFixed()}:{})};
+ return {id,address,name,symbol,image,art,color,mode,createdAt,endorsedAt,target,creator,creatorName,buyTax,sellTax,launchIdeaId,platformToken:token.onchain?.platformToken,ledger:{creator:earned,recipient,pending,expired},market:compactMarket(token.onchain?.market,extended),...(extended?{holderCount:token.onchain?.holderCount??token.onchain?.holders?.length,top10:sum((token.onchain?.holders||[]).slice(0,10).map(h=>h.amount)).div(1e9).times(100).toFixed()}:{})};
 }
 export function tokenDetail(token:Token):Token{
  return {...token,trades:[],onchain:token.onchain?{...token.onchain,market:compactMarket(token.onchain.market),holders:token.onchain.holders?.slice(0,10),holderCount:token.onchain.holderCount??token.onchain.holders?.length}:undefined} as Token;

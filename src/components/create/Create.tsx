@@ -14,22 +14,38 @@ import TokenImageUpload from "./TokenImageUpload";
 import FeeSelect from "./FeeSelect";
 import { normalizeProjectLink, type ProjectLinkKind } from "../../lib/project-links";
 import type { OpenSheet } from "../../types/actions";
-const blank = { name: "", symbol: "", description: "", image: undefined as string | undefined, mode: "invite" as "self" | "invite", modeChosen: false, handle: "", buyTax: 1, sellTax: 1, first: "", x: "", telegram: "", website: "" };
+import { createDraftStorageKey, type LaunchIdea } from "../../lib/launch-ideas";
+const blank = { name: "", symbol: "", description: "", image: undefined as string | undefined, imageRemoved: false, mode: "invite" as "self" | "invite", modeChosen: false, handle: "", buyTax: 1, sellTax: 1, first: "", x: "", telegram: "", website: "" };
 type Fields = typeof blank;
-function loadDraft(): Fields {
+function loadDraft(storageKey: string, defaults: Fields, previousName?: string): Fields {
   try {
-    const data = JSON.parse(sessionStorage.getItem("stands-create-draft") || "null");
-    if (!data || typeof data.name !== "string") return blank;
+    const data = JSON.parse(sessionStorage.getItem(storageKey) || "null");
+    if (!data || typeof data.name !== "string") return defaults;
     // Migrate an untouched old default; keep intentional choices and existing work.
     const hasWork = ["name", "symbol", "description", "image", "handle", "first", "x", "telegram", "website"].some(key => !!data[key]) || (data.buyTax != null && data.buyTax !== 1) || (data.sellTax != null && data.sellTax !== 1);
-    return { ...blank, ...data, image: ipfsImageUri(data.image), handle: typeof data.handle === "string" ? data.handle.trim().replace(/^@+/, "") : "", mode: data.mode === "self" && (hasWork || data.modeChosen) ? "self" : "invite" };
-  } catch { return blank; }
+    return { ...defaults, ...data,
+      name: data.name === previousName && data.symbol === defaults.symbol ? defaults.name : data.name,
+      image: data.imageRemoved === true ? undefined : ipfsImageUri(data.image) ?? defaults.image,
+      handle: typeof data.handle === "string" ? data.handle.trim().replace(/^@+/, "") : defaults.handle,
+      mode: data.mode === "self" && (hasWork || data.modeChosen) ? "self" : "invite",
+    };
+  } catch { return defaults; }
 }
-export default function Create({ open }: { open: OpenSheet }) {
+export default function Create({ open, idea }: { open: OpenSheet; idea?: LaunchIdea }) {
   const { t, n, compact, error } = useI18n(), { store, wallet, live } = useProduct();
-  const [fields, setFields] = useState(loadDraft), [target, setTarget] = useState<Identity | undefined>(undefined);
+  const storageKey = createDraftStorageKey(idea?.id);
+  const [fields, setFields] = useState(() => loadDraft(storageKey, idea ? {
+    ...blank,
+    name: idea.name,
+    symbol: idea.symbol,
+    image: idea.image,
+    description: t(idea.description[0], idea.description[1]),
+    handle: idea.handle,
+    modeChosen: true,
+  } : blank, idea?.previousName));
+  const [target, setTarget] = useState<Identity | undefined>(undefined);
   const [imageBusy, setImageBusy] = useState(false), [issue, setIssue] = useState(""), [lookupIssue, setLookupIssue] = useState(""), [lookupBusy, setLookupBusy] = useState(false), [consent, setConsent] = useState(true);
-  useEffect(() => { try { sessionStorage.setItem("stands-create-draft", JSON.stringify(fields)); } catch {} }, [fields]);
+  useEffect(() => { try { sessionStorage.setItem(storageKey, JSON.stringify(fields)); } catch {} }, [fields, storageKey]);
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => { setFields(f => ({ ...f, [key]: value })); setIssue(""); };
   const queryClient=useQueryClient();
   const [lookupHandle,setLookupHandle]=useState('');
@@ -75,7 +91,7 @@ export default function Create({ open }: { open: OpenSheet }) {
     const draft: CreateDraft = { name: fields.name, symbol: fields.symbol, description: fields.description, image: fields.image,
       mode: fields.mode, target: identity, buyTax: fields.buyTax, sellTax: fields.sellTax, initialBuy: initial, initialBuyText: fields.first || "0",
       xUrl: links.x, telegramUrl: links.telegram, websiteUrl: links.website };
-    open({ type: "create", draft });
+    open({ type: "create", draft, ideaId: idea?.id });
   }
   return <div className="create-page">
     <div className="page-heading"><h1>{t("创建代币", "Create a token")}</h1><button className="text-button" onClick={() => open({ type: "rules" })}>{t("玩法规则", "How it works")} <ArrowRight size={15}/></button></div>
@@ -88,8 +104,9 @@ export default function Create({ open }: { open: OpenSheet }) {
         </fieldset>
         <div className="form-two"><label>{t("代币名称", "Token name")}<input required maxLength={40} value={fields.name} onChange={e => set("name", e.target.value)} placeholder="Stands.social"/></label>
           <label>{t("代币简称", "Symbol")}<input required maxLength={12} pattern="[A-Za-z0-9]{1,12}" value={fields.symbol} onChange={e => set("symbol", e.target.value.toUpperCase())} placeholder="STAND" autoCapitalize="characters"/></label></div>
-        <TokenImageUpload value={fields.image} onChange={value => set("image", value)} onBusyChange={setImageBusy}/>
+        <TokenImageUpload value={fields.image} onChange={image => { setFields(fields => ({ ...fields, image, imageRemoved: !image })); setIssue(""); }} onBusyChange={setImageBusy}/>
         <label className="description-field"><span className="field-caption">{t("简介", "Description")}<span className="optional">{t("选填", "Optional")}</span></span><textarea rows={3} maxLength={280} value={fields.description} onChange={e => set("description", e.target.value)} placeholder={t("介绍一下这个代币", "What is this token about?")}/><small className="counter">{fields.description.length}/280</small></label>
+        {idea && <small className="muted">{t(idea.context[0], idea.context[1])}{" "}<a href={idea.post} target="_blank" rel="noopener noreferrer">{t("查看 X 原帖", "View the original X post")}</a></small>}
         {fields.mode === "invite" && <fieldset><legend>{t("站台对象", "Endorser")}</legend>
           <div className="resolve-input"><label className="x-handle-input"><span aria-hidden="true">@</span><input aria-label={t("站台对象 X 账号", "Endorser X account")} autoComplete="off" value={fields.handle} placeholder="standssocial" required onChange={e => { set("handle", e.target.value.trim().replace(/^@+/, "")); lookupRequest.current?.abort(); setLookupHandle(""); setTarget(undefined); setLookupIssue(""); }}/></label><button type="button" className="secondary" disabled={lookupBusy || !fields.handle.trim()} onClick={() => void resolve(fields.handle)}>{lookupBusy ? t("查询中…", "Looking up…") : t("核对账号", "Look up")}</button></div>
           {!live && <div className="account-suggestions">{["kai_builds", "mira_studio", "boz"].map(handle => <button type="button" key={handle} onClick={() => { set("handle", handle);  }}>@{handle}</button>)}</div>}

@@ -5,6 +5,7 @@ import { maxIpfsImageBytes, validateIpfsImageFile } from '../src/lib/image-file'
 import { isIpfsCid, pinataGatewayUrl } from '../src/lib/ipfs';
 import {ipfsImageUri} from '../src/lib/ipfs';
 import {normalizeProjectLink} from '../src/lib/project-links';
+import {findLaunchIdea} from '../src/lib/launch-ideas';
 export class IpfsError extends Error {
   constructor(public status: number, public code: string) { super(code); }
 }
@@ -12,12 +13,14 @@ export async function pinMetadata(input:Record<string,unknown>,fetcher:typeof fe
   for(const [key,max] of [['name',96],['symbol',24],['description',1120]] as const){if(typeof input[key]!=='string'||Buffer.byteLength(input[key] as string)>max||(key!=='description'&&!(input[key] as string).trim()))throw new IpfsError(400,'invalidRequest');}
   if((input.description as string).length>280)throw new IpfsError(400,'invalidRequest');
   const image=ipfsImageUri(input.image);if(input.image&&!image)throw new IpfsError(400,'invalidImage');
+  const launchIdeaId = findLaunchIdea(input.launchIdeaId)?.id;
+  if (input.launchIdeaId !== undefined && !launchIdeaId) throw new IpfsError(400, 'invalidRequest');
   let links:Record<string,string|undefined>;
   try{links=Object.fromEntries(['x','telegram','website'].map(key=>[key,normalizeProjectLink(typeof input[key]==='string'?input[key] as string:'',key as 'x'|'telegram'|'website')]));}catch{throw new IpfsError(400,'invalidRequest');}
   const jwt=process.env.PINATA_JWT,key=process.env.PINATA_API_KEY,secret=process.env.PINATA_API_SECRET;
   if(!jwt&&(!key||!secret))throw new IpfsError(503,'ipfsNotConfigured');
   const headers:Record<string,string>=jwt?{Authorization:'Bearer '+jwt,'Content-Type':'application/json'}:{pinata_api_key:key!,pinata_secret_api_key:secret!,'Content-Type':'application/json'};
-  let response:Response;try{response=await fetcher('https://api.pinata.cloud/pinning/pinJSONToIPFS',{method:'POST',headers,body:JSON.stringify({pinataMetadata:{name:'stands-token-metadata'},pinataOptions:{cidVersion:1},pinataContent:{name:input.name,symbol:input.symbol,description:input.description,image,external_url:links.website,...links}}),signal:AbortSignal.timeout(25000)});}catch{throw new IpfsError(502,'ipfsUploadFailed');}
+  let response:Response;try{response=await fetcher('https://api.pinata.cloud/pinning/pinJSONToIPFS',{method:'POST',headers,body:JSON.stringify({pinataMetadata:{name:'stands-token-metadata'},pinataOptions:{cidVersion:1},pinataContent:{name:input.name,symbol:input.symbol,description:input.description,image,external_url:links.website,...links,launchIdeaId}}),signal:AbortSignal.timeout(25000)});}catch{throw new IpfsError(502,'ipfsUploadFailed');}
   if(response.status===401||response.status===403)throw new IpfsError(503,'ipfsCredentials');
   if(!response.ok)throw new IpfsError(response.status===429?429:502,'ipfsUploadFailed');
   const payload=await response.json().catch(()=>null) as {IpfsHash?:unknown}|null;
