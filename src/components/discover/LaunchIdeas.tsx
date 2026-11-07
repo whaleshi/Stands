@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Play, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Search } from "lucide-react";
 import { useI18n } from "../../hooks/useI18n";
 import { launchIdeaMedia, type LaunchIdea } from "../../lib/launch-ideas";
 import "./launch-ideas.css";
@@ -14,11 +14,8 @@ function IdeaIdentity({ idea }: { idea: LaunchIdea }) {
 
   return <div className="launch-idea-top">
     {showMedia && <div className="launch-idea-media">
-      <img src={media.path} alt={t(
-        media.kind === "video" ? "X 原帖视频封面" : "X 原帖配图",
-        media.kind === "video" ? "Video cover from the X post" : "Image from the X post",
-      )} width="64" height="64" loading="lazy" onError={() => setFailed(true)}/>
-      {media.kind === "video" && <span className="launch-idea-media-badge" aria-hidden="true"><Play size={10}/></span>}
+      <img src={media.path} alt={t("X 原帖配图", "Image from the X post")}
+        width="64" height="64" loading="lazy" onError={() => setFailed(true)}/>
     </div>}
     <div className="launch-idea-identity">
       <h3 className="launch-idea-name">{idea.name}</h3>
@@ -69,7 +66,7 @@ export default function LaunchIdeas({ ideas, onCreate, onViewAll }: { ideas: rea
 }
 
 export function LaunchIdeaLibrary({ ideas, onCreate, onBack }: { ideas: readonly LaunchIdea[]; onCreate: SelectIdea; onBack: () => void }) {
-  const { t, n } = useI18n();
+  const { t } = useI18n();
   const [search, setSearch] = useState("");
   const term = search.trim().toLowerCase().replace(/^[@$]/, "");
   const results = ideas.filter(idea =>
@@ -79,14 +76,13 @@ export function LaunchIdeaLibrary({ ideas, onCreate, onBack }: { ideas: readonly
 
   return <section className="launch-idea-library" aria-labelledby="launch-idea-library-title">
     <button className="back" type="button" onClick={onBack}><ArrowLeft size={16} aria-hidden="true"/>{t("发现", "Discover")}</button>
-    <div className="page-heading">
+    <div className="page-heading launch-idea-library-heading">
       <h1 id="launch-idea-library-title">{t("灵感库", "Idea Library")}</h1>
-      <span className="launch-idea-count" role="status">{t(`${n(results.length, 0)} 个点子`, `${n(results.length, 0)} ${results.length === 1 ? "idea" : "ideas"}`)}</span>
+      <label className="search launch-idea-search">
+        <Search size={18} aria-hidden="true"/>
+        <input type="search" aria-label={searchLabel} placeholder={t("搜索灵感", "Search ideas")} value={search} onChange={event => setSearch(event.target.value)}/>
+      </label>
     </div>
-    <label className="search launch-idea-search">
-      <Search size={18} aria-hidden="true"/>
-      <input type="search" aria-label={searchLabel} placeholder={searchLabel} value={search} onChange={event => setSearch(event.target.value)}/>
-    </label>
     {results.length
       ? <IdeaCards ideas={results} onCreate={onCreate}/>
       : <p className="launch-idea-empty">{ideas.length ? t("没有找到匹配的点子", "No matching ideas") : t("暂无待发币的点子", "No ideas available to launch")}</p>}

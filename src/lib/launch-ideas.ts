@@ -1,4 +1,5 @@
 import { extraLaunchIdeas } from "./launch-ideas-catalog";
+import { currentLaunchIdeas } from "./launch-ideas-current";
 import { launchIdeaPostMedia } from "./launch-idea-media";
 
 export type LaunchIdea = {
@@ -9,12 +10,12 @@ export type LaunchIdea = {
   name: string;
   previousName?: string;
   symbol: string;
-  legacyImage: string;
+  legacyImage?: string;
   context: readonly [string, string];
   description: readonly [string, string];
 };
 
-export const launchIdeas: readonly LaunchIdea[] = [
+const archivedLaunchIdeas: readonly LaunchIdea[] = [
   {
     id: "red-jelly",
     handle: "slymzcrew",
@@ -54,6 +55,9 @@ export const launchIdeas: readonly LaunchIdea[] = [
   ...extraLaunchIdeas,
 ];
 
+export const launchIdeas = currentLaunchIdeas.filter(idea => launchIdeaMedia(idea)?.kind === "photo");
+const knownLaunchIdeas = [...currentLaunchIdeas, ...archivedLaunchIdeas];
+
 export function launchIdeaMedia(idea: LaunchIdea) {
   const postId = idea.post.split("/").at(-1);
   const attachment = postId && launchIdeaPostMedia[postId];
@@ -61,7 +65,7 @@ export function launchIdeaMedia(idea: LaunchIdea) {
 }
 
 export function findLaunchIdea(id: unknown) {
-  return launchIdeas.find(idea => idea.id === id);
+  return knownLaunchIdeas.find(idea => idea.id === id);
 }
 
 export function publishedLaunchIdea(token: {
@@ -79,7 +83,7 @@ export function publishedLaunchIdea(token: {
   }
   // Launches created before attribution was added can still match a preset.
   const name = token.name.trim().toLowerCase();
-  return launchIdeas.find(idea =>
+  return knownLaunchIdeas.find(idea =>
     idea.targetXId === token.target?.id &&
     idea.symbol === token.symbol.trim().toUpperCase() &&
     (idea.name.toLowerCase() === name || idea.previousName === name),

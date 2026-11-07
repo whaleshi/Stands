@@ -26,4 +26,13 @@ export const launchIdeaPostMedia: Readonly<Partial<Record<string, { kind: "photo
   "2117676234469433620": { kind: "video", url: "https://pbs.twimg.com/amplify_video_thumb/2117673575536558080/img/Oit-MVMlnYx34v_F.jpg" },
   "2118554000119496986": { kind: "photo", url: "https://pbs.twimg.com/media/HWadaIxaEAEVIjr.jpg" },
   "2116788452008038484": { kind: "photo", url: "https://pbs.twimg.com/media/HWBXqhgXcAAebyx.jpg" },
+  "2107486770887868802": { kind: "photo", url: "https://pbs.twimg.com/media/HT9L_w0asAArO7N.jpg" },
+  "2118980945701126390": { kind: "photo", url: "https://pbs.twimg.com/media/HWgh7f3XgAAvRHX.jpg" },
+  "2118932654502597037": { kind: "photo", url: "https://pbs.twimg.com/media/HWf2A8QagAEJ7Tl.jpg" },
+  "2118408286454288589": { kind: "photo", url: "https://pbs.twimg.com/media/HWYZD5MWsAACYAT.png" },
+  "2118321524885402031": { kind: "photo", url: "https://pbs.twimg.com/media/HWXKLmKa4AI92mF.jpg" },
+  "2117671135416340987": { kind: "photo", url: "https://pbs.twimg.com/media/HWN0d0wWwAATd1s.jpg" },
+  "2116905152376615075": { kind: "photo", url: "https://pbs.twimg.com/media/HWDBo8AasAA5TA_.jpg" },
+  "2116846712807649497": { kind: "photo", url: "https://pbs.twimg.com/media/HWCMWJva0AEVPDc.jpg" },
+  "2116827344388473288": { kind: "photo", url: "https://pbs.twimg.com/media/HWB7P_SXcAArnOr.jpg" },
 };
