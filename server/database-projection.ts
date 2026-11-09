@@ -7,13 +7,16 @@ import type {TokenChart,TokenTrades} from '../src/lib/token-api-types';
 import {xAvatarUrl} from './x-users';
 export type DatabaseInput={pool:Pool;deployment:Deployment;address?:string;minimumBlock?:bigint;tokenAddress?:string;purpose?:string};
 export class ProjectionError extends Error{constructor(public status:number,public code:string){super(code);}}
-// This on-chain launch was used to test the issuance UI before release.
-const hiddenHookToken='0x337810241af1bb594c0e9c12d30ca392f57b945e';
+// These on-chain launches were used to test the issuance and opening UI.
+const hiddenHookTokens=[
+ '0x337810241af1bb594c0e9c12d30ca392f57b945e',
+ '0xdc023cccf385ed2bbe5cb8e44c7616e9b7c612bc',
+];
 async function forToken(input:DatabaseInput):Promise<DatabaseInput>{
  const custom=customLaunchDeployments(input.deployment);
  const address=input.tokenAddress?.toLowerCase();
  if(!custom.length||!address)return input;
- if(address===hiddenHookToken)throw new ProjectionError(404,'tokenNotFound');
+ if(hiddenHookTokens.includes(address))throw new ProjectionError(404,'tokenNotFound');
  const {rows}=await input.pool.query('SELECT deployment_id FROM stands_tokens WHERE deployment_id=ANY($1::text[]) AND token_address=$2',[custom.map(d=>d.deploymentId),address]);
  const deployment=custom.find(d=>d.deploymentId===rows[0]?.deployment_id);
  return deployment?{...input,deployment}:input;
@@ -52,11 +55,11 @@ function snapshot(input:DatabaseInput):Promise<Store>{
    x.username,x.name AS x_name,x.avatar_url
    FROM stands_tokens t LEFT JOIN stands_token_metadata m ON m.chain_id=$2 AND m.token_address=t.token_address
    LEFT JOIN stands_x_users x ON x.x_user_id=t.target_x_id
-   WHERE t.deployment_id=$1 AND ($3::text IS NULL OR t.token_address=$3) AND ($6::text IS NULL OR t.token_address<>$6)
+   WHERE t.deployment_id=$1 AND ($3::text IS NULL OR t.token_address=$3) AND t.token_address<>ALL($6::text[])
    AND ($4::boolean=false OR t.creator=$5 OR t.recipient_wallet=$5
     OR t.target_x_id=(SELECT x_user_id FROM stands_x_bindings WHERE wallet_address=$5)
     OR EXISTS(SELECT 1 FROM stands_holders h WHERE h.deployment_id=t.deployment_id AND h.token_address=t.token_address AND h.wallet=$5 AND h.amount>0))
-   ORDER BY t.launch_id`,[d,input.deployment.chainId,input.tokenAddress?.toLowerCase()??null,input.purpose==='portfolio',address,isHookLaunchDeployment(input.deployment)?hiddenHookToken:null]);
+   ORDER BY t.launch_id`,[d,input.deployment.chainId,input.tokenAddress?.toLowerCase()??null,input.purpose==='portfolio',address,isHookLaunchDeployment(input.deployment)?hiddenHookTokens:[]]);
   const asOf=Number(state.block_timestamp)*1000;
   const stats=await windows(db,d,rows.map(r=>r.token_address),asOf);
   const tokens:Token[]=[];
