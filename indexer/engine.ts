@@ -6,7 +6,7 @@ import {createRpcPoolTransport} from '../shared/rpc-pool.mjs';
 import {MULTICALL_BATCH} from '../src/config/multicall';
 import {stands} from '../src/lib/contracts';
 import { createHash } from 'node:crypto';
-import { createPublicClient, decodeEventLog, isAddress, parseAbiItem, type Address, type Hex } from 'viem';
+import { createPublicClient, decodeEventLog, formatLog, isAddress, numberToHex, parseAbiItem, type Address, type Hex, type Log } from 'viem';
 import type { Pool, PoolClient } from 'pg';
 import type { Deployment } from '../server/config';
 export const json = (value: unknown) => JSON.stringify(value, (_, item) => typeof item === 'bigint' ? item.toString() : item);
@@ -80,8 +80,9 @@ export async function indexOnce(pool: Pool, d: Deployment, confirmations: number
       readBlock:number=>rpc.getBlock({blockNumber:number}),
       readLogs:async()=>{
       const manager=stands.addresses.manager.toLowerCase();
-      const coreAddresses=custom?d.addresses.filter(address=>address.toLowerCase()!==manager):d.addresses;
-      let rangeLogs=await rpc.getLogs({address:coreAddresses,fromBlock:from,toBlock:end});
+      const scopeManager=projectsLaunches&&d.addresses.some(address=>address.toLowerCase()===manager);
+      const coreAddresses=scopeManager?d.addresses.filter(address=>address.toLowerCase()!==manager):d.addresses;
+      const rangeLogs:Log[]=await rpc.getLogs({address:coreAddresses,fromBlock:from,toBlock:end});
       if(!d.factoryAddress)return rangeLogs;
       const discovered = new Set<string>();
       const poolIds = new Set<string>();
@@ -95,18 +96,24 @@ export async function indexOnce(pool: Pool, d: Deployment, confirmations: number
         if(log.address.toLowerCase()!==d.factoryAddress.toLowerCase())continue;
         try { const event=decodeEventLog({abi:d.abi,data:log.data,topics:log.topics});if(event.eventName==='LaunchCreated')add(event.args as unknown as Record<string,unknown>); }catch{}
       }
-      // The official Manager is shared with other projects. Keep only this Factory's pools,
-      // including pools discovered later in the same batch (first-buy swaps precede LaunchCreated).
-      if (custom) {
+      // Filter at the RPC so unrelated pools cannot exhaust its log limit.
+      // Include new pools in this batch because first-buy swaps precede LaunchCreated.
+      if (scopeManager) {
         const ids=[...poolIds] as Hex[];
         for(let i=0;i<ids.length;i+=100) {
-          const args={id:ids.slice(i,i+100)};
-          rangeLogs.push(...await rpc.getLogs({address:stands.addresses.manager,event:initialize,args,fromBlock:from,toBlock:end}));
-          rangeLogs.push(...await rpc.getLogs({address:stands.addresses.manager,event:swap,args,fromBlock:from,toBlock:end}));
+          const batchIds=ids.slice(i,i+100);
+          const address=stands.addresses.manager;
+          if (custom) {
+            const args={id:batchIds};
+            rangeLogs.push(...await rpc.getLogs({address,event:initialize,args,fromBlock:from,toBlock:end}));
+            rangeLogs.push(...await rpc.getLogs({address,event:swap,args,fromBlock:from,toBlock:end}));
+          } else {
+            const logs=await rpc.request({method:'eth_getLogs',params:[{
+              address,fromBlock:numberToHex(from),toBlock:numberToHex(end),topics:[null,batchIds],
+            }]});
+            rangeLogs.push(...logs.map(log=>formatLog(log)));
+          }
         }
-      } else if (projectsLaunches) {
-        rangeLogs=rangeLogs.filter(log=>log.address.toLowerCase()!==manager
-          || (log.topics[1]!==undefined && poolIds.has(log.topics[1].toLowerCase())));
       }
       const core=new Set(d.addresses.map(a=>a.toLowerCase()));
       const dynamic=[...discovered].filter(a=>!core.has(a)) as Address[];

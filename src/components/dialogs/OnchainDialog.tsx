@@ -67,11 +67,15 @@ export default function OnchainDialog({sheet,close,open,onCreated}:{sheet:Sheet;
       // Show inclusion immediately; metadata and indexer refresh do not delay success.
       const results=await Promise.allSettled([refresh?.(confirmedBlock,targetAddress),metadataTask]);
       const snapshot=results[0].status==='fulfilled'?results[0].value:undefined;
-      if(metadataTask&&snapshot?.tokens.some(token=>token.id===launchId&&!token.onchain?.metadataReady))void refresh?.(confirmedBlock,targetAddress).catch(()=>{});
+      const created=snapshot?.tokens.find(token=>token.id===launchId);
+      if(metadataTask&&created){
+        if(created.onchain?.metadataReady)setMetadataWarning(false);
+        else void refresh?.(confirmedBlock,targetAddress).catch(()=>{});
+      }
     }catch(e){setIssue(contractError(e));}finally{setBusy(false);}
   }
   const title=isCreate?t('确认发行','Review launch'):isEndorse?t('确认站台','Confirm endorsement'):sheet.type==='withdraw'?t('领取手续费','Claim fees'):t('确认交易','Review trade');
-  return <Tray className="onchain-dialog" title={title} onClose={busy&&!hash?()=>{}:close}>{hash?<><h3>{t('链上交易已确认','Transaction confirmed')}</h3><p className="wallet-address">{hash}</p>{metadataWarning&&<p className="field-error">{t('交易已成功，但图片与描述保存失败，草稿已保留。','The transaction succeeded, but metadata could not be saved. Your draft was retained.')}</p>}<button className="primary wide"  onClick={()=>{if(!createdId){close();return;}const created=createdToken??store.tokens.find(token=>token.id===createdId);if(created)onCreated(created);}}>{createdId?(createdToken?t('查看代币','View token'):t('正在同步代币…','Syncing token…')):t('完成','Done')}</button></>:<>
+  return <Tray className="onchain-dialog" title={title} onClose={busy&&!hash?()=>{}:close}>{hash?<><h3>{t('链上交易已确认','Transaction confirmed')}</h3><p className="wallet-address">{hash}</p>{metadataWarning&&<p className="action-note">{t('发行资料已保存到 IPFS。站内同步暂未确认，草稿已保留。','Launch metadata is saved to IPFS. Site sync is pending and your draft is retained.')}</p>}<button className="primary wide"  onClick={()=>{if(!createdId){close();return;}const created=createdToken??store.tokens.find(token=>token.id===createdId);if(created)onCreated(created);}}>{createdId?(createdToken?t('查看代币','View token'):t('正在同步代币…','Syncing token…')):t('完成','Done')}</button></>:<>
     <dl className="facts dialog-facts"><Fact label={t('钱包','Wallet')}>{address}</Fact>
       <Fact label={t('代币','Token')}>{isCreate?sheet.draft.name:token?.name||('tokenId'in sheet?sheet.tokenId:'')}</Fact>
       {isCreate&&<><Fact label={t('买入 / 卖出费','Buy / sell fee')}>{sheet.draft.buyTax}% / {sheet.draft.sellTax}%</Fact><Fact label={t('首买金额','Initial buy')}>{sheet.draft.initialBuyText||'0'} HYPE</Fact><Fact label={t('站台对象 X ID','Endorser X ID')}>{sheet.draft.mode==='self'?'—':sheet.draft.target?.id}</Fact></>}

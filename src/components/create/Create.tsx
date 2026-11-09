@@ -200,7 +200,16 @@ export default function Create({ open }: { open: OpenSheet }) {
       <aside className="create-preview"><section className="panel launch-preview">
         <Artwork kind="brand" color="#eee" image={fields.image}/><h2>{fields.name || t("你的代币", "Your token")}</h2><p className="muted">{"$" + (fields.symbol || "TOKEN")}</p>
         {hookPreview ? hookSummary : <>
-        <dl className="facts"><Fact label={t("网络", "Network")}>Elysium</Fact><Fact label={t("总供应量", "Total supply")}>1,000,000,000</Fact><Fact label={t("首买前 FDV", "Pre-buy FDV")}>{live?"≈60.225574 HYPE":"60 HYPE"}</Fact><Fact label={t("开盘单价", "Opening price")}>0.00000006 HYPE</Fact><Fact label={t("创建费", "Creation fee")}>0 HYPE</Fact><Fact label={t("首买 + 预计 Gas", "Initial buy + est. gas")}>{n(initial + .00012, 5)} HYPE</Fact><Fact label={t("钱包余额", "Wallet balance")}>{wallet ? n(store.balance, 4) + " HYPE" : "—"}</Fact></dl>
+        <dl className="facts">
+          <Fact label={t("网络", "Network")}>Elysium</Fact><Fact label={t("总供应量", "Total supply")}>1,000,000,000</Fact><Fact label={t("首买前 FDV", "Pre-buy FDV")}>{live?"≈60.225574 HYPE":"60 HYPE"}</Fact><Fact label={t("开盘单价", "Opening price")}>0.00000006 HYPE</Fact>
+          <Fact label={t("创建费", "Creation fee")}>0 HYPE</Fact>
+          {live ? <>
+            <Fact label={t("首买支付", "Initial buy payment")}>{n(initial > 0 ? fields.first : 0, 18)} HYPE</Fact>
+            {initial > 0 && <Fact label={t("其中买入费", "Included buy fee")}>{n(bn(fields.first).times(fields.buyTax).div(100), 18)} HYPE</Fact>}
+            <Fact label={t("网络 Gas", "Network gas")}>{t("钱包确认时显示", "Shown in wallet")}</Fact>
+          </> : <Fact label={t("首买 + 预计 Gas", "Initial buy + est. gas")}>{n(initial + .00012, 5)} HYPE</Fact>}
+          <Fact label={t("钱包余额", "Wallet balance")}>{wallet ? n(store.balance, 4) + " HYPE" : "—"}</Fact>
+        </dl>
         <h3>{t("手续费分配", "Fee distribution")}</h3><Distribution mode={fields.mode}/>
         <p className="micro">{t("单边代币流动性 · V4 官方池 · LP 锁定", "Token-only initial liquidity · Official V4 pool · Locked LP")}</p>
         {fields.mode === "invite" && <p className="micro">{t("7 天内确认可获得暂存的 45%；超时全部转入回购，之后确认只获得未来份额。", "Endorse within 7 days to receive the held 45% share. After expiry, past rewards go to buyback; later endorsement earns future fees only.")}</p>}

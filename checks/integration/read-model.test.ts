@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createServer} from 'node:net';
 import pg from 'pg';
-import {encodeEventTopics,encodeAbiParameters,getAbiItem,zeroAddress,type PublicClient,type Abi,type Hash} from 'viem';
+import {encodeEventTopics,encodeAbiParameters,getAbiItem,numberToHex,zeroAddress,type PublicClient,type Abi,type Hash} from 'viem';
 import {schema} from '../../server/db';
 import {indexOnce} from '../../indexer/engine';
 import {revenueState} from '../../indexer/processor';
@@ -57,8 +57,23 @@ test('materialized index is atomic, idempotent, reorg-safe and serves SQL-only p
  event(abis.buyback,'PlatformConfigured',stands.addresses.buyback,{launchId:2n,token:platformToken,poolId:platformPool,configuredAt:1003n},3,6);
  event(abis.manager,'Swap',stands.addresses.manager,{id:hash(777),amount0:-100n,amount1:100n,sqrtPriceX96:1n<<96n},3,7);
  let reads=0,fail=false;
+ const manager=stands.addresses.manager.toLowerCase();
+ const inRange=(from:bigint,to:bigint)=>logs.filter(log=>log.blockNumber>=from&&log.blockNumber<=to&&(!fork||log.blockNumber<2n));
  const rpc={getChainId:async()=>99901,getBlockNumber:async()=>4n,getBlock:async({blockNumber}:{blockNumber:bigint})=>({number:blockNumber,hash:blockHash(Number(blockNumber)),parentHash:blockHash(Number(blockNumber)-1),timestamp:1000n+blockNumber}),
- getLogs:async({address,fromBlock,toBlock}:{address:string[];fromBlock:bigint;toBlock:bigint})=>{if(fail)throw new Error('RPC unavailable');return logs.filter(l=>address.some(a=>a.toLowerCase()===l.address.toLowerCase())&&l.blockNumber>=fromBlock&&l.blockNumber<=toBlock&&(!fork||l.blockNumber<2n));},
+ getLogs:async({address,fromBlock,toBlock}:{address:string[];fromBlock:bigint;toBlock:bigint})=>{
+   if(fail)throw new Error('RPC unavailable');
+   const addresses=address.map(value=>value.toLowerCase());
+   assert.ok(!addresses.includes(manager),'the shared Manager must be filtered on the RPC');
+   return inRange(fromBlock,toBlock).filter(log=>addresses.includes(log.address.toLowerCase()));
+ },
+ request:async({method,params:[filter]}:{method:string;params:[{address:string;fromBlock:Hash;toBlock:Hash;topics:[null,Hash[]]}]})=>{
+   assert.equal(method,'eth_getLogs');
+   assert.equal(filter.address.toLowerCase(),manager);
+   assert.equal(filter.topics[0],null);
+   return inRange(BigInt(filter.fromBlock),BigInt(filter.toBlock))
+     .filter(log=>log.address.toLowerCase()===manager&&filter.topics[1].includes(log.topics[1]))
+     .map(log=>({...log,blockNumber:numberToHex(log.blockNumber),logIndex:numberToHex(log.logIndex)}));
+ },
  readContract:async({functionName,blockNumber,blockTag}:{functionName:string;blockNumber?:bigint;blockTag?:string})=>{assert.equal(blockNumber,undefined,'static metadata must not require pruned historical state');assert.equal(blockTag,'latest');reads++;return {name:'Test',symbol:'TEST',initialLiquidity:1000n,LOWER:-120}[functionName];}} as unknown as PublicClient;
  const d:Deployment={deploymentId:'stands-elysium-universal-v4',chainId:99901,startBlock:'1',rpcUrls:['http://unused.invalid'],addresses:[stands.addresses.factory,stands.addresses.revenue,stands.addresses.manager,stands.addresses.hook,stands.addresses.buyback],factoryAddress:stands.addresses.factory,abi:[...abis.factory,...abis.revenue,...abis.manager,...abis.hook,...abis.token,...abis.buyback]};
  await indexOnce(pool,d,1,100,rpc);
