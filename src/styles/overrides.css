@@ -92,6 +92,13 @@ h1{font-size:28px}
 .opening-cap b{color:var(--ink)}
 .endorsement h2{font-size:17px;margin-bottom:18px}
 .endorsement .section-note{font-size:13px;line-height:1.7;margin:12px 0}
+.awaiting-opening .brand-state{padding:0;gap:8px}
+.awaiting-opening .brand-state-copy h3{font-size:17px;font-weight:650;color:var(--ink)}
+.awaiting-opening>.primary{margin-top:16px}
+.hook-distribution-panel{display:grid;gap:14px}
+.hook-distribution-panel h2,.hook-distribution-panel .distribution,.hook-treasury{margin:0}
+.hook-treasury{font-size:13px}
+.hook-distribution-panel .split-labels{margin-top:9px}
 .endorser-person{display:flex;gap:10px;align-items:center;margin-bottom:14px}
 .endorser-person>svg{width:38px;height:38px}
 .endorser-person>span{display:flex;flex-direction:column;gap:4px;font-size:14px}

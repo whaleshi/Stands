@@ -7,6 +7,7 @@ import { contractError } from '../../lib/contract-errors';
 import { assertHookLaunchDeployment, assertHookLaunchWallet, hookLaunchClient, prepareHookOpening } from '../../lib/custom-launch-client';
 import type { Token } from '../../lib/domain';
 import { isHookInitialBuy, previewHookFirstBuy, previewHookOpening } from '../create/hook-launch-preview';
+import BrandState from '../ui/BrandState';
 
 export function OpenHookTrading({ token, onOpened }: { token: Token; onOpened: () => void }) {
   const { t, error, n } = useI18n();
@@ -64,9 +65,9 @@ export function OpenHookTrading({ token, onOpened }: { token: Token; onOpened: (
     }
   }
 
-  return <section className="panel trade-panel">
-    <h2>{t('待开盘', 'Awaiting opening')}</h2>
-    <p className="section-note">{t('创建钱包开启交易后，即可买卖。', 'Trading starts when the creator opens the pool.')}</p>
+  return <section className="panel trade-panel awaiting-opening">
+    <BrandState compact title={t('待开盘', 'Awaiting opening')}
+      description={t('创建钱包开启交易后，即可买卖。', 'Trading starts when the creator opens the pool.')}/>
     {isCreator && <>
       <label className="amount-label" htmlFor="hook-opening-buy">{t('开盘首买（选填）', 'Initial buy at opening (optional)')}</label>
       <label className="amount-input"><input id="hook-opening-buy" inputMode="decimal" maxLength={40}
