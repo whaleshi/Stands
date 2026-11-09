@@ -15,7 +15,7 @@ import TokenImageUpload from "./TokenImageUpload";
 import FeeSelect from "./FeeSelect";
 import { HookLaunchFields, HookLaunchSummary, type HookSettings } from "./HookLaunchPreview";
 import HookLaunchDialog, { loadPendingHookLaunch } from "./HookLaunchDialog";
-import { hookLaunch } from "../../lib/contracts";
+import { hookLaunch, hookLaunchOpening } from "../../lib/contracts";
 import { runtime } from "../../config/runtime";
 import { hookFeeSplit, isHookInitialBuy, previewHookFirstBuy, previewHookOpening } from "./hook-launch-preview";
 import { bn } from "../../lib/number";
@@ -25,7 +25,7 @@ const blank = { name: "", symbol: "", description: "", image: undefined as strin
 type Fields = typeof blank;
 type HookDraft = Fields & HookSettings;
 type LaunchMode = Fields["mode"] | "hook";
-const hookDefaults: HookDraft = { ...blank, mode: "self", supply: "1000000000", treasury: "", projectShare: "80" };
+const hookDefaults: HookDraft = { ...blank, mode: "self", supply: "1000000000", treasury: "", projectShare: "80", opening: "immediate" };
 const hookDraftKey = "stands:v4-launch-draft";
 function loadHookDraft(): { selected: boolean; draft: HookDraft } {
   try {
@@ -57,6 +57,8 @@ export default function Create({ open }: { open: OpenSheet }) {
   const [hookPreviewSelected, setHookPreview] = useState(() => loadHookDraft().selected || !!loadPendingHookLaunch());
   const hookPreview = hookAvailable && hookPreviewSelected;
   const [hookDraft, setHookDraft] = useState(() => loadHookDraft().draft);
+  const canChooseOpening = !!hookLaunchOpening || import.meta.env.DEV;
+  const manualOpening = hookPreview && canChooseOpening && hookDraft.opening === "manual";
   const [reviewHook, setReviewHook] = useState(() => !!loadPendingHookLaunch());
   const fields = hookPreview ? hookDraft : standardFields;
   const selectedMode = hookPreview ? "hook" : fields.mode;
@@ -111,15 +113,16 @@ export default function Create({ open }: { open: OpenSheet }) {
   const hookIssue = issue === "hookSupply" ? t("请输入发行范围内的正整数总量。", "Enter a positive whole number within the V4 supply limit.")
     : issue === "hookShare" ? t("请输入 0–100 的整数分成比例。", "Enter a whole treasury share from 0 to 100.")
     : issue ? error(issue) : "";
-  const hookSummary = <HookLaunchSummary settings={hookDraft} symbol={fields.symbol}
-    buyFee={fields.buyTax} sellFee={fields.sellTax} firstBuy={fields.first} />;
+  const opening = manualOpening ? "manual" : "immediate";
+  const hookSummary = <HookLaunchSummary settings={{...hookDraft, opening}} symbol={fields.symbol}
+    buyFee={fields.buyTax} sellFee={fields.sellTax} firstBuy={manualOpening ? "0" : fields.first} />;
   function submit(e: FormEvent) {
     e.preventDefault(); setIssue("");
     if (hookPreview && loadPendingHookLaunch()) { setReviewHook(true); return; }
     if (!fields.name.trim() || !/^[A-Z0-9]{1,12}$/.test(fields.symbol)) { setIssue("fields"); return; }
     const identity = fields.mode === "invite" ? target : undefined;
     if (fields.mode === "invite" && !identity) { setIssue("resolveX"); return; }
-    if (!Number.isFinite(Number(fields.first)) || Number(fields.first) < 0) { setIssue("amount"); return; }
+    if (!manualOpening && (!Number.isFinite(Number(fields.first)) || Number(fields.first) < 0)) { setIssue("amount"); return; }
     if (!hookPreview && !consent) { setIssue("consent"); return; }
     const links: Partial<Record<ProjectLinkKind, string>> = {};
     for (const key of ["x", "telegram", "website"] as const) {
@@ -133,7 +136,7 @@ export default function Create({ open }: { open: OpenSheet }) {
       if (!hookFeeSplit(hookDraft.projectShare)) { setIssue("hookShare"); return; }
       const treasury = hookDraft.treasury.trim();
       if (!isAddress(treasury) || treasury === zeroAddress) { setIssue("walletAddress"); return; }
-      const firstBuy = fields.first.trim() || "0";
+      const firstBuy = manualOpening ? "0" : fields.first.trim() || "0";
       if (!isHookInitialBuy(firstBuy)) { setIssue("amount"); return; }
       if (bn(firstBuy).gt(0) && !previewHookFirstBuy(opening, firstBuy, fields.buyTax)) { setIssue("liquidity"); return; }
       setReviewHook(true);
@@ -167,7 +170,7 @@ export default function Create({ open }: { open: OpenSheet }) {
             </button>)}
           </div>
         </fieldset>
-        {hookPreview && <HookLaunchFields settings={hookDraft}
+        {hookPreview && <HookLaunchFields settings={hookDraft} canChooseOpening={canChooseOpening}
           onChange={(field, value) => { setHookDraft(draft => ({ ...draft, [field]: value })); setIssue(""); }} />}
         <div className="form-two"><label>{t("代币名称", "Token name")}<input required maxLength={40} value={fields.name} onChange={e => set("name", e.target.value)} placeholder="Stands.social"/></label>
           <label>{t("代币简称", "Symbol")}<input required maxLength={12} pattern="[A-Za-z0-9]{1,12}" value={fields.symbol} onChange={e => set("symbol", e.target.value.trim().toUpperCase())} placeholder="STAND" autoCapitalize="characters"/></label></div>
@@ -186,10 +189,10 @@ export default function Create({ open }: { open: OpenSheet }) {
         <fieldset><legend>{t("交易费率", "Trading fees")}</legend><div className="form-two fee-fields">
           {(["buyTax", "sellTax"] as const).map(key => <FeeSelect key={key} label={key === "buyTax" ? t("买入费率", "Buy fee") : t("卖出费率", "Sell fee")} value={fields[key]} onChange={value => set(key, value)}/>)}
         </div><small>{t("创建后固定；无额外终端费，普通转账不收税。", "Fixed after launch. No extra terminal fee or transfer tax.")}</small></fieldset>
-        <label><span className="field-caption">{t("创建时首买", "Initial buy")} <span className="optional">{t("选填", "Optional")}</span></span><div className="unit-input"><input type={hookPreview ? "text" : "number"} inputMode="decimal" min="0" step="any" maxLength={hookPreview ? 40 : undefined} value={fields.first} onChange={e => set("first", e.target.value)} placeholder="0"/><span>HYPE</span></div>
+        {!manualOpening && <label><span className="field-caption">{t("创建时首买", "Initial buy")} <span className="optional">{t("选填", "Optional")}</span></span><div className="unit-input"><input type={hookPreview ? "text" : "number"} inputMode="decimal" min="0" step="any" maxLength={hookPreview ? 40 : undefined} value={fields.first} onChange={e => set("first", e.target.value)} placeholder="0"/><span>HYPE</span></div>
           {initialQuote && <small>{t("预计获得 ", "Est. receive ")}{compact(initialQuote.quantity)} {fields.symbol || t("枚", "tokens")} · {t("买入费 ", "Fee ")}{n(initialQuote.fee, 4)} HYPE</small>}
           <small>{hookPreview ? t("首买预计收到按所选买入费率计算。", "Estimated initial output includes the selected buy fee.") : t("仅创建时这笔首买豁免 1% 额度，仍收取买入费。", "Only this initial buy is exempt from the 1% opening cap. Buy fees still apply.")}</small>
-        </label>
+        </label>}
         {!hookPreview && <label className="consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/><span>{t("我确认发行模式、对象和费率创建后不可修改。", "I understand the mode, endorser and fees cannot be changed after launch.")}</span></label>}
         {issue && <p role="alert" className="field-error">{hookIssue}</p>}
         <button className="primary wide" type="submit" disabled={imageBusy || (!hookPreview && lookupBusy)}>{imageBusy ? t("图片处理中…", "Processing image…") : hookPreview ? t("预览发行参数", "Review launch settings") : t("预览并创建", "Review launch")}<ArrowRight size={17}/></button>
@@ -204,7 +207,7 @@ export default function Create({ open }: { open: OpenSheet }) {
         </>}
       </section></aside>
     </div>
-    {hookPreview && reviewHook && <HookLaunchDialog draft={hookDraft} summary={hookSummary}
+    {hookPreview && reviewHook && <HookLaunchDialog draft={{...hookDraft, opening}} summary={hookSummary}
       close={() => setReviewHook(false)} onComplete={() => { setReviewHook(false); setHookDraft(hookDefaults); }}/>}
   </div>;
 }

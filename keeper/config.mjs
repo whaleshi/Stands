@@ -27,10 +27,13 @@ export function loadConfig(path) {
   config.minGasBalance=BigInt(config.minGasBalance??'100000000000000');
   if(config.minGasBalance<0n)throw new Error('Invalid gas reserve');
   if(config.customLaunchFile)config.customLaunch=loadCustomLaunch(resolve(dirname(absolute),config.customLaunchFile),config);
+  if(config.additionalCustomLaunchFiles)config.additionalCustomLaunches=config.additionalCustomLaunchFiles.map(file=>loadCustomLaunch(resolve(dirname(absolute),file),config));
   return config;
 }
-export function loadCustomLaunch(path, deployment) {
+export function loadCustomLaunch(path, deployment, {optional=false}={}) {
   const manifest=JSON.parse(readFileSync(path,'utf8'));
+  if(optional&&manifest===null)return null;
+  if(!manifest)throw new Error('Custom launch manifest is empty');
   if(Number(manifest.chainId)!==Number(deployment.chainId)||!isAddress(manifest.platformToken??'')||manifest.platformToken===zeroAddress) {
     throw new Error('Custom launch manifest has the wrong chain or platform token');
   }

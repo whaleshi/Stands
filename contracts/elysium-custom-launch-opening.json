@@ -1,0 +1,45 @@
+{
+  "chainId": 99901,
+  "genesisHash": "0x14cd46a8e7cfd201c7a79d307c320213f984e7a2b3297cd4e2c4b514538db600",
+  "activationBlock": 3300715,
+  "addresses": {
+    "factory": "0xD4308A1d854DA760C58FcA04f90c959D330BDa41",
+    "buyback": "0xcC9EC51cF89e1aeCD9b07c49e1efF6D18Cc95032",
+    "hook": "0x45Ac6fF595a080055eEb3318bfCe43CCB2af6aec"
+  },
+  "codeHashes": {
+    "factory": "0x39713b7da3b7ae52ac7db3db26e97c8c8f5082d76d13bad03b90ac7ede926d43",
+    "hook": "0x9d28d1b77832dfb7f7c9a68f1fbf6c5bf749b12b9a942348fc84ed2da3949605",
+    "buyback": "0xe2d446138396403c0b37e4deeb3f11570469d63a1e1a167741017d29ae7d58a4"
+  },
+  "platformToken": "0x8e0d1ed72dfa8280b403e7a3db670fd8dd28dea9",
+  "administrator": "0x6c3BDb99021f07272e00767fbA13417d09fc6D5f",
+  "keeperAddress": "0xEdb75Aa49bD3cD5BaBDb003c0E627dAAe6CDb372",
+  "platformWallet": "0x7d89968D7544f3608C74e59Ec3dDe7d37927F87F",
+  "transactions": [
+    {
+      "name": "factory",
+      "hash": "0xf917354c9bff4f33bc2a5939dee6c20251947c28b29d6e73ab27e563c1741ef8",
+      "blockNumber": 3300318,
+      "blockHash": "0xd6e614193688fabe411a3ca9baa372d9ad57e3d86c8beed897bc10676c70fffb"
+    },
+    {
+      "name": "hook",
+      "hash": "0x35e235483526328542f6afcb0b22a4b9115b29382dfcec31bbdb01bc52696fc8",
+      "blockNumber": 3300446,
+      "blockHash": "0xffbfca2ba83e76c9ac67826505b6ba22719581c944fda2a19230e2b1f689bc3a"
+    },
+    {
+      "name": "buyback",
+      "hash": "0x43c055c0399db6a084e181c47ffb9e574578f25d44d7da99cd98ed8af4e5fb62",
+      "blockNumber": 3300567,
+      "blockHash": "0x0814061c662f345af93e0e039a019651de6b86b0cd1223d1b3ebc145ce447a5c"
+    },
+    {
+      "name": "bindModules",
+      "hash": "0x6b6486c23290b212c0678b0ad0c6918f2439135c1ebcd3df09dae90e6ece826d",
+      "blockNumber": 3300715,
+      "blockHash": "0x71eb9c14f32a612a0edda625861f4c75d92564e2c11d6779cd43962898b9145d"
+    }
+  ]
+}

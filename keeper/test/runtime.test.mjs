@@ -117,6 +117,39 @@ test('an unavailable custom budget does not stop a legacy buyback',t=>run(t,asyn
  assert.equal(f.store.activeJob().kind,'autoBuyAndBurn');
  assert.equal(f.store.cooling('plan:customBuyAndBurn',1000000),true);
 }));
+test('each custom vault gets its own plans and cooldowns under one Keeper nonce',t=>run(t,async f=>{
+ const {adapter:a,store,runtime}=f;
+ const next=wallet(22);
+ a.customLaunch={activationBlock:1,addresses:{factory:wallet(11)}};
+ a.customReleases=[a.customLaunch,{activationBlock:2,addresses:{factory:next}}];
+ a.auto.config.enabled=false;
+ a.getCustomAutoState=async(block,factory)=>{
+   if(factory)assert.ok(block>=2);
+   return {platformCreatedAt:100,lastAutoAt:0,availableBudget:E,config:config()};
+ };
+ a.quoteCustomAuto=async(amount,_,factory)=>({amountOut:amount*(factory?30n:20n),impactBps:25n});
+ a.getCustomLaunchCount=async()=>1n;
+ a.getCustomProject=async(_,__,factory)=>({amount:E/10n,treasury:factory?wallet(5):wallet(3)});
+ a.addBlock(204);
+ const block=a.blocks[2];
+ assert.notEqual((await runtime.chooseAuto(block,'customBuyAndBurn')).id,(await runtime.chooseAuto(block,'customBuyAndBurn',next)).id);
+ assert.notEqual((await runtime.chooseCustomProject(block)).id,(await runtime.chooseCustomProject(block,next)).id);
+ store.deferTask('custom-flush:1','old treasury refused payout',1000000);
+ const kinds=[];
+ for(let nonce=0;nonce<3;nonce++) {
+   await runtime.runOnce();
+   const job=store.activeJob();
+   assert.equal(job.nonce,nonce);
+   kinds.push([job.kind,job.plan.customFactory]);
+   if(nonce===1)assert.equal(job.plan.quotedOut,30n*E);
+   if(nonce===2)assert.equal(job.plan.treasury,wallet(5));
+   a.confirm(job);
+   assert.equal((await runtime.runOnce()).state,'confirmed');
+ }
+ assert.deepEqual(kinds,[['customBuyAndBurn',undefined],['customBuyAndBurn',next],['customProjectFlush',next]]);
+ assert.equal(store.get('expectedNonce'),3);
+ assert.equal(store.cooling('custom-flush:1',1000000),true);
+}));
 test('an active transaction is reconciled even while indexing is catching up',t=>run(t,async f=>{
  await f.runtime.runOnce();const job=f.store.activeJob();f.adapter.confirm(job);f.runtime.maxScan=1;
  assert.equal((await f.runtime.runOnce()).state,'confirmed');assert.equal(f.store.get('cursor'),2);

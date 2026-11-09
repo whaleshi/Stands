@@ -1,6 +1,6 @@
 import type {Pool,PoolClient} from 'pg';
 import {formatEther} from 'viem';
-import {customLaunchDeployment,isHookLaunchDeployment,type Deployment} from './config';
+import {customLaunchDeployments,isHookLaunchDeployment,type Deployment} from './config';
 import type {Store,Token,Withdrawal} from '../src/lib/domain';
 import type {PoolMarket} from '../src/lib/token-market';
 import type {TokenChart,TokenTrades} from '../src/lib/token-api-types';
@@ -10,12 +10,13 @@ export class ProjectionError extends Error{constructor(public status:number,publ
 // This on-chain launch was used to test the issuance UI before release.
 const hiddenHookToken='0x337810241af1bb594c0e9c12d30ca392f57b945e';
 async function forToken(input:DatabaseInput):Promise<DatabaseInput>{
- const custom=customLaunchDeployment(input.deployment);
+ const custom=customLaunchDeployments(input.deployment);
  const address=input.tokenAddress?.toLowerCase();
- if(!custom||!address)return input;
+ if(!custom.length||!address)return input;
  if(address===hiddenHookToken)throw new ProjectionError(404,'tokenNotFound');
- const {rowCount}=await input.pool.query('SELECT 1 FROM stands_tokens WHERE deployment_id=$1 AND token_address=$2',[custom.deploymentId,address]);
- return rowCount?{...input,deployment:custom}:input;
+ const {rows}=await input.pool.query('SELECT deployment_id FROM stands_tokens WHERE deployment_id=ANY($1::text[]) AND token_address=$2',[custom.map(d=>d.deploymentId),address]);
+ const deployment=custom.find(d=>d.deploymentId===rows[0]?.deployment_id);
+ return deployment?{...input,deployment}:input;
 }
 async function read<T>(input:DatabaseInput,fn:(db:PoolClient,state:{block_number:string;block_timestamp:string},resolved:DatabaseInput)=>Promise<T>){
  const db=await input.pool.connect();
@@ -88,16 +89,18 @@ function snapshot(input:DatabaseInput):Promise<Store>{
 export function createDatabaseProjection(){return {
  snapshot:async(input:DatabaseInput):Promise<Store>=>{
   if(input.tokenAddress)return snapshot(await forToken(input));
-  const custom=customLaunchDeployment(input.deployment);
-  if(!custom||input.purpose!=='list')return snapshot(input);
-  const [core,hook]=await Promise.all([
+  const custom=customLaunchDeployments(input.deployment);
+  if(!custom.length||input.purpose!=='list')return snapshot(input);
+  const [core,...hooks]=await Promise.all([
    snapshot(input),
-   snapshot({...input,deployment:custom}).catch(error=>{
+   ...custom.map(deployment=>snapshot({...input,deployment}).catch(error=>{
     if(error instanceof ProjectionError&&error.code==='indexerCatchingUp')return;
     throw error;
-   }),
+   })),
   ]);
-  return hook?{...core,revision:Math.max(core.revision,hook.revision),tokens:[...core.tokens,...hook.tokens]}:core;
+  return hooks.reduce<Store>((store,hook)=>hook?{
+   ...store,revision:Math.max(store.revision,hook.revision),tokens:[...store.tokens,...hook.tokens],
+  }:store,core);
  },
  chart:async(input:DatabaseInput):Promise<TokenChart>=>read(await forToken(input),async(db,state,resolved)=>{
   const row=await tokenRow(db,resolved),market=row.data.onchain?.market;

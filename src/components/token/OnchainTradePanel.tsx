@@ -1,5 +1,6 @@
 import { bn, formatCompactNumber } from '../../lib/number';
 import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { parseEther, type Address } from 'viem';
 import { useProduct } from '../../hooks/useProduct';
 import { useI18n } from '../../hooks/useI18n';
@@ -8,7 +9,22 @@ import type { Token } from '../../lib/domain';
 import type { OpenSheet } from '../../types/actions';
 import {hypePerToken} from '../../lib/token-market';
 import { contractError } from '../../lib/contract-errors';
+import { hookLaunchClient, readHookTradingOpenedAt } from '../../lib/custom-launch-client';
+import { OpenHookTrading } from './OpenHookTrading';
 export default function OnchainTradePanel({token,open}:{token:Token;open:OpenSheet}) {
+  const opening = useQuery({
+    queryKey: ['hook-trading-opened', token.address, token.onchain?.launchId],
+    queryFn: () => readHookTradingOpenedAt(hookLaunchClient, BigInt(token.onchain!.launchId)),
+    enabled: token.hookLaunch?.tradingOpenedAt === 0 && !!token.onchain,
+    refetchInterval: query => query.state.data ? false : 5000,
+  });
+  if (token.hookLaunch?.tradingOpenedAt === 0 && !opening.data) {
+    return <OpenHookTrading token={token} onOpened={() => void opening.refetch()}/>;
+  }
+  return <ActiveTradePanel token={token} open={open}/>;
+}
+
+function ActiveTradePanel({token,open}:{token:Token;open:OpenSheet}) {
   const {address,wallet,connect,online,wrongChain,store,balanceExact,balanceReady}=useProduct(),{t,n,error}=useI18n();
   const [buy,setBuy]=useState(true),[amount,setAmount]=useState(''),[slippage,setSlippage]=useState('1'),[quote,setQuote]=useState<StandsQuote>(),[busy,setBusy]=useState(false),[issue,setIssue]=useState('');
   useEffect(()=>{
@@ -16,7 +32,7 @@ export default function OnchainTradePanel({token,open}:{token:Token;open:OpenShe
     if(!wallet||!amount)return;
     const timer=setTimeout(async()=>{
       setBusy(true);
-      try {const q=await quoteStands(standsClient,address as Address,BigInt(token.onchain!.launchId),buy,parseEther(amount),undefined,!!token.hookLaunch);if(!stale)setQuote(q);}
+      try {const q=await quoteStands(standsClient,address as Address,BigInt(token.onchain!.launchId),buy,parseEther(amount),undefined,token.hookLaunch);if(q.key.currency1.toLowerCase()!==token.address.toLowerCase())throw new Error('contractCodeMismatch');if(!stale)setQuote(q);}
       catch(e){if(!stale)setIssue(contractError(e));}finally{if(!stale)setBusy(false);}
     },500);
     return()=>{stale=true;clearTimeout(timer)};

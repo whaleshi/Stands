@@ -14,10 +14,13 @@ const customTargetAbi=parseAbi([
 ]);
 /** Only fee realization, fixed-payee flush, expiry and automatic buy-and-burn can be signed. */
 export class ViemKeeperAdapter {
-  constructor({rpcUrl,addresses,customLaunch=null,account=null,network='local',chainId,rpcUrls,broadcastRpcUrls,minIntervalMs=250,cooldownMs=30000}) {
+  constructor({rpcUrl,addresses,customLaunch=null,additionalCustomLaunches=[],account=null,network='local',chainId,rpcUrls,broadcastRpcUrls,minIntervalMs=250,cooldownMs=30000}) {
     this.policy=networkPolicy({network,chainId});
     const urls=splitRpcUrls(rpcUrls?.length?rpcUrls:network==='elysium'?[rpcUrl,...ELYSIUM_RPC_URLS]:[rpcUrl]);
     for(const url of urls)assertRpcUrl(url,network);this.addresses=addresses;this.account=account;this.customLaunch=customLaunch;
+    this.customReleases=[customLaunch,...additionalCustomLaunches].filter(Boolean);
+    const customAddresses=this.customReleases.flatMap(release=>Object.values(release.addresses).map(address=>address.toLowerCase()));
+    if(new Set(customAddresses).size!==customAddresses.length)throw new Error('Custom launch releases reuse a contract address');
     this.chain=network==='local'?foundry:defineChain({id:this.policy.chainId,name:'Elysium',nativeCurrency:{name:'HYPE',symbol:'HYPE',decimals:18},rpcUrls:{default:{http:[rpcUrl]}}});
     const transport=createRpcPoolTransport(urls,{chainId:this.policy.chainId,genesisHash:this.policy.genesisHash,minIntervalMs,cooldownMs,
       onSwitch:event=>console.warn(JSON.stringify({service:'keeper',rpc:event}))});
@@ -32,9 +35,16 @@ export class ViemKeeperAdapter {
     if(await client.getChainId()!==this.policy.chainId)throw new Error('RPC chain does not match the configured network');
     if(this.policy.genesisHash){const genesis=await client.getBlock({blockNumber:0n});if(genesis.hash!==this.policy.genesisHash)throw new Error('Elysium genesis does not match the pinned network');}
   }
+  customRelease(factory) {
+    if(factory===undefined)return this.customLaunch;
+    const release=this.customReleases.find(item=>equal(item.addresses.factory,factory));
+    if(!release)throw new Error('Unknown custom launch factory');
+    return release;
+  }
   async assertCustomDeployment() {
-    const custom=this.customLaunch;
-    if(!custom)return;
+    for(const release of this.customReleases)await this.assertCustomRelease(release);
+  }
+  async assertCustomRelease(custom) {
     for(const role of ['factory','hook','buyback']) {
       const bytecode=await this.public.getBytecode({address:custom.addresses[role]});
       if(!bytecode||!equal(keccak256(bytecode),custom.codeHashes[role]))throw new Error('Custom launch runtime differs from manifest: '+role);
@@ -81,8 +91,9 @@ export class ViemKeeperAdapter {
     this.platformToken=platform[0];
     return {config:{...tuple[0],revision:tuple[1]},budget,availableBudget,receivable,lastAutoAt:Number(lastAutoAt),platformConfiguredAt:Number(configuredAt),platformReady:configuredAt>0n&&!equal(platform[0],zeroAddress)&&platform[1]>0n,platformCreatedAt:Number(platform[2]),platformToken:platform[0],platformLaunchId:platform[1],poolId:platform[3]};
   }
-  async getCustomAutoState(number) {
-    const {buyback,hook}=this.customLaunch.addresses;
+  async getCustomAutoState(number,customFactory) {
+    const release=this.customRelease(customFactory);
+    const {buyback,hook}=release.addresses;
     const read=(functionName,abi=buybackAbi)=>this.public.readContract({address:buyback,abi,functionName,...blockArg(number)});
     const [tuple,budget,lastAutoAt,platformCreatedAt,solvent]=await Promise.all([
       read('getAutoConfig'),read('budget'),read('lastAutoAt'),read('platformCreatedAt',customTargetAbi),
@@ -90,13 +101,13 @@ export class ViemKeeperAdapter {
     ]);
     if(!solvent)throw new Error('Custom launch fees are not backed by PoolManager claims');
     return {config:{...tuple[0],revision:tuple[1]},budget,availableBudget:budget,lastAutoAt,platformCreatedAt,
-      platformReady:platformCreatedAt>0n,platformToken:this.customLaunch.platformToken};
+      platformReady:platformCreatedAt>0n,platformToken:release.platformToken};
   }
-  getCustomLaunchCount(number) {
-    return this.public.readContract({address:this.customLaunch.addresses.factory,abi:customFactoryAbi,functionName:'launchCount',...blockArg(number)});
+  getCustomLaunchCount(number,customFactory) {
+    return this.public.readContract({address:this.customRelease(customFactory).addresses.factory,abi:customFactoryAbi,functionName:'launchCount',...blockArg(number)});
   }
-  async getCustomProject(id,number) {
-    const {factory,hook}=this.customLaunch.addresses;
+  async getCustomProject(id,number,customFactory) {
+    const {factory,hook}=this.customRelease(customFactory).addresses;
     const args=[id], at=blockArg(number);
     const amount=await this.public.readContract({address:hook,abi:customHookAbi,functionName:'projectDue',args,...at});
     if(amount===0n)return {amount};
@@ -173,8 +184,8 @@ export class ViemKeeperAdapter {
     if (count !== 4n && count !== 5n) throw new Error('Unsupported Revenue buyback source count');
     return Number(count);
   }
-  quoteCustomAuto(amount,number) {
-    return this.quoteAuto(amount,number,this.customLaunch.addresses.buyback);
+  quoteCustomAuto(amount,number,customFactory) {
+    return this.quoteAuto(amount,number,this.customRelease(customFactory).addresses.buyback);
   }
   async quoteAuto(amount,number,address=this.addresses.buyback) {
     try {
@@ -191,20 +202,23 @@ export class ViemKeeperAdapter {
     if(plan.kind==='settle')return {to:this.addresses.revenue,data:encodeFunctionData({abi:revenueAbi,functionName:'settleExpired',args:[BigInt(plan.launchId)]}),value:0n,kind:plan.kind};
     if(plan.kind==='flushPlatform')return {to:this.addresses.revenue,data:encodeFunctionData({abi:revenueAbi,functionName:'flushPlatform',args:[getAddress(plan.wallet)]}),value:0n,kind:plan.kind};
     if(plan.kind==='realizeFees')return {to:this.addresses.revenue,data:encodeFunctionData({abi:revenueAbi,functionName:'realize'}),value:0n,kind:plan.kind};
-    if(plan.kind==='customProjectFlush'&&this.customLaunch)return {to:this.customLaunch.addresses.hook,data:encodeFunctionData({abi:customHookAbi,functionName:'collectProjectFees',args:[BigInt(plan.launchId)]}),value:0n,kind:plan.kind};
-    const autoTarget=this.autoTarget(plan.kind);
-    if(autoTarget)return {to:autoTarget,data:encodeFunctionData({abi:buybackAbi,functionName:'executeAuto',args:[plan.id,plan.amount,plan.quotedOut,BigInt(plan.revision),BigInt(plan.deadline)]}),value:0n,kind:plan.kind};
+    if(plan.kind==='customProjectFlush') {
+      const hook=this.customRelease(plan.customFactory)?.addresses.hook;
+      if(hook)return {to:hook,data:encodeFunctionData({abi:customHookAbi,functionName:'collectProjectFees',args:[BigInt(plan.launchId)]}),value:0n,kind:plan.kind,customFactory:plan.customFactory};
+    }
+    const autoTarget=this.autoTarget(plan.kind,plan.customFactory);
+    if(autoTarget)return {to:autoTarget,data:encodeFunctionData({abi:buybackAbi,functionName:'executeAuto',args:[plan.id,plan.amount,plan.quotedOut,BigInt(plan.revision),BigInt(plan.deadline)]}),value:0n,kind:plan.kind,customFactory:plan.customFactory};
     throw new Error('Unsupported keeper operation');
   }
-  autoTarget(kind) {
+  autoTarget(kind,customFactory) {
     if(kind==='autoBuyAndBurn')return this.addresses.buyback;
-    if(kind==='customBuyAndBurn')return this.customLaunch?.addresses.buyback;
+    if(kind==='customBuyAndBurn')return this.customRelease(customFactory)?.addresses.buyback;
   }
   async #validateCall(call) {
     if(!this.account||!this.wallet)throw new Error('Keeper keystore is required for execution');
     await this.assertNetwork();
-    const autoTarget=this.autoTarget(call.kind), customProject=call.kind==='customProjectFlush';
-    const target=['settle','flushPlatform','realizeFees'].includes(call.kind)?this.addresses.revenue:customProject?this.customLaunch?.addresses.hook:autoTarget;
+    const autoTarget=this.autoTarget(call.kind,call.customFactory), customProject=call.kind==='customProjectFlush';
+    const target=['settle','flushPlatform','realizeFees'].includes(call.kind)?this.addresses.revenue:customProject?this.customRelease(call.customFactory)?.addresses.hook:autoTarget;
     if(!target||!equal(call.to,target)||call.value!==0n)throw new Error('Keeper cannot execute this target or value');
     const functionName=call.kind==='settle'?'settleExpired':call.kind==='flushPlatform'?'flushPlatform':call.kind==='realizeFees'?'realize':customProject?'collectProjectFees':'executeAuto';
     const abi=autoTarget?buybackAbi:customProject?customHookAbi:revenueAbi;
@@ -239,8 +253,9 @@ export class ViemKeeperAdapter {
   }
   async verifyReceipt(plan,receipt) {
     if(plan.kind==='customProjectFlush') {
+      const hook=this.customRelease(plan.customFactory)?.addresses.hook;
       const events=receipt.logs.flatMap(log=>{
-        if(!equal(log.address,this.customLaunch?.addresses.hook))return [];
+        if(!equal(log.address,hook))return [];
         try{return [decodeEventLog({abi:customHookAbi,data:log.data,topics:log.topics,strict:true})];}catch{return [];}
       });
       return events.filter(e=>e.eventName==='ProjectPaid'&&e.args.launchId===BigInt(plan.launchId)&&equal(e.args.treasury,plan.treasury)).length===1;
@@ -270,9 +285,9 @@ export class ViemKeeperAdapter {
       const state=await this.getLaunch(plan.launchId,Number(receipt.blockNumber));
       return Boolean(state&&(state.expiredSettled||state.endorsed));
     }
-    const target=this.autoTarget(plan.kind);
+    const target=this.autoTarget(plan.kind,plan.customFactory);
     if(!target)return false;
-    const token=plan.kind==='customBuyAndBurn'?this.customLaunch.platformToken:(await this.getAutoState(Number(receipt.blockNumber))).platformToken;
+    const token=plan.kind==='customBuyAndBurn'?this.customRelease(plan.customFactory).platformToken:(await this.getAutoState(Number(receipt.blockNumber))).platformToken;
     const events=receipt.logs.flatMap(log=>{
       if(!equal(log.address,target))return [];
       try{const d=decodeEventLog({abi:buybackAbi,data:log.data,topics:log.topics,strict:true});return d.eventName==='BuybackBurned'?[d.args]:[];}catch{return [];}

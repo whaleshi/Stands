@@ -50,7 +50,7 @@ export default function OnchainDialog({sheet,close,open,onCreated}:{sheet:Sheet;
         }catch{setMetadataWarning(true);}})();
       }else if(sheet.type==='onchain-trade'){
         if(!token?.onchain)throw new Error('tokenNotFound');
-        const receipt=await swapStands(standsClient,walletClient,BigInt(token.onchain.launchId),sheet.quote.buy,sheet.quote.amount,sheet.minimumOut,sheet.quote.deadline,!!token.hookLaunch);
+        const receipt=await swapStands(standsClient,walletClient,BigInt(token.onchain.launchId),sheet.quote.buy,sheet.quote.amount,sheet.minimumOut,sheet.quote.deadline,token.hookLaunch,token.address);
         setHash(receipt.transactionHash);confirmedBlock=receipt.blockNumber;
       }else if(sheet.type==='claim'){
         if(!consent)throw new Error('consent');

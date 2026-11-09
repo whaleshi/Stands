@@ -21,7 +21,7 @@ export type Ledger = {
   buyback: number; expired: number; creatorWithdrawn: number; recipientWithdrawn: number;
 };
 export type Trade = { id: string; wallet: string; side: "buy" | "sell"; hype: number; quantity: number; fee: number; at: number };
-export type HookLaunchInfo = { supply: string; treasury: string; projectBps: number; projectFees: number; projectPaid: number };
+export type HookLaunchInfo = { supply: string; treasury: string; projectBps: number; projectFees: number; projectPaid: number; tradingOpenedAt?: number };
 export type Token = {
   hookLaunch?: HookLaunchInfo;
   onchain?: { platformToken?:boolean; platformConfiguredAt?:number; market?:PoolMarket; holderCount?:number; walletBalance?:string; launchId: string; claimable?: string; blockNumber: string; metadataReady: boolean; historyReady?: boolean; holders?: {address:string;amount:number;creator:boolean}[]; totalFees?: number; poolTokens?:number; burned?:number };

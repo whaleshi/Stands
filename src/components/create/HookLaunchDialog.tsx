@@ -4,6 +4,7 @@ import { getAddress, isAddress, isHash, parseEther } from 'viem';
 import { useWalletClient } from 'wagmi';
 import { runtime } from '../../config/runtime';
 import { useI18n } from '../../hooks/useI18n';
+import { hookLaunchOpening } from '../../lib/contracts';
 import { useProduct } from '../../hooks/useProduct';
 import { ApiError, api } from '../../lib/api';
 import { contractError } from '../../lib/contract-errors';
@@ -27,7 +28,8 @@ const explorer = (runtime.explorerUrl || 'https://elyscan.fun').replace(/\/+$/, 
 export function loadPendingHookLaunch(): PendingHookLaunch | null {
   try {
     const pending = JSON.parse(sessionStorage.getItem(pendingKey) || 'null');
-    return isHash(pending?.hash ?? '') && isAddress(pending?.creator ?? '') ? pending : null;
+    return isHash(pending?.hash ?? '') && isAddress(pending?.creator ?? '') &&
+      (pending.factory === undefined || isAddress(pending.factory)) ? pending : null;
   } catch { return null; }
 }
 
@@ -54,6 +56,8 @@ export default function HookLaunchDialog({ draft, summary, close, onComplete }: 
   const inFlight = useRef(false);
   const pinnedMetadata = useRef<string>(undefined);
   const creator = isAddress(address) ? getAddress(address) : undefined;
+  const manual = draft.opening === 'manual';
+  const unavailable = manual && !hookLaunchOpening;
   const access = useQuery({
     queryKey: ['hook-launch-access', creator],
     queryFn: () => canCreateHookLaunch(hookLaunchClient, creator!),
@@ -63,7 +67,7 @@ export default function HookLaunchDialog({ draft, summary, close, onComplete }: 
   });
 
   async function submit() {
-    if (inFlight.current || result) return;
+    if (inFlight.current || result || (unavailable && !pending)) return;
     if (!pending && (!creator || wrongChain || !wallet)) { connect(); return; }
     setIssue('');
     inFlight.current = true;
@@ -75,7 +79,7 @@ export default function HookLaunchDialog({ draft, summary, close, onComplete }: 
         await assertHookLaunchWallet(wallet, creator);
         await assertHookLaunchDeployment(hookLaunchClient);
         if (!await canCreateHookLaunch(hookLaunchClient, creator)) throw new Error('hookAccess');
-        const first = draft.first.trim() || '0';
+        const first = manual ? '0' : draft.first.trim() || '0';
         const value = parseEther(first);
         const opening = previewHookOpening(draft.supply);
         const quote = opening && previewHookFirstBuy(opening, first, draft.buyTax);
@@ -93,12 +97,15 @@ export default function HookLaunchDialog({ draft, summary, close, onComplete }: 
             wholeSupply: BigInt(draft.supply), treasury: getAddress(draft.treasury.trim()),
             buyBps: draft.buyTax * 100, sellBps: draft.sellTax * 100, projectBps: Number(draft.projectShare) * 100,
           },
-          value, minimumOut: quote ? parseEther(quote.minimum.toFixed()) : 0n,
+          value, minimumOut: quote ? parseEther(quote.minimum.toFixed()) : 0n, manual,
         });
         await assertHookLaunchWallet(wallet, creator);
         setStage('wallet');
-        const hash = await wallet.writeContract({ ...request, account: wallet.account!, chain: wallet.chain });
-        transaction = { hash, creator };
+        const signer = { account: wallet.account!, chain: wallet.chain };
+        const hash = request.functionName === 'createPending'
+          ? await wallet.writeContract({ ...request, ...signer })
+          : await wallet.writeContract({ ...request, ...signer });
+        transaction = { hash, creator, factory: request.address };
         setPending(transaction);
         try { sessionStorage.setItem(pendingKey, JSON.stringify(transaction)); } catch { /* The current dialog still tracks the hash. */ }
       }
@@ -140,6 +147,7 @@ export default function HookLaunchDialog({ draft, summary, close, onComplete }: 
         <a className="wallet-address" href={explorer + '/address/' + result.token} target="_blank" rel="noreferrer">{result.token}</a>
         <p className="action-note">{t('V4 池 ID', 'V4 pool ID')}</p>
         <code className="wallet-address">{result.poolId}</code>
+        <a className="secondary wide" href={'/token/' + result.token} onClick={finish}>{t('查看代币', 'View token')}</a>
       </>}
       <p className="action-note">{t('交易哈希', 'Transaction hash')}</p>
       {txLink(result.hash)}
@@ -156,7 +164,8 @@ export default function HookLaunchDialog({ draft, summary, close, onComplete }: 
       {creator && <p className="wallet-address">{creator}</p>}
       {access.data === false && !wrongChain && <p className="field-error" role="alert">{t('当前钱包暂不可发行。请确认钱包已加入白名单，且发行未暂停。', 'This wallet cannot launch. Check its allowlist access and whether launches are paused.')}</p>}
       {issueText && <p className="field-error" role="alert">{issueText}</p>}
-      <button type="button" className="primary wide" disabled={!live || !!stage || (access.data === false && !wrongChain)}
+      {unavailable && <p className="action-note">{t('手动开盘需要连接新版发行合约。', 'Manual opening requires the new launch contract.')}</p>}
+      <button type="button" className="primary wide" disabled={unavailable || !live || !!stage || (access.data === false && !wrongChain)}
         onClick={() => void submit()}>
         {stage === 'preparing' ? t('准备发行交易…', 'Preparing launch…')
           : stage === 'wallet' ? t('请在钱包中确认…', 'Confirm in your wallet…')

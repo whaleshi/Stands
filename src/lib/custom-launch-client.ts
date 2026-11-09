@@ -2,25 +2,30 @@ import {
   getAddress, isAddressEqual, keccak256, parseAbi, parseEventLogs, type Address,
   type Hash, type PublicClient, type WalletClient,
 } from 'viem';
-import deployment from '../../contracts/elysium-custom-launch.json';
 import existingDeployment from '../../contracts/elysium.json';
 import { runtime } from '../config/runtime';
+import { hookLaunch, hookLaunchOpening } from './contracts';
 import { isIpfsCid } from './ipfs';
 import { createStandsClient, verifyStandsChain } from './stands-client';
 
 export const hookLaunchRpc = existingDeployment.rpcUrl;
 export const hookLaunchClient = createStandsClient([...new Set([hookLaunchRpc, ...runtime.rpcUrls])]);
+const deployment = hookLaunchOpening ?? hookLaunch;
 const factory = getAddress(deployment.addresses.factory);
 const abi = parseAbi([
   'struct LaunchConfig { string name; string symbol; string metadataURI; uint256 wholeSupply; address treasury; uint16 buyBps; uint16 sellBps; uint16 projectBps; }',
   'function canCreate(address creator) view returns (bool)',
   'function create(LaunchConfig config, uint128 minimumOut, uint256 deadline) payable returns (uint256 id, address token)',
+  'function createPending(LaunchConfig config, uint256 deadline) returns (uint256 id, address token)',
+  'function tradingOpenedAt(uint256 id) view returns (uint64)',
+  'function launchIdOfToken(address token) view returns (uint256)',
+  'function openTrading(uint256 id, uint128 minimumOut, uint256 deadline) payable',
   'event LaunchCreated(uint256 indexed launchId, address indexed token, address indexed creator, address vault, address treasury, bytes32 poolId, uint256 supply, uint16 buyBps, uint16 sellBps, uint16 projectBps, int24 upperTick, string metadataURI)',
   'error Unauthorized()',
   'error InvalidLaunch()',
 ]);
 
-export type PendingHookLaunch = { hash: Hash; creator: Address };
+export type PendingHookLaunch = { hash: Hash; creator: Address; factory?: Address };
 
 export function canCreateHookLaunch(client: PublicClient, creator: Address) {
   return client.readContract({ address: factory, abi, functionName: 'canCreate', args: [creator] });
@@ -48,7 +53,7 @@ export async function assertHookLaunchWallet(wallet: WalletClient, creator: Addr
 }
 
 export async function prepareHookLaunch(client: PublicClient, creator: Address, {
-  config, value, minimumOut,
+  config, value, minimumOut, manual,
 }: {
   config: {
     name: string;
@@ -62,13 +67,39 @@ export async function prepareHookLaunch(client: PublicClient, creator: Address, 
   };
   value: bigint;
   minimumOut: bigint;
+  manual: boolean;
 }) {
   if (!config.metadataURI.startsWith('ipfs://') || !isIpfsCid(config.metadataURI.slice(7))) {
     throw new Error('invalidMetadataURI');
   }
   const { timestamp } = await client.getBlock({ blockTag: 'latest' });
+  if (manual) {
+    if (!hookLaunchOpening) throw new Error('manualOpeningUnavailable');
+    return client.simulateContract({
+      address: factory, abi, functionName: 'createPending', args: [config, timestamp + 300n], account: creator,
+    });
+  }
   return client.simulateContract({
     address: factory, abi, functionName: 'create', args: [config, minimumOut, timestamp + 300n], value, account: creator,
+  });
+}
+
+export function readHookTradingOpenedAt(client: PublicClient, id: bigint) {
+  if (!hookLaunchOpening) throw new Error('manualOpeningUnavailable');
+  return client.readContract({ address: hookLaunchOpening.addresses.factory, abi, functionName: 'tradingOpenedAt', args: [id] });
+}
+
+export async function prepareHookOpening(client: PublicClient, creator: Address, token: Address, id: bigint, value: bigint, minimumOut: bigint) {
+  if (!hookLaunchOpening) throw new Error('manualOpeningUnavailable');
+  const address = hookLaunchOpening.addresses.factory;
+  const [{ timestamp }, registeredId] = await Promise.all([
+    client.getBlock({ blockTag: 'latest' }),
+    client.readContract({ address, abi, functionName: 'launchIdOfToken', args: [token] }),
+  ]);
+  if (id === 0n || id !== registeredId) throw new Error('contractCodeMismatch');
+  return client.simulateContract({
+    address, abi, functionName: 'openTrading',
+    args: [id, minimumOut, timestamp + 300n], value, account: creator,
   });
 }
 
@@ -80,7 +111,7 @@ export async function confirmHookLaunch(client: PublicClient, pending: PendingHo
   if (receipt.status !== 'success') return { state: 'failed', hash } as const;
   const [event] = parseEventLogs({
     abi, eventName: 'LaunchCreated',
-    logs: receipt.logs.filter(log => isAddressEqual(log.address, factory)),
+    logs: receipt.logs.filter(log => isAddressEqual(log.address, pending.factory ?? hookLaunch.addresses.factory)),
   }).filter(log => isAddressEqual(log.args.creator, pending.creator));
   if (!event) return { state: 'missing', hash } as const;
   return { state: 'confirmed', hash, token: event.args.token, poolId: event.args.poolId } as const;

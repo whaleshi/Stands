@@ -14,6 +14,7 @@ import ronspadAdapter from '../../contracts/abi/StandsRonspadAdapter.json';
 import kleosAdapter from '../../contracts/abi/StandsKleosAdapter.json';
 import ascendAdapter from '../../contracts/abi/StandsAscendAdapter.json';
 import hookLaunchDeployment from '../../contracts/elysium-custom-launch.json';
+import openingDeployment from '../../contracts/elysium-custom-launch-opening.json';
 import hookLaunchFactory from '../../contracts/abi/CustomLaunchFactory.json';
 import hookLaunchHook from '../../contracts/abi/CustomLaunchHook.json';
 import hookLaunchVault from '../../contracts/abi/CustomLaunchLP.json';
@@ -22,7 +23,9 @@ export const hookLaunch = {
   genesisHash: hookLaunchDeployment.genesisHash as Hex,
   activationBlock: hookLaunchDeployment.activationBlock,
   addresses: hookLaunchDeployment.addresses as Record<keyof typeof hookLaunchDeployment.addresses, Address>,
+  codeHashes: hookLaunchDeployment.codeHashes,
 };
+export const hookLaunchOpening = openingDeployment as typeof hookLaunch | null;
 export const stands = {
   chainId: deployment.chainId,
   genesisHash: deployment.genesisHash,

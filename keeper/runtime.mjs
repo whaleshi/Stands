@@ -18,7 +18,8 @@ export const rpcErrorDetail=error=>{
 export class SafetyHalt extends Error {}
 const ACCOUNTING_HALT='Revenue accounting invariant failed';
 const isAutoKind=kind=>kind==='autoBuyAndBurn'||kind==='customBuyAndBurn';
-const scheduleKey=kind=>kind==='customBuyAndBurn'?'customSchedule':'schedule';
+const vaultKey=(key,factory)=>factory?`${key}:${factory}`:key;
+const scheduleKey=(kind,factory)=>kind==='customBuyAndBurn'?vaultKey('customSchedule',factory):'schedule';
 export function accountingFailures(accounting) {
   return [...(!accounting.solvent?['solvent']:[]),...(BigInt(accounting.assets)<BigInt(accounting.liabilities)?['assets']:[]),
     ...['claimsBacked','platformMatches','availableMatches','budgetMatches','liabilitiesMatch'].filter(name=>accounting[name]===false)];
@@ -66,8 +67,8 @@ export class KeeperRuntime {
     return again.hash!==head.hash||Number(again.number)!==Number(head.number)||nextLatest!==latest||nextPending!==pending;
   }
   taskKey(plan) {
-    if(plan.kind==='customProjectFlush')return `custom-flush:${plan.launchId}`;
-    if(plan.kind==='customBuyAndBurn')return 'custom-auto';
+    if(plan.kind==='customProjectFlush')return vaultKey(`custom-flush:${plan.launchId}`,plan.customFactory);
+    if(plan.kind==='customBuyAndBurn')return vaultKey('custom-auto',plan.customFactory);
     return plan.kind==='flushPlatform'?`flush:${plan.wallet.toLowerCase()}`:plan.kind==='settle'?`settle:${plan.launchId}`:plan.kind==='realizeFees'?'realize':'auto';
   }
   async runOnce() {
@@ -160,26 +161,30 @@ export class KeeperRuntime {
     // swap may have no native cash or PlatformPaid in this transaction.
     this.store.transaction(() => {for(const b of blocks)this.store.putBlock(b);for(const e of events)this.store.putLaunch(e);for(const e of income)this.store.putIncome(e);this.store.set('cursor',to);});
   }
-  schedule(state, block, kind='autoBuyAndBurn') {
+  schedule(state, block, kind='autoBuyAndBurn', customFactory) {
     const c=state.config, last=asNumber(state.lastAutoAt), revision=String(c.revision);
-    const key=scheduleKey(kind),old=this.store.get(key);
+    const key=scheduleKey(kind,customFactory),old=this.store.get(key);
     if(old && old.revision===revision && old.lastAutoAt===last)return old;
     const low=asNumber(c.minInterval),high=asNumber(c.maxInterval);
     if(low<0||high<low||high>4294967295)throw new Error('Invalid chain interval');
     const wait=last===0?0:this.random(low,high+1);
     const target=last===0?asNumber(state.platformCreatedAt)+60:last+wait;
     const next={revision,lastAutoAt:last,wait,target,basisBlock:Number(block.number),basisHash:block.hash};
-    this.store.set(key,next);this.store.audit('schedule.created',{...next,kind},this.now());return next;
+    this.store.set(key,next);this.store.audit('schedule.created',{...next,kind,customFactory},this.now());return next;
   }
   async choosePlan(block) {
     const last=this.store.get('lastTaskKind');
+    const lastFactory=this.store.get('lastCustomFactory')??undefined;
     // Recheck buyback immediately after realization, while those proceeds are spendable.
     // Start with fee housekeeping when there is no prior task in the database.
     const kinds=last?['realizeFees','autoBuyAndBurn','flushPlatform','settle']:['realizeFees','flushPlatform','settle','autoBuyAndBurn'];
-    if(this.adapter.customLaunch && block.number >= (this.adapter.customLaunch.activationBlock ?? 0)) {
-      kinds.push('customBuyAndBurn','customProjectFlush');
+    const tasks=kinds.map(kind=>({kind}));
+    for(const release of this.adapter.customReleases??[this.adapter.customLaunch].filter(Boolean)) {
+      if(block.number<(release.activationBlock??0))continue;
+      const customFactory=release===this.adapter.customLaunch?undefined:release.addresses.factory.toLowerCase();
+      tasks.push({kind:'customBuyAndBurn',customFactory},{kind:'customProjectFlush',customFactory});
     }
-    const offset=last?kinds.indexOf(last)+1:0;
+    const offset=tasks.findIndex(task=>task.kind===last&&task.customFactory===lastFactory)+1;
     let flushTried=false;
     // Two flushes may run first to redeem pending assets and pay old/new operators.
     // Then expiry and automatic buyback get a turn even under continuous payee backlog.
@@ -187,25 +192,25 @@ export class KeeperRuntime {
       flushTried=true;
       const flush=await this.chooseFlush(block);if(flush)return flush;
     }
-    for(let step=0;step<kinds.length;step++) {
-      const kind=kinds[(offset+step)%kinds.length];
+    for(let step=0;step<tasks.length;step++) {
+      const {kind,customFactory}=tasks[(offset+step)%tasks.length];
       if(kind==='flushPlatform'&&flushTried)continue;
-      const plan=kind.startsWith('custom')?await this.chooseCustomPlan(block,kind):
+      const plan=kind.startsWith('custom')?await this.chooseCustomPlan(block,kind,customFactory):
         kind==='realizeFees'?await this.chooseRealize(block):kind==='flushPlatform'?await this.chooseFlush(block):
         kind==='settle'?await this.chooseExpiry(block):await this.chooseAuto(block);
       if(plan)return plan;
     }
     return null;
   }
-  async chooseCustomPlan(block,kind) {
-    const key='plan:'+kind;
+  async chooseCustomPlan(block,kind,customFactory) {
+    const key=vaultKey('plan:'+kind,customFactory);
     if(this.store.cooling(key,this.now()))return null;
     try {
-      return kind==='customProjectFlush'?await this.chooseCustomProject(block):await this.chooseAuto(block,kind);
+      return kind==='customProjectFlush'?await this.chooseCustomProject(block,customFactory):await this.chooseAuto(block,kind,customFactory);
     } catch(error) {
       const message=rpcErrorDetail(error);
       this.store.deferTask(key,message,this.now());
-      this.store.audit('custom.planning-failed',{kind,message,blockNumber:block.number},this.now());
+      this.store.audit('custom.planning-failed',{kind,customFactory,message,blockNumber:block.number},this.now());
       return null;
     }
   }
@@ -243,57 +248,58 @@ export class KeeperRuntime {
     }
     return null;
   }
-  async chooseCustomProject(block) {
-    const count=BigInt(await this.adapter.getCustomLaunchCount(block.number));
+  async chooseCustomProject(block,customFactory) {
+    const count=BigInt(await this.adapter.getCustomLaunchCount(block.number,customFactory));
     if(!count)return null;
-    let cursor=BigInt(this.store.get('customProjectCursor')??0);
+    const cursorKey=vaultKey('customProjectCursor',customFactory);
+    let cursor=BigInt(this.store.get(cursorKey)??0);
     for(let checked=0n;checked<min(12n,count);checked++) {
       cursor=cursor%count+1n;
-      this.store.set('customProjectCursor',cursor);
-      if(this.store.cooling(`custom-flush:${cursor}`,this.now()))continue;
-      const {amount,treasury}=await this.adapter.getCustomProject(cursor,block.number);
+      this.store.set(cursorKey,cursor);
+      if(this.store.cooling(this.taskKey({kind:'customProjectFlush',launchId:cursor,customFactory}),this.now()))continue;
+      const {amount,treasury}=await this.adapter.getCustomProject(cursor,block.number,customFactory);
       if(amount===0n)continue;
-      return {id:keccak256(stringToHex(`custom-project:${cursor}:${block.hash}`)),kind:'customProjectFlush',launchId:String(cursor),treasury,expectedAmount:amount,basisBlock:block.number,basisHash:block.hash};
+      return {id:keccak256(stringToHex(`${vaultKey('custom-project',customFactory)}:${cursor}:${block.hash}`)),kind:'customProjectFlush',customFactory,launchId:String(cursor),treasury,expectedAmount:amount,basisBlock:block.number,basisHash:block.hash};
     }
     return null;
   }
-  readAuto(kind,number) {
-    return kind==='customBuyAndBurn'?this.adapter.getCustomAutoState(number):this.adapter.getAutoState(number);
+  readAuto(kind,number,customFactory) {
+    return kind==='customBuyAndBurn'?this.adapter.getCustomAutoState(number,customFactory):this.adapter.getAutoState(number);
   }
-  quoteFor(kind,amount,number) {
-    return kind==='customBuyAndBurn'?this.adapter.quoteCustomAuto(amount,number):this.adapter.quoteAuto(amount,number);
+  quoteFor(kind,amount,number,customFactory) {
+    return kind==='customBuyAndBurn'?this.adapter.quoteCustomAuto(amount,number,customFactory):this.adapter.quoteAuto(amount,number);
   }
-  async chooseAuto(block,kind='autoBuyAndBurn') {
+  async chooseAuto(block,kind='autoBuyAndBurn',customFactory) {
     const custom=kind==='customBuyAndBurn';
-    const state=await this.readAuto(kind,block.number);
-    this.store.set(custom?'customAutoSnapshot':'autoSnapshot',state);
+    const state=await this.readAuto(kind,block.number,customFactory);
+    this.store.set(custom?vaultKey('customAutoSnapshot',customFactory):'autoSnapshot',state);
     if(!state || !state.platformCreatedAt || state.platformReady===false || !state.config.enabled)return null;
-    if((!custom&&this.store.autoRetryAfter(this.now()))||this.store.cooling(this.taskKey({kind}),this.now()))return null;
+    if((!custom&&this.store.autoRetryAfter(this.now()))||this.store.cooling(this.taskKey({kind,customFactory}),this.now()))return null;
     const c=state.config;
     if(BigInt(c.minAmount)<=0n || BigInt(c.maxAmount)<BigInt(c.minAmount)||Number(c.slippageBps)<0||Number(c.slippageBps)>=10000)throw new Error('Invalid on-chain auto configuration');
-    const schedule=this.schedule(state,block,kind);
+    const schedule=this.schedule(state,block,kind,customFactory);
     if(Number(block.timestamp)<Math.max(Number(state.platformCreatedAt)+60,schedule.target))return null;
     const amount=min(BigInt(state.availableBudget),BigInt(c.maxAmount));
-    const quote=await this.sizeQuote(amount,state,block,kind);
+    const quote=await this.sizeQuote(amount,state,block,kind,customFactory);
     if(!quote)return null;
     const deadline=Number(block.timestamp)+120;
-    const prefix=custom?'custom-auto':'auto';
-    return {id:keccak256(stringToHex(`${prefix}:${c.revision}:${state.lastAutoAt}:${block.hash}`)),kind,amount:quote.amount,
+    const prefix=custom?vaultKey('custom-auto',customFactory):'auto';
+    return {id:keccak256(stringToHex(`${prefix}:${c.revision}:${state.lastAutoAt}:${block.hash}`)),kind,customFactory,amount:quote.amount,
       quotedOut:BigInt(quote.amountOut),minOut:BigInt(quote.amountOut)*BigInt(10000-Number(c.slippageBps))/10000n,
       deadline,revision:String(c.revision),impactBps:quote.impactBps,basisBlock:block.number,basisHash:block.hash};
   }
-  async sizeQuote(amount,state,block,kind='autoBuyAndBurn') {
+  async sizeQuote(amount,state,block,kind='autoBuyAndBurn',customFactory) {
     const minimum=BigInt(state.config.minAmount), maximumImpact=BigInt(state.config.maxImpactBps);
     if(amount<minimum)return null;
     const valid=q=>q&&BigInt(q.amountOut)>0n&&BigInt(q.impactBps)<=maximumImpact;
-    const top=await this.quoteFor(kind,amount,block.number);
+    const top=await this.quoteFor(kind,amount,block.number,customFactory);
     if(valid(top))return {...top,amount};
-    const bottom=await this.quoteFor(kind,minimum,block.number);
+    const bottom=await this.quoteFor(kind,minimum,block.number,customFactory);
     if(!valid(bottom))return null;
     let low=minimum,high=amount-1n,best={...bottom,amount:minimum};
     // The fixed single range has monotonic price impact; round down and re-quote every candidate.
     for(let i=0;i<20&&low<high;i++) {
-      const mid=(low+high+1n)/2n,q=await this.quoteFor(kind,mid,block.number);
+      const mid=(low+high+1n)/2n,q=await this.quoteFor(kind,mid,block.number,customFactory);
       if(valid(q)){low=mid;best={...q,amount:mid};}else high=mid-1n;
     }
     return best;
@@ -302,17 +308,18 @@ export class KeeperRuntime {
     head={...head};
     this.store.set('flushStreak',plan.kind==='flushPlatform'?(this.store.get('lastTaskKind')==='flushPlatform'?(this.store.get('flushStreak')??0)+1:1):0);
     this.store.set('lastTaskKind',plan.kind);
+    this.store.set('lastCustomFactory',plan.customFactory??null);
     if(plan.kind==='settle') {
       const fresh=await this.adapter.getLaunch(plan.launchId,head.number);
       if(!fresh||fresh.endorsed||fresh.expiredSettled)return {state:'already-settled',launchId:plan.launchId};
     }
     if(isAutoKind(plan.kind)) {
-      const fresh=await this.readAuto(plan.kind,head.number);
-      if(fresh.platformReady===false||!fresh.config.enabled||String(fresh.config.revision)!==plan.revision){this.store.remove(scheduleKey(plan.kind));return {state:'configuration-changed'};}
+      const fresh=await this.readAuto(plan.kind,head.number,plan.customFactory);
+      if(fresh.platformReady===false||!fresh.config.enabled||String(fresh.config.revision)!==plan.revision){this.store.remove(scheduleKey(plan.kind,plan.customFactory));return {state:'configuration-changed'};}
       if(BigInt(fresh.availableBudget)<plan.amount)return {state:'available-budget-changed'};
       // The contract rejects quotes below its live slippage floor, even if the
       // price moved in our favor. Refresh the quote after confirmed scheduling.
-      const quote=await this.quoteFor(plan.kind,plan.amount,'latest');
+      const quote=await this.quoteFor(plan.kind,plan.amount,'latest',plan.customFactory);
       const quotedOut=BigInt(quote?.amountOut??0), minimumOut=quotedOut*BigInt(10000-Number(fresh.config.slippageBps))/10000n;
       if(!quote||minimumOut<=0n||BigInt(quote.impactBps)>BigInt(fresh.config.maxImpactBps))return {state:'quote-changed'};
       plan={...plan,quotedOut,minOut:minimumOut,impactBps:quote.impactBps,deadline:asNumber((await this.adapter.getHead()).timestamp)+300};
@@ -342,11 +349,11 @@ export class KeeperRuntime {
   async broadcast(job) {
     try {
       if(isAutoKind(job.kind) && job.broadcast_attempts===0) {
-        const state=await this.readAuto(job.kind,'latest');
+        const state=await this.readAuto(job.kind,'latest',job.plan.customFactory);
         if(state.platformReady===false||!state.config.enabled||String(state.config.revision)!==job.plan.revision) {
           // No broadcast attempt was durably started; these bytes have never left this process.
           this.store.updateJob(job.id,{status:'cancelled',error:'configuration changed before first broadcast'},this.now());
-          this.store.remove(scheduleKey(job.kind));return {state:'configuration-changed'};
+          this.store.remove(scheduleKey(job.kind,job.plan.customFactory));return {state:'configuration-changed'};
         }
       }
       this.assertLease();
@@ -378,7 +385,7 @@ export class KeeperRuntime {
         this.store.transaction(()=>{
           this.store.updateJob(job.id,{status:'confirmed',receipt_block:Number(receipt.blockNumber),receipt_hash:receipt.blockHash,receipt,error:null},this.now());
           this.store.set('expectedNonce',job.nonce+1);
-          if(isAutoKind(job.kind))this.store.remove(scheduleKey(job.kind));
+          if(isAutoKind(job.kind))this.store.remove(scheduleKey(job.kind,job.plan.customFactory));
           this.store.audit('tx.confirmed',{id:job.id,hash:job.tx_hash},this.now());
           this.store.clearCooldown(this.taskKey(job.plan));
         });

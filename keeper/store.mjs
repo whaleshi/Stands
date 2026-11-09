@@ -69,6 +69,7 @@ export class KeeperStore {
       this.db.prepare('DELETE FROM income_events WHERE block_number>?').run(Number(ancestor));
       this.db.prepare("UPDATE jobs SET status='orphaned',receipt=NULL,receipt_block=NULL,receipt_hash=NULL,error='canonical receipt reorganized' WHERE status IN ('confirmed','reverted') AND receipt_block>?").run(Number(ancestor));
       this.set('cursor', Number(ancestor)); this.remove('schedule');
+      this.db.prepare("DELETE FROM meta WHERE key='customSchedule' OR key LIKE 'customSchedule:%'").run();
       const last=this.db.prepare("SELECT MAX(nonce) AS nonce FROM jobs WHERE status IN ('confirmed','reverted')").get()?.nonce;
       const expected=last==null?this.get('initialNonce'):last+1;
       if(expected!=null)this.set('expectedNonce',expected);

@@ -16,6 +16,9 @@ const c={...deployment,network:'elysium',rpcUrl:process.env.KEEPER_RPC_URL||depl
 const defaultCustomManifest=fileURLToPath(new URL('../contracts/elysium-custom-launch.json',import.meta.url));
 const customManifest=process.env.KEEPER_CUSTOM_MANIFEST||(existsSync(defaultCustomManifest)?defaultCustomManifest:null);
 if(customManifest)c.customLaunch=loadCustomLaunch(customManifest,deployment);
+const openingManifest=fileURLToPath(new URL('../contracts/elysium-custom-launch-opening.json',import.meta.url));
+const opening=loadCustomLaunch(openingManifest,deployment,{optional:true});
+if(opening)c.additionalCustomLaunches=[opening];
 const account=privateKeyToAccount(key.startsWith('0x')?key:'0x'+key);
 delete process.env.KEEPER_PRIVATE_KEY;
 const adapter=new ViemKeeperAdapter({...c,account,broadcastRpcUrls:splitRpcUrls(process.env.KEEPER_BROADCAST_RPC_URLS||process.env.KEEPER_BROADCAST_RPC_URL||deployment.rpcUrl),rpcUrls:splitRpcUrls(process.env.KEEPER_RPC_URLS||process.env.RPC_URLS),minIntervalMs:Number(process.env.KEEPER_RPC_MIN_INTERVAL_MS||process.env.RPC_MIN_INTERVAL_MS||250),cooldownMs:Number(process.env.RPC_COOLDOWN_MS||30000)});
@@ -26,7 +29,7 @@ const expected=await adapter.public.readContract({address:c.addresses.access,abi
 if(expected.toLowerCase()!==account.address.toLowerCase())throw Error('KEEPER_PRIVATE_KEY does not match Access.keeper()');
 if(/keeper-(v2|platform-fees|universal-v4)-99901\.sqlite$/.test(c.database))throw Error('Production deployment requires a separate Keeper database; use keeper-production-20261105-99901.sqlite');
 const store=new KeeperStore(c.database),runtime=new KeeperRuntime({store,adapter,executeLocal:process.env.KEEPER_EXECUTE==='true',network:c.network,chainId:c.chainId,maxScan:Number(process.env.KEEPER_BLOCK_CHUNK||1000),confirmations:c.confirmations,startBlock:c.startBlock,activationBlock:c.activationBlock,minGasBalance:c.minGasBalance});
-console.log(JSON.stringify({state:'started',executionEnabled:process.env.KEEPER_EXECUTE==='true',address:account.address,chainId:c.chainId,startBlock:c.startBlock,customLaunch:c.customLaunch?.addresses.factory}));
+console.log(JSON.stringify({state:'started',executionEnabled:process.env.KEEPER_EXECUTE==='true',address:account.address,chainId:c.chainId,startBlock:c.startBlock,customFactories:adapter.customReleases.map(release=>release.addresses.factory)}));
 let stopping=false;
 for(const s of ['SIGINT','SIGTERM'])process.on(s,()=>{stopping=true;});
 try{

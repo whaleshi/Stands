@@ -1,9 +1,9 @@
-import {isHookLaunchDeployment,isStandsDeployment} from '../server/config';
+import {isHookLaunchDeployment,isHookOpeningDeployment,isStandsDeployment} from '../server/config';
 import {processFunding} from './funding';
 import {readIpfsMetadata,type IpfsMetadata} from '../server/token-metadata';
 import type {PoolClient} from 'pg';
 import {formatEther,zeroAddress,type Address,type PublicClient} from 'viem';
-import {abis,hookLaunch,stands} from '../src/lib/contracts';
+import {abis,hookLaunch,hookLaunchOpening,stands} from '../src/lib/contracts';
 import {emptyLedger,short,type Token} from '../src/lib/domain';
 import type {Deployment} from '../server/config';
 import {poolMarket,type MarketEvent} from '../server/pool-market';
@@ -58,10 +58,10 @@ async function basics(db:PoolClient,d:Deployment,launch:TimedEvent,rpc:PublicCli
  await db.query('INSERT INTO stands_token_basics VALUES($1,$2,$3) ON CONFLICT(deployment_id,token_address) DO UPDATE SET data=EXCLUDED.data',[d.deploymentId,token,JSON.stringify(value)]);
  return value;
 }
-function projectFees(events:TimedEvent[],id:string){
+function projectFees(events:TimedEvent[],id:string,hook:string){
  let total=0n,project=0n,paid=0n,buyback=0n;
  for(const event of events){
-  if(event.address!==hookLaunch.addresses.hook.toLowerCase()||event.args?.launchId!==id)continue;
+  if(event.address!==hook.toLowerCase()||event.args?.launchId!==id)continue;
   if(event.event_name==='TradeFees'){
    total+=integer(event.args.fee);
    project+=integer(event.args.projectFee);
@@ -75,8 +75,10 @@ function projectFees(events:TimedEvent[],id:string){
 export async function processReadModel(db:PoolClient,d:Deployment,through:bigint,at:bigint,rpc:PublicClient,from?:bigint){
  const custom=isHookLaunchDeployment(d);
  if(!custom&&!isStandsDeployment(d))return;
- const factory=(custom?hookLaunch.addresses.factory:stands.addresses.factory).toLowerCase();
- const hook=custom?hookLaunch.addresses.hook:stands.addresses.hook;
+ const manualCapable=isHookOpeningDeployment(d);
+ const addresses=custom?(manualCapable?hookLaunchOpening!:hookLaunch).addresses:stands.addresses;
+ const factory=addresses.factory.toLowerCase();
+ const hook=addresses.hook;
  const launches=(await db.query("SELECT * FROM stands_events WHERE deployment_id=$1 AND address=$2 AND event_name='LaunchCreated' AND block_number<=$3 ORDER BY block_number,log_index",[d.deploymentId,factory,through.toString()])).rows as TimedEvent[];
  let changed:TimedEvent[]|undefined;
  if(from!==undefined)changed=(await db.query('SELECT * FROM stands_events WHERE deployment_id=$1 AND block_number BETWEEN $2 AND $3',[d.deploymentId,from.toString(),through.toString()])).rows;
@@ -90,13 +92,15 @@ export async function processReadModel(db:PoolClient,d:Deployment,through:bigint
   const creator=String(custom?a.creator:a.dev);
   const createdAt=Number(custom?launch.block_timestamp:a.createdAt)*1000;
   const info=await basics(db,d,launch,rpc,custom);
-  const fees=custom?projectFees(events,id):undefined;
+  const fees=custom?projectFees(events,id,hook):undefined;
+  const opened=manualCapable?events.find(e=>e.address===factory&&e.event_name==='TradingOpened'&&e.args.launchId===id):undefined;
   const state=fees?{ledger:{...emptyLedger(),buyback:fees.buyback},recipientWallet:undefined}:revenueState(events,id);
   const history=launchHistory(events.filter(e=>e.event_name==='Transfer'?e.address===token:e.event_name==='CreationBuy'?e.address===factory:e.address===stands.addresses.revenue.toLowerCase()),token as Address,creator as Address,String(a.vault) as Address,stands.addresses.manager,id);
   const market=await poolMarket(events,stands.addresses.manager,poolId,Number(at)*1000,createdAt,async event=>Number((event as TimedEvent).block_timestamp)*1000,{token,hook,launchId:id,custom});
   if(market)market.position=info.position;
-  const data:Token={id:custom?'hook:'+id:id,name:info.name,symbol:info.symbol,address:token,creator,creatorName:short(creator),mode:custom||Number(a.mode)===0?'self':'invite',createdAt,...state,
-   hookLaunch:fees?{supply:formatEther(integer(a.supply)),treasury:String(a.treasury),projectBps:Number(a.projectBps),projectFees:fees.project,projectPaid:fees.paid}:undefined,
+  const data:Token={id:manualCapable?'hook-opening:'+id:custom?'hook:'+id:id,name:info.name,symbol:info.symbol,address:token,creator,creatorName:short(creator),mode:custom||Number(a.mode)===0?'self':'invite',createdAt,...state,
+   hookLaunch:fees?{supply:formatEther(integer(a.supply)),treasury:String(a.treasury),projectBps:Number(a.projectBps),projectFees:fees.project,projectPaid:fees.paid,
+    tradingOpenedAt:manualCapable?Number(opened?.args.openedAt??0)*1000:undefined}:undefined,
    buyTax:Number(a.buyBps)/100,sellTax:Number(a.sellBps)/100,metadataURI:String(a.metadataURI),description:'',art:'brand',color:'#eee',sold:0,volume:0,totalVolume:0,change:0,firstBuy:history.firstBuy,creatorHolding:display(indexedTokenBalance(events,token,creator)),trades:[],openingBought:{},...info.metadata,
    onchain:{platformToken:Number(a.mode)===2,platformConfiguredAt:events.filter(e=>e.address===stands.addresses.buyback.toLowerCase()&&e.event_name==='PlatformConfigured').map(e=>Number(e.args.configuredAt)*1000).at(-1),launchId:id,blockNumber:through.toString(),metadataReady:!!info.metadata,historyReady:true,totalFees:fees?.total??history.fees,poolTokens:display(indexedTokenBalance(events,token,stands.addresses.manager)),burned:display(indexedTokenBalance(events,token,'0x000000000000000000000000000000000000dEaD')),market:market?{...market,swaps:[]}:undefined},
   };

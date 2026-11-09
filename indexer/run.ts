@@ -1,5 +1,5 @@
 import { setTimeout } from 'node:timers/promises';
-import { customLaunchDeployment, integer, loadDeployment, type Deployment } from '../server/config';
+import { customLaunchDeployments, integer, loadDeployment, type Deployment } from '../server/config';
 import { createPool } from '../server/db';
 import { createRpc, indexOnce } from './engine';
 const deployment = loadDeployment(), pool = createPool();
@@ -27,6 +27,5 @@ async function run(deployment:Deployment) {
   } while (!stopping);
 }
 try {
-  const custom = customLaunchDeployment(deployment);
-  await Promise.all(custom ? [run(deployment),run(custom)] : [run(deployment)]);
+  await Promise.all([deployment,...customLaunchDeployments(deployment)].map(run));
 } finally { await pool.end(); }

@@ -712,6 +712,36 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
 .release-form .hook-launch-field label { margin: 0; }
 .hook-launch-field small { color: var(--muted); }
 .hook-launch-fields > label { margin-top: 16px; }
+.hook-opening-choice { display: grid; gap: 8px; margin: 0 0 16px; }
+.hook-opening-label { font-size: 14px; font-weight: 650; }
+.hook-opening-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.release-form .hook-opening-options > label { position: relative; margin: 0; cursor: pointer; }
+.release-form .hook-opening-options input[type=radio] {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+}
+.hook-opening-options label > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: var(--ground);
+  color: var(--muted);
+  text-align: center;
+}
+.hook-opening-options input:checked + span { border-color: var(--ink); color: var(--ink); }
+.hook-opening-options input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+.hook-opening-options svg { flex: none; }
 .hook-launch-summary .facts { font-size: 13px; }
 .hook-launch-summary .fact dd { font-variant-numeric: tabular-nums; }
 .hook-launch-hint {

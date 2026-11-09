@@ -1,4 +1,4 @@
-import {abis,hookLaunch,stands} from '../src/lib/contracts';
+import {abis,hookLaunch,hookLaunchOpening,stands} from '../src/lib/contracts';
 import {splitRpcUrls} from '../shared/rpc-pool.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -28,11 +28,18 @@ export function loadDeployment(path = process.env.STANDS_DEPLOYMENT_PATH || 'con
 }
 
 export const isStandsDeployment = (d:Deployment) => d.chainId===stands.chainId && d.factoryAddress?.toLowerCase()===stands.addresses.factory.toLowerCase();
-export const isHookLaunchDeployment = (d:Deployment) => d.chainId===hookLaunch.chainId && d.factoryAddress?.toLowerCase()===hookLaunch.addresses.factory.toLowerCase();
-export function customLaunchDeployment(core:Deployment):Deployment|undefined {
-  if(!isStandsDeployment(core))return;
-  return { deploymentId:'stands-elysium-hook-launch-v1',chainId:hookLaunch.chainId,startBlock:String(hookLaunch.activationBlock),
-    rpcUrls:core.rpcUrls,genesisHash:hookLaunch.genesisHash,
-    addresses:[hookLaunch.addresses.factory,hookLaunch.addresses.hook,stands.addresses.manager],
-    factoryAddress:hookLaunch.addresses.factory,abi:[...abis.hookLaunchFactory,...abis.hookLaunchHook,...abis.manager,...abis.token] };
+const matchesHookLaunch = (d:Deployment, release:typeof hookLaunch) =>
+  d.chainId===release.chainId && d.factoryAddress?.toLowerCase()===release.addresses.factory.toLowerCase();
+export const isHookOpeningDeployment = (d:Deployment) => !!hookLaunchOpening && matchesHookLaunch(d,hookLaunchOpening);
+export const isHookLaunchDeployment = (d:Deployment) => matchesHookLaunch(d,hookLaunch)||isHookOpeningDeployment(d);
+export function customLaunchDeployment(core:Deployment, opening = false):Deployment|undefined {
+  const release = opening ? hookLaunchOpening : hookLaunch;
+  if(!isStandsDeployment(core)||!release)return;
+  if(release.chainId!==stands.chainId||release.genesisHash!==stands.genesisHash)throw new Error('Custom launch network mismatch');
+  return { deploymentId:opening?'stands-elysium-hook-launch-opening':'stands-elysium-hook-launch-v1',
+    chainId:release.chainId,startBlock:String(release.activationBlock),rpcUrls:core.rpcUrls,genesisHash:release.genesisHash,
+    addresses:[release.addresses.factory,release.addresses.hook,stands.addresses.manager],
+    factoryAddress:release.addresses.factory,abi:[...abis.hookLaunchFactory,...abis.hookLaunchHook,...abis.manager,...abis.token] };
 }
+export const customLaunchDeployments = (core:Deployment) =>
+  [customLaunchDeployment(core),customLaunchDeployment(core,true)].filter((d):d is Deployment=>!!d);
