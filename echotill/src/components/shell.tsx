@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { renderSVG } from "uqr";
 import { useApp } from "./providers";
 import { Icon, MorphIcon } from "./icons";
 import { Balance, Dialog } from "./ui";
 import { CHAIN_ID, shortWallet } from "@/lib/market";
+import { homePath } from "@/lib/locale";
 import { walletConnectEnabled } from "@/lib/wallet";
 
 function nav(t: ReturnType<typeof useApp>["t"]) {
@@ -21,7 +22,8 @@ function nav(t: ReturnType<typeof useApp>["t"]) {
 }
 
 export function Brand() {
-  return <Link href="/" className="brand" aria-label="Echotill">Echoti<span>ll</span></Link>;
+  const { locale } = useApp();
+  return <Link href={homePath(locale)} className="brand" aria-label="Echotill">Echoti<span>ll</span></Link>;
 }
 
 function WalletPairing({ uri, onBack }: { uri: string; onBack: () => void }) {
@@ -91,6 +93,7 @@ function WalletDialog() {
 function Header() {
   const { t, locale, setLocale, session, setWalletOpen } = useApp();
   const route = usePathname();
+  const router = useRouter();
   const [menu, setMenu] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const closeMenu = useCallback(() => { setMenu(false); menuButton.current?.focus(); }, []);
@@ -108,16 +111,25 @@ function Header() {
   }, [closeMenu, menu]);
   const links = [{ href: "/", label: t("Home", "首页") }, ...nav(t)];
   const walletLabel = session.mode === "guest" ? t("Connect wallet", "连接钱包") : shortWallet(session.address);
+  const toggleLanguage = () => {
+    const next = locale === "en" ? "zh" : "en";
+    setLocale(next);
+    if (route !== "/") return;
+    const url = new URL(window.location.href);
+    if (next === "zh") url.searchParams.set("lang", "zh");
+    else url.searchParams.delete("lang");
+    router.replace(url.pathname + url.search + url.hash, { scroll: false });
+  };
 
   return (
     <header className={"site-header" + (route === "/" ? " home-header" : "")}>
       <div className="page-width header-inner">
         <Brand />
         <nav className="desktop-nav" aria-label={t("Main navigation", "主导航")}>
-          {links.map(({ href, label }) => <Link key={href} href={href} aria-current={route === href ? "page" : undefined}>{label}</Link>)}
+          {links.map(({ href, label }) => <Link key={href} href={href === "/" ? homePath(locale) : href} aria-current={route === href ? "page" : undefined}>{label}</Link>)}
         </nav>
         <div className="header-tools">
-          <button className="language-toggle" type="button" onClick={() => setLocale(locale === "en" ? "zh" : "en")} aria-label={locale === "en" ? "Switch to Chinese" : "Switch to English"} lang={locale === "en" ? "zh-CN" : "en"}>
+          <button className="language-toggle" type="button" onClick={toggleLanguage} aria-label={locale === "en" ? "Switch to Chinese" : "Switch to English"} lang={locale === "en" ? "zh-CN" : "en"}>
             {locale === "en" ? "中文" : "EN"}
           </button>
           <a className="icon-button header-social" href="https://x.com/elysiumechotill" target="_blank" rel="noopener noreferrer" aria-label={t("Echotill on X", "Echotill 的 X 账号")}>
@@ -136,7 +148,7 @@ function Header() {
       {menu && <div className="mobile-nav-backdrop" aria-hidden="true" onClick={closeMenu} />}
       <nav id="mobile-menu" hidden={!menu} className="mobile-nav" aria-label={t("Main navigation", "主导航")}>
         <div className="page-width mobile-nav-links">
-          {links.map(({ href, label }) => <Link key={href} href={href} onClick={() => setMenu(false)} aria-current={route === href ? "page" : undefined}>{label}<Icon name="arrow" size={19} /></Link>)}
+          {links.map(({ href, label }) => <Link key={href} href={href === "/" ? homePath(locale) : href} onClick={() => setMenu(false)} aria-current={route === href ? "page" : undefined}>{label}<Icon name="arrow" size={19} /></Link>)}
         </div>
       </nav>
     </header>

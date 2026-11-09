@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { isAddress, isAddressEqual, isHash, toHex, WaitForTransactionReceiptTimeoutError, type Address, type TransactionReceipt } from "viem";
 import { CHAIN_ID, MarketError, seconds, type MarketState } from "@/lib/market";
-import { marketError as marketErrorLabel, type Locale, type Translate } from "@/lib/locale";
+import { marketError as marketErrorLabel, parseLocale, type Locale, type Translate } from "@/lib/locale";
 import { emptyMarket, fetchSnapshot, type LiveAccount, type MarketSnapshot } from "@/lib/live-market";
 import type { ChainTransaction } from "@/lib/contracts";
 import { closeWalletConnect, elysium, elysiumAccounts, elysiumWalletParams, pairWalletConnect, walletConnectClient, walletConnectEnabled } from "@/lib/wallet";
@@ -114,10 +114,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         else writeStorage(WALLET_SESSION, null);
       }).catch(() => undefined);
     }
-    if (readStorage(LANGUAGE) === "zh") setLanguage("zh");
+    const readLinkedLocale = () => window.location.pathname === "/"
+      ? parseLocale(new URLSearchParams(window.location.search).get("lang"))
+      : undefined;
+    const preferredLocale = readLinkedLocale() ?? parseLocale(readStorage(LANGUAGE));
+    if (preferredLocale) setLanguage(preferredLocale);
     const timer = window.setInterval(() => setNow(seconds()), 5_000);
     const storage = (event: StorageEvent) => {
-      if (event.key === LANGUAGE) setLanguage(event.newValue === "zh" ? "zh" : "en");
+      if (event.key === LANGUAGE && !readLinkedLocale()) setLanguage(parseLocale(event.newValue) ?? "en");
     };
     window.addEventListener("storage", storage);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener("storage", storage); };

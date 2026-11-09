@@ -4,6 +4,8 @@ import type { Activity, ErrorCode } from "./market";
 export type Locale = "en" | "zh";
 export type Translate = (english: string, chinese: string) => string;
 export const localeTag = (locale: Locale) => locale === "zh" ? "zh-CN" : "en-US";
+export const parseLocale = (value: unknown): Locale | undefined => value === "zh" || value === "en" ? value : undefined;
+export const homePath = (locale: Locale) => locale === "zh" ? "/?lang=zh" : "/";
 
 export function formatMoney(amount: bigint, locale: Locale, maximum = 4) {
   const value = Number(formatUnits(amount, 18));
