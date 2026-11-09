@@ -1,0 +1,7 @@
+{
+  "chainId": 99901,
+  "rpcUrl": "https://rpc.elysium.kinetiq.xyz",
+  "launchId": 3,
+  "hook": "0x45Ac6fF595a080055eEb3318bfCe43CCB2af6aec",
+  "rewards": "0x0f8d40e535d672D602E1b6883B42fb3E1880DB2e"
+}
