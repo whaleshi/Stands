@@ -1,0 +1,94 @@
+.stan-launcher-area {
+  --stan-size: 72px;
+  --stan-close-top: 20px;
+  --stan-close-side: 10px;
+  position: fixed;
+  top: calc(var(--header-height) + 4px);
+  right: calc(14px + env(safe-area-inset-right));
+  bottom: 24px;
+  left: calc(84px + env(safe-area-inset-left));
+  z-index: 19;
+  pointer-events: none;
+}
+
+.stan-launcher {
+  position: absolute;
+  top: clamp(0px, var(--stan-y, 100%), calc(100% - var(--stan-size) - var(--stan-close-top)));
+  left: clamp(0px, var(--stan-x, 100%), calc(100% - var(--stan-size) - var(--stan-close-side)));
+  padding: var(--stan-close-top) var(--stan-close-side) 0 0;
+}
+
+.stan-launcher-link {
+  display: block;
+  width: var(--stan-size);
+  height: var(--stan-size);
+  background: url("/assets/stan-launcher-body.png") center / contain no-repeat;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+:root[data-theme="dark"] .stan-launcher-link {
+  background-image: url("/assets/stan-launcher-body-white.png");
+}
+
+.stan-launcher-link:active {
+  cursor: grabbing;
+}
+
+.stan-launcher-eyes {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: #fff;
+  pointer-events: none;
+}
+
+:root[data-theme="dark"] .stan-launcher-eyes {
+  fill: #000;
+}
+
+.stan-launcher-eyes g {
+  transform: translate(var(--stan-look-x, 0px), var(--stan-look-y, 0px));
+  transition: transform 140ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stan-launcher-eyes g {
+    transform: none;
+    transition: none;
+  }
+}
+
+.stan-launcher-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  color: var(--muted);
+  pointer-events: auto;
+}
+
+.stan-launcher-close:hover {
+  color: var(--ink);
+}
+
+@media (max-width: 940px) {
+  .stan-launcher-area {
+    left: calc(72px + env(safe-area-inset-left));
+  }
+}
+
+@media (max-width: 760px) {
+  .stan-launcher-area {
+    --stan-size: 62px;
+    right: calc(6px + env(safe-area-inset-right));
+    bottom: calc(79px + env(safe-area-inset-bottom));
+    left: calc(8px + env(safe-area-inset-left));
+  }
+}

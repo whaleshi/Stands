@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { readConfig } from "./src/config/runtime";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
@@ -6,6 +7,10 @@ export default defineConfig(({ mode }) => {
   readConfig(env);
   return {
   server: { proxy: { "/api": { target: env.API_PROXY_TARGET || "http://127.0.0.1:3001", changeOrigin: true } } },
+  build: { rollupOptions: { input: [
+    fileURLToPath(new URL("./index.html", import.meta.url)),
+    fileURLToPath(new URL("./stan.html", import.meta.url)),
+  ] } },
   plugins: [
     // Liveline 0.0.7 hard-codes its canvas and DOM label fonts and exposes no font option.
     // Keep its rendering behavior intact while using the locally bundled product typeface.

@@ -1,0 +1,106 @@
+.select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  min-width: 76px;
+  padding: 6px 9px;
+  background: var(--bg);
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.select-trigger > svg {
+  color: var(--muted);
+  transition: transform 0.16s;
+}
+.select-trigger.is-open > svg {
+  transform: rotate(180deg);
+}
+.select-trigger.is-open {
+  border-color: var(--muted);
+  background: var(--surface);
+}
+.select-trigger:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.select-menu {
+  position: fixed;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  box-shadow: 0 5px 18px #00000014;
+  font:
+    13px "Funnel Sans Variable",
+    -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+}
+.select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  flex-shrink: 0;
+  min-height: 36px;
+  border: 0;
+  border-radius: 4px;
+  padding: 7px 10px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.select-option[data-active="true"],
+.select-option:not(:disabled):hover {
+  background: var(--hover);
+}
+.select-option[aria-selected="true"] {
+  font-weight: 600;
+}
+.select-option > svg {
+  color: var(--ink);
+}
+.select-check-space {
+  width: 15px;
+  flex-shrink: 0;
+}
+[data-theme="dark"] .select-menu {
+  background: #141414;
+  border-color: #3a3a3a;
+  box-shadow: 0 6px 22px #0006;
+}
+[data-theme="dark"] .select-option[data-active="true"],
+[data-theme="dark"] .select-option:not(:disabled):hover {
+  background: #292929;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .select-trigger {
+    min-height: 44px;
+  }
+  .select-option {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .select-trigger > svg {
+    transition: none;
+  }
+}

@@ -11,6 +11,7 @@ import { TokenCard } from "./TokenCard";
 import BrandState from "../ui/BrandState";
 import SortMenu from "./SortMenu";
 import LaunchIdeas from "./LaunchIdeas";
+import StanLauncher from "./StanLauncher";
 import type { LaunchIdea } from "../../lib/launch-ideas";
 const defaultSort = "fdv";
 export default function Discover({ onToken, ideas, onCreate, onIdeas, onRules }: {
@@ -54,5 +55,6 @@ export default function Discover({ onToken, ideas, onCreate, onIdeas, onRules }:
     </div>
     {loading ? <TokenGridSkeleton/> : unavailable ? <section className="panel"><BrandState kind="error" title={t("代币加载失败", "Unable to load tokens")} description={t("请检查网络后重试。", "Check your connection and try again.")} actionLabel={t("重新加载", "Reload")} onAction={()=>location.reload()}/></section> : list.length ? <div className="token-grid">{list.map(p => <TokenCard token={p} key={p.id} now={now} onClick={() => onToken(p)}/>)}</div> :
       <section className="panel"><BrandState kind="search" title={t("没有找到代币", "No tokens found")} description={t("换个关键词，或创建一个。", "Try another search or create a token.")} actionLabel={t("清除筛选", "Clear filters")} onAction={() => { setFilter("all"); setSearch(""); }}/></section>}
+    <StanLauncher/>
   </div>;
 }
