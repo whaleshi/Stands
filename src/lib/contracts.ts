@@ -13,6 +13,16 @@ import boxaAdapter from '../../contracts/abi/StandsBoxaAdapter.json';
 import ronspadAdapter from '../../contracts/abi/StandsRonspadAdapter.json';
 import kleosAdapter from '../../contracts/abi/StandsKleosAdapter.json';
 import ascendAdapter from '../../contracts/abi/StandsAscendAdapter.json';
+import hookLaunchDeployment from '../../contracts/elysium-custom-launch.json';
+import hookLaunchFactory from '../../contracts/abi/CustomLaunchFactory.json';
+import hookLaunchHook from '../../contracts/abi/CustomLaunchHook.json';
+import hookLaunchVault from '../../contracts/abi/CustomLaunchLP.json';
+export const hookLaunch = {
+  chainId: hookLaunchDeployment.chainId,
+  genesisHash: hookLaunchDeployment.genesisHash as Hex,
+  activationBlock: hookLaunchDeployment.activationBlock,
+  addresses: hookLaunchDeployment.addresses as Record<keyof typeof hookLaunchDeployment.addresses, Address>,
+};
 export const stands = {
   chainId: deployment.chainId,
   genesisHash: deployment.genesisHash,
@@ -31,7 +41,7 @@ export const stands = {
     };
   }).uniswapV4,
 };
-const contractAbis = { factory, access, revenue, router, hook, token, buyback, vault, manager, boxaAdapter, ronspadAdapter, kleosAdapter, ascendAdapter };
+const contractAbis = { factory, access, revenue, router, hook, token, buyback, vault, manager, boxaAdapter, ronspadAdapter, kleosAdapter, ascendAdapter, hookLaunchFactory, hookLaunchHook, hookLaunchVault };
 export const abis = contractAbis as Record<keyof typeof contractAbis, Abi>;
 export const endorsementTypes = { Endorsement: [
   { name: 'launchId', type: 'uint256' }, { name: 'targetXId', type: 'uint256' },

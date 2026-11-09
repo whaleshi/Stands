@@ -16,11 +16,11 @@ export default function OnchainTradePanel({token,open}:{token:Token;open:OpenShe
     if(!wallet||!amount)return;
     const timer=setTimeout(async()=>{
       setBusy(true);
-      try {const q=await quoteStands(standsClient,address as Address,BigInt(token.id),buy,parseEther(amount));if(!stale)setQuote(q);}
+      try {const q=await quoteStands(standsClient,address as Address,BigInt(token.onchain!.launchId),buy,parseEther(amount),undefined,!!token.hookLaunch);if(!stale)setQuote(q);}
       catch(e){if(!stale)setIssue(contractError(e));}finally{if(!stale)setBusy(false);}
     },500);
     return()=>{stale=true;clearTimeout(timer)};
-  },[token.id,address,wallet,buy,amount]);
+  },[token.id,token.onchain?.launchId,token.hookLaunch,address,wallet,buy,amount]);
   const holding=token.onchain?.walletBalance;
   const balance=buy?(balanceExact??String(store.balance)):(holding===undefined?'NaN':bn(holding).shiftedBy(-18).toFixed());
   const known=wallet&&online&&!wrongChain&&(buy?balanceReady:holding!==undefined);
@@ -37,7 +37,7 @@ export default function OnchainTradePanel({token,open}:{token:Token;open:OpenShe
     <div className="quick-amounts">{(buy?[0.1,0.5,1]:[25,50,100]).map(value=><button type="button" key={value} disabled={!buy&&(!known||!bn(balance).gt(0))} onClick={()=>setAmount(buy?String(value):bn(balance).times(value).div(100).toFixed())}>{value}{buy?' HYPE':'%'}</button>)}</div>
     <dl className="facts"><div className="fact"><dt>{t('预计收到','Estimated receive')}</dt><dd>{quote?formatCompactNumber(quote.output.toString(), {decimals:18}):'—'} {buy?token.symbol:'HYPE'}</dd></div><div className="fact"><dt>{t('最低收到','Minimum receive')}</dt><dd>{minimum>0n?formatCompactNumber(minimum.toString(), {decimals:18}):'—'}</dd></div><div className="fact"><dt>{t('预计交易费','Estimated fee')} · {tax}%</dt><dd>{n(fee.shiftedBy(-18),6)} HYPE</dd></div><div className="fact"><dt>{t('预计价格影响','Estimated price impact')}</dt><dd>{n(impact)}%</dd></div></dl>
     <label className="slippage">{t('滑点容忍度','Slippage tolerance')}<span><input aria-label={t('滑点百分比','Slippage percentage')} value={slippage} onChange={e=>setSlippage(e.target.value)} type="number" min="0.1" max="50" step="0.1"/>%</span></label>
-    {issue&&<p className="field-error" role="alert">{error(issue)}</p>}
+    {issue&&<p className="field-error" role="alert">{issue==='openingCap'&&token.hookLaunch?t('开盘前 60 秒，普通钱包累计买入上限为初始供应量的 1%。','During the first 60 seconds, ordinary wallets can buy up to 1% of the initial supply.'):error(issue)}</p>}
     <button className="primary wide" disabled={!online||(wallet&&!wrongChain&&(busy||!quote||minimum<=0n))} onClick={()=>{if(!wallet||wrongChain){connect();return;}if(quote&&minimum>0n)open({type:'onchain-trade',tokenId:token.id,quote,minimumOut:minimum})}}>{!wallet?t('连接钱包','Connect wallet'):wrongChain?t('切换网络','Switch network'):busy?t('报价中…','Quoting…'):t('预览交易','Review trade')}</button>
     <p className="micro">{t('报价来自链上 Router；卖出时可能需要先授权代币。','Quotes come from the on-chain Router. Selling may require token approval first.')}</p>
   </section>;

@@ -1,5 +1,20 @@
 import { parseAbi } from 'viem';
 
+export const customFactoryAbi = parseAbi([
+  'function launchCount() view returns (uint256)',
+  'function hook() view returns (address)',
+  'function buyback() view returns (address)',
+  'function access() view returns (address)',
+  'struct Launch { address token; address creator; address vault; address treasury; bytes32 poolId; uint256 supply; uint64 createdAt; uint16 buyBps; uint16 sellBps; uint16 projectBps; int24 upperTick; }',
+  'function getLaunch(uint256 id) view returns (Launch)',
+]);
+export const customHookAbi = parseAbi([
+  'function solvent() view returns (bool)',
+  'function projectDue(uint256 launchId) view returns (uint256)',
+  'function collectProjectFees(uint256 launchId) returns (uint256)',
+  'event ProjectPaid(uint256 indexed launchId,address indexed treasury,uint256 amount)',
+]);
+
 export const factoryAbi = parseAbi([
   'event LaunchCreated(uint256 indexed launchId,address indexed token,address indexed dev,address vault,bytes32 poolId,uint256 targetXId,uint8 mode,uint16 buyBps,uint16 sellBps,uint64 createdAt)',
   'event LaunchCreated(uint256 indexed launchId,address indexed token,address indexed dev,address vault,bytes32 poolId,uint256 targetXId,uint8 mode,uint16 buyBps,uint16 sellBps,uint64 createdAt,string metadataURI)',

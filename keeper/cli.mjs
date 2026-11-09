@@ -16,6 +16,7 @@ try {
  const executeLocal=args.includes('--execute')||args.includes('--execute-local');
  const account=executeLocal?loadKeeperAccount(c.keystoreFile,c.passwordFile):null;
  const adapter=new ViemKeeperAdapter({...c,account});
+ await adapter.assertCustomDeployment();
  const runtime=new KeeperRuntime({store,adapter,executeLocal,network:c.network,chainId:c.chainId,confirmations:c.confirmations,startBlock:c.startBlock,activationBlock:c.activationBlock,minGasBalance:c.minGasBalance});
  let stopping=false;process.on('SIGINT',()=>{stopping=true;});process.on('SIGTERM',()=>{stopping=true;});
  do {

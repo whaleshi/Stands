@@ -23,11 +23,12 @@ export default function Discover({ onToken, ideas, onCreate, onIdeas, onRules }:
 }) {
   const { store, now, summaries, live, serviceError } = useProduct(), { t } = useI18n();
   const [filter, setFilter] = useState("all"), [search, setSearch] = useState(""), [sort, setSort] = useState(defaultSort);
-  const filters = [["all", t("全部", "All")], ["self", t("自主发行", "Self-launch")], ["pending", t("待站台", "Pending")], ["endorsed", t("已站台", "Endorsed")]];
+  const filters = [["all", t("全部", "All")], ["self", t("自主发行", "Self-launch")], ["pending", t("待站台", "Pending")], ["endorsed", t("已站台", "Endorsed")], ...(live?[["hook","V4 Hook"]]:[])];
   const loading=live&&summaries===undefined&&serviceError==="loading";
   const unavailable=live&&summaries===undefined&&!loading;
   const tokens:(Token|TokenSummary)[]=live?summaries??[]:store.tokens;
-  const isInFilter = (p: Token|TokenSummary, kind: string) => kind === "all" || (!isPlatformToken(p) && (kind === "pending" ? ["pending", "expired"].includes(status(p, now)) : status(p, now) === kind));
+  const isInFilter = (p: Token|TokenSummary, kind: string) => kind === "all" || (p.hookLaunch ? kind === "hook" :
+    !isPlatformToken(p) && (kind === "pending" ? ["pending", "expired"].includes(status(p, now)) : status(p, now) === kind));
   const list = tokens.filter(p => isInFilter(p, filter)).filter(p =>
     [p.name, p.symbol, p.target?.name || "", p.target?.handle || "", p.creatorName, p.address].join(" ").toLowerCase().includes(search.toLowerCase().trim()))
     .sort((a, b) => sort === "fees" ?

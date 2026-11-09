@@ -2,11 +2,25 @@ import { fileURLToPath } from "node:url";
 import { readConfig } from "./src/config/runtime";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command, isPreview }) => {
   const env = loadEnv(mode, process.cwd(), "");
   readConfig(env);
+  const apiTarget = env.API_PROXY_TARGET || "http://127.0.0.1:3001";
+  const localIpfsProxy = command === "serve" && !isPreview && new URL(apiTarget).origin === "https://stands.social";
   return {
-  server: { proxy: { "/api": { target: env.API_PROXY_TARGET || "http://127.0.0.1:3001", changeOrigin: true } } },
+  server: { proxy: { "/api": {
+    target: apiTarget, changeOrigin: true,
+    configure(proxy) {
+      if (!localIpfsProxy) return;
+      proxy.on("proxyReq", (upstream, req) => {
+        if (req.method !== "POST" || !["/api/ipfs/pin-file", "/api/ipfs/pin-metadata"].includes(req.url ?? "")) return;
+        const host = req.headers.host ?? "";
+        if (!/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host) || req.headers.origin !== "http://" + host) return;
+        upstream.setHeader("Origin", "https://stands.social");
+        upstream.removeHeader("Cookie");
+      });
+    },
+  } } },
   build: { rollupOptions: { input: [
     fileURLToPath(new URL("./index.html", import.meta.url)),
     fileURLToPath(new URL("./stan.html", import.meta.url)),

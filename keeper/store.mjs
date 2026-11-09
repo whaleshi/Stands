@@ -110,6 +110,7 @@ export class KeeperStore {
     const active=this.activeJob(),head=this.get('chainHead'),cursor=this.get('cursor');
     return {cursor,head,indexLag:head&&cursor!=null?Math.max(0,Number(head.number)-Number(cursor)):null,indexedLaunches:this.db.prepare('SELECT COUNT(*) AS n FROM launches').get().n,
       service:this.get('service'),accounting:this.get('lastAccounting'),platformPayees:this.get('platformPayees'),cooldowns:this.db.prepare('SELECT * FROM task_cooldowns ORDER BY task_key').all(),platformPayments:this.incomeEvents().filter(event=>event.eventName==='PlatformPaid'),auto:this.get('autoSnapshot'),schedule:this.get('schedule'),halt:this.get('halt'),
+      customAuto:this.get('customAutoSnapshot'),customSchedule:this.get('customSchedule'),
       active:active?(({raw,...j})=>j)(active):null,jobs:this.jobs().map(({raw,...j})=>j)};
   }
 }

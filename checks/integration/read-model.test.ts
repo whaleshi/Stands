@@ -12,8 +12,9 @@ import {schema} from '../../server/db';
 import {indexOnce} from '../../indexer/engine';
 import {revenueState} from '../../indexer/processor';
 import {createDatabaseProjection} from '../../server/database-projection';
-import {abis,stands} from '../../src/lib/contracts';
-import type {Deployment} from '../../server/config';
+import {abis,hookLaunch,stands} from '../../src/lib/contracts';
+import {customLaunchDeployment,type Deployment} from '../../server/config';
+import {marketCapUsd} from '../../src/lib/market';
 const hasPg=spawnSync('initdb',['--version']).status===0;
 test('materialized index is atomic, idempotent, reorg-safe and serves SQL-only paginated APIs',{skip:!hasPg},async t=>{
  const dir=await mkdtemp(join(tmpdir(),'stands-readmodel-'));
@@ -83,6 +84,38 @@ test('materialized index is atomic, idempotent, reorg-safe and serves SQL-only p
  assert.equal((await pool.query('SELECT count(*) AS count FROM stands_claims')).rows[0].count,'0');
  // Lost derived state bootstraps from raw stored logs without rescanning old ranges.
  await pool.query('DELETE FROM stands_read_model_state');await indexOnce(pool,d,1,100,rpc);assert.equal((await projection.snapshot(input)).tokens.length,1);assert.equal(reads,initialReads);
+ await t.test('V4 issuance indexes new launches and excludes only the pre-release test token',async()=>{
+  const hookDeployment={...customLaunchDeployment(d)!,startBlock:'3'};
+  const previousCount=logs.length;
+  const hidden='0x337810241af1bb594c0e9c12d30ca392f57b945e';
+  const next='0x8888888888888888888888888888888888888888';
+  const previousPool=hash(1701),nextPool=hash(1702),unit=10n**18n;
+  for(const [id,address,poolId,block] of [[1n,hidden,previousPool,3],[2n,next,nextPool,4]] as const){
+   event(abis.manager,'Initialize',stands.addresses.manager,{id:poolId,sqrtPriceX96:1n<<96n},block,0);
+   event(abis.hookLaunchFactory,'LaunchCreated',hookLaunch.addresses.factory,{launchId:id,token:address,creator:dev,vault,treasury:wallet,poolId,supply:4096n*unit,projectBps:8000,buyBps:300,sellBps:400},block,1);
+   event(abis.manager,'Swap',stands.addresses.manager,{id:poolId,amount0:-unit,amount1:unit,sqrtPriceX96:1n<<96n},block,2);
+   event(abis.hookLaunchHook,'TradeFees',hookLaunch.addresses.hook,{launchId:id,poolId,trader:wallet,buy:true,fee:100n,projectFee:80n,buybackFee:20n},block,3);
+  }
+  const hookRpc={...rpc,getBlockNumber:async()=>5n,getBlock:async({blockNumber}:{blockNumber:bigint})=>blockNumber===0n?{hash:hookLaunch.genesisHash}:rpc.getBlock({blockNumber}),
+   getLogs:async({address,fromBlock,toBlock,event,args}:any)=>{
+    const addresses=(Array.isArray(address)?address:[address]).map((a:string)=>a.toLowerCase());
+    const topic=event?encodeEventTopics({abi:[event],eventName:event.name})[0]:undefined;
+    return logs.slice(previousCount).filter(log=>addresses.includes(log.address.toLowerCase())&&log.blockNumber>=fromBlock&&log.blockNumber<=toBlock&&(!topic||log.topics[0]===topic&&args.id.includes(log.topics[1])));
+   },
+   readContract:async({functionName}:{functionName:string})=>({name:'V4 Token',symbol:'HOOK',initialLiquidity:1000n,lowerTick:-120})[functionName as 'name'],
+  } as unknown as PublicClient;
+  await indexOnce(pool,hookDeployment,1,100,hookRpc);
+  assert.equal((await pool.query('SELECT count(*) FROM stands_tokens WHERE deployment_id=$1',[hookDeployment.deploymentId])).rows[0].count,'2');
+  const list=await projection.snapshot({pool,deployment:d,purpose:'list'});
+  assert.deepEqual(list.tokens.filter(t=>t.hookLaunch).map(t=>t.address),[next]);
+  const detail=(await projection.snapshot({pool,deployment:d,tokenAddress:next})).tokens[0];
+  assert.equal(detail.id,'hook:2');
+  assert.equal(detail.hookLaunch?.supply,'4096');
+  assert.equal(marketCapUsd(detail,1),4096);
+  assert.equal((await projection.chart({pool,deployment:d,tokenAddress:next})).market?.swaps.length,1);
+  assert.equal((await projection.trades({pool,deployment:d,tokenAddress:next,page:1})).items[0].fee,'100');
+  await assert.rejects(projection.snapshot({pool,deployment:d,tokenAddress:hidden}),/tokenNotFound/);
+ });
 });
 test('expired pending rewards are counted once when redirected to the platform',()=>{
  const event=(event_name:string,args:Record<string,string|boolean>)=>({address:stands.addresses.revenue,event_name,args:{launchId:'1',...args},block_number:'1',block_hash:'0xa',transaction_hash:'0xabc'});

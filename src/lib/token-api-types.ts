@@ -1,6 +1,6 @@
 import type {Token,Store,Ledger} from './domain';
 import type {PoolMarket} from './token-market';
-export type TokenSummary=Pick<Token,'id'|'address'|'name'|'symbol'|'image'|'art'|'color'|'mode'|'createdAt'|'endorsedAt'|'target'|'creator'|'creatorName'|'buyTax'|'sellTax'|'launchIdeaId'> & {
+export type TokenSummary=Pick<Token,'id'|'address'|'name'|'symbol'|'image'|'art'|'color'|'mode'|'createdAt'|'endorsedAt'|'target'|'creator'|'creatorName'|'buyTax'|'sellTax'|'launchIdeaId'|'hookLaunch'> & {
  platformToken?:boolean;
  ledger:Pick<Ledger,'creator'|'recipient'|'pending'|'expired'>;
  market?:PoolMarket; holderCount?:number; top10?:string;

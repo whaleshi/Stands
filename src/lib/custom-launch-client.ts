@@ -1,0 +1,87 @@
+import {
+  getAddress, isAddressEqual, keccak256, parseAbi, parseEventLogs, type Address,
+  type Hash, type PublicClient, type WalletClient,
+} from 'viem';
+import deployment from '../../contracts/elysium-custom-launch.json';
+import existingDeployment from '../../contracts/elysium.json';
+import { runtime } from '../config/runtime';
+import { isIpfsCid } from './ipfs';
+import { createStandsClient, verifyStandsChain } from './stands-client';
+
+export const hookLaunchRpc = existingDeployment.rpcUrl;
+export const hookLaunchClient = createStandsClient([...new Set([hookLaunchRpc, ...runtime.rpcUrls])]);
+const factory = getAddress(deployment.addresses.factory);
+const abi = parseAbi([
+  'struct LaunchConfig { string name; string symbol; string metadataURI; uint256 wholeSupply; address treasury; uint16 buyBps; uint16 sellBps; uint16 projectBps; }',
+  'function canCreate(address creator) view returns (bool)',
+  'function create(LaunchConfig config, uint128 minimumOut, uint256 deadline) payable returns (uint256 id, address token)',
+  'event LaunchCreated(uint256 indexed launchId, address indexed token, address indexed creator, address vault, address treasury, bytes32 poolId, uint256 supply, uint16 buyBps, uint16 sellBps, uint16 projectBps, int24 upperTick, string metadataURI)',
+  'error Unauthorized()',
+  'error InvalidLaunch()',
+]);
+
+export type PendingHookLaunch = { hash: Hash; creator: Address };
+
+export function canCreateHookLaunch(client: PublicClient, creator: Address) {
+  return client.readContract({ address: factory, abi, functionName: 'canCreate', args: [creator] });
+}
+
+export async function assertHookLaunchDeployment(client: PublicClient) {
+  if (deployment.chainId !== existingDeployment.chainId || deployment.genesisHash !== existingDeployment.genesisHash) {
+    throw new Error('chainMismatch');
+  }
+  await verifyStandsChain(client);
+  const roles = ['factory', 'hook', 'buyback'] as const;
+  await Promise.all(roles.map(async role => {
+    const code = await client.getBytecode({ address: getAddress(deployment.addresses[role]) });
+    if (!code || keccak256(code) !== deployment.codeHashes[role]) throw new Error('contractCodeMismatch');
+  }));
+}
+
+export async function assertHookLaunchWallet(wallet: WalletClient, creator: Address) {
+  if (!wallet.account || !isAddressEqual(wallet.account.address, creator)) throw new Error('accountChanged');
+  if (wallet.chain?.id !== deployment.chainId || await wallet.getChainId() !== deployment.chainId) {
+    throw new Error('chainMismatch');
+  }
+  const [active] = await wallet.getAddresses();
+  if (!active || !isAddressEqual(active, creator)) throw new Error('accountChanged');
+}
+
+export async function prepareHookLaunch(client: PublicClient, creator: Address, {
+  config, value, minimumOut,
+}: {
+  config: {
+    name: string;
+    symbol: string;
+    metadataURI: string;
+    wholeSupply: bigint;
+    treasury: Address;
+    buyBps: number;
+    sellBps: number;
+    projectBps: number;
+  };
+  value: bigint;
+  minimumOut: bigint;
+}) {
+  if (!config.metadataURI.startsWith('ipfs://') || !isIpfsCid(config.metadataURI.slice(7))) {
+    throw new Error('invalidMetadataURI');
+  }
+  const { timestamp } = await client.getBlock({ blockTag: 'latest' });
+  return client.simulateContract({
+    address: factory, abi, functionName: 'create', args: [config, minimumOut, timestamp + 300n], value, account: creator,
+  });
+}
+
+export async function confirmHookLaunch(client: PublicClient, pending: PendingHookLaunch) {
+  const receipt = await client.waitForTransactionReceipt({
+    hash: pending.hash, confirmations: 2, pollingInterval: 1500, timeout: 35_000,
+  });
+  const hash = receipt.transactionHash;
+  if (receipt.status !== 'success') return { state: 'failed', hash } as const;
+  const [event] = parseEventLogs({
+    abi, eventName: 'LaunchCreated',
+    logs: receipt.logs.filter(log => isAddressEqual(log.address, factory)),
+  }).filter(log => isAddressEqual(log.args.creator, pending.creator));
+  if (!event) return { state: 'missing', hash } as const;
+  return { state: 'confirmed', hash, token: event.args.token, poolId: event.args.poolId } as const;
+}

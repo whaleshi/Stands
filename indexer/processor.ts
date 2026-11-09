@@ -1,10 +1,10 @@
-import {isStandsDeployment} from '../server/config';
+import {isHookLaunchDeployment,isStandsDeployment} from '../server/config';
 import {processFunding} from './funding';
 import {readIpfsMetadata,type IpfsMetadata} from '../server/token-metadata';
 import type {PoolClient} from 'pg';
 import {formatEther,zeroAddress,type Address,type PublicClient} from 'viem';
-import {abis,stands} from '../src/lib/contracts';
-import type {Token} from '../src/lib/domain';
+import {abis,hookLaunch,stands} from '../src/lib/contracts';
+import {emptyLedger,short,type Token} from '../src/lib/domain';
 import type {Deployment} from '../server/config';
 import {poolMarket,type MarketEvent} from '../server/pool-market';
 import {launchHistory,indexedTokenBalance} from '../server/launch-history';
@@ -39,47 +39,68 @@ export function revenueState(events:MarketEvent[],launchId:string){
  if(pending<0n||creatorWithdrawn>creator||recipientWithdrawn>recipient)throw new Error('Incomplete indexed revenue history');
  return {recipientWallet,endorsedAt,ledger:{creator:display(creator),creatorWithdrawn:display(creatorWithdrawn),recipient:display(recipient),recipientWithdrawn:display(recipientWithdrawn),pending:display(pending),expired:display(expired),platform:display(platform),buyback:display(buyback)}};
 }
-async function basics(db:PoolClient,d:Deployment,launch:TimedEvent,rpc:PublicClient){
+async function basics(db:PoolClient,d:Deployment,launch:TimedEvent,rpc:PublicClient,custom:boolean){
  const a=launch.args,token=String(a.token).toLowerCase();
  const existing=await db.query('SELECT data FROM stands_token_basics WHERE deployment_id=$1 AND token_address=$2',[d.deploymentId,token]);
- if(existing.rows[0])return existing.rows[0].data as {name:string;symbol:string;position:{liquidity:string;lowerTick:number};metadata?:IpfsMetadata};
+ const cached=existing.rows[0]?.data as {name:string;symbol:string;position:{liquidity:string;lowerTick:number};metadata?:IpfsMetadata;launchHash?:string}|undefined;
+ if(cached&&(!custom||cached.launchHash===launch.transaction_hash))return cached;
  // These fields are fixed when this non-upgradeable token/vault is created.
  // Read once from current state; pruned RPC nodes cannot serve creation-block storage.
  // Balances, swaps and revenue continue to come only from canonical indexed events.
  const [name,symbol,liquidity,lower]=await Promise.all([
   rpc.readContract({address:token as Address,abi:abis.token,functionName:'name',blockTag:'latest'}),
   rpc.readContract({address:token as Address,abi:abis.token,functionName:'symbol',blockTag:'latest'}),
-  rpc.readContract({address:String(a.vault) as Address,abi:abis.vault,functionName:'initialLiquidity',blockTag:'latest'}),
-  rpc.readContract({address:String(a.vault) as Address,abi:abis.vault,functionName:'LOWER',blockTag:'latest'}),
+  rpc.readContract({address:String(a.vault) as Address,abi:custom?abis.hookLaunchVault:abis.vault,functionName:'initialLiquidity',blockTag:'latest'}),
+  rpc.readContract({address:String(a.vault) as Address,abi:custom?abis.hookLaunchVault:abis.vault,functionName:custom?'lowerTick':'LOWER',blockTag:'latest'}),
  ]);
  const metadata=await readIpfsMetadata(a.metadataURI);
- const value={name:String(name),symbol:String(symbol),position:{liquidity:String(liquidity),lowerTick:Number(lower)},metadata};
- await db.query('INSERT INTO stands_token_basics VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[d.deploymentId,token,JSON.stringify(value)]);
+ const value={name:String(name),symbol:String(symbol),position:{liquidity:String(liquidity),lowerTick:Number(lower)},metadata,launchHash:custom?launch.transaction_hash:undefined};
+ await db.query('INSERT INTO stands_token_basics VALUES($1,$2,$3) ON CONFLICT(deployment_id,token_address) DO UPDATE SET data=EXCLUDED.data',[d.deploymentId,token,JSON.stringify(value)]);
  return value;
+}
+function projectFees(events:TimedEvent[],id:string){
+ let total=0n,project=0n,paid=0n,buyback=0n;
+ for(const event of events){
+  if(event.address!==hookLaunch.addresses.hook.toLowerCase()||event.args?.launchId!==id)continue;
+  if(event.event_name==='TradeFees'){
+   total+=integer(event.args.fee);
+   project+=integer(event.args.projectFee);
+   buyback+=integer(event.args.buybackFee);
+  }else if(event.event_name==='ProjectPaid')paid+=integer(event.args.amount);
+ }
+ return {total:display(total),project:display(project),paid:display(paid),buyback:display(buyback)};
 }
 // Runs in the same transaction as raw events and the cursor. Only launches touched
 // by a new batch are replayed; API requests never replay events or query the chain.
 export async function processReadModel(db:PoolClient,d:Deployment,through:bigint,at:bigint,rpc:PublicClient,from?:bigint){
- if(!isStandsDeployment(d))return;
- const launches=(await db.query("SELECT * FROM stands_events WHERE deployment_id=$1 AND address=$2 AND event_name='LaunchCreated' AND block_number<=$3 ORDER BY block_number,log_index",[d.deploymentId,stands.addresses.factory.toLowerCase(),through.toString()])).rows as TimedEvent[];
+ const custom=isHookLaunchDeployment(d);
+ if(!custom&&!isStandsDeployment(d))return;
+ const factory=(custom?hookLaunch.addresses.factory:stands.addresses.factory).toLowerCase();
+ const hook=custom?hookLaunch.addresses.hook:stands.addresses.hook;
+ const launches=(await db.query("SELECT * FROM stands_events WHERE deployment_id=$1 AND address=$2 AND event_name='LaunchCreated' AND block_number<=$3 ORDER BY block_number,log_index",[d.deploymentId,factory,through.toString()])).rows as TimedEvent[];
  let changed:TimedEvent[]|undefined;
  if(from!==undefined)changed=(await db.query('SELECT * FROM stands_events WHERE deployment_id=$1 AND block_number BETWEEN $2 AND $3',[d.deploymentId,from.toString(),through.toString()])).rows;
  if(from===undefined)await db.query('DELETE FROM stands_tokens WHERE deployment_id=$1',[d.deploymentId]);
  for(const launch of launches){
   const a=launch.args,id=String(a.launchId),token=String(a.token).toLowerCase(),poolId=String(a.poolId).toLowerCase();
-  const touched=!changed||changed.some(e=>e.args.launchId===id||e.address.toLowerCase()===token||String(e.args.id).toLowerCase()===poolId);
+  const touched=!changed||changed.some(e=>e.args?.launchId===id||e.address.toLowerCase()===token||String(e.args?.id).toLowerCase()===poolId);
   if(!touched)continue;
   const events=(await db.query(`SELECT * FROM stands_events WHERE deployment_id=$1 AND block_number<=$2 AND (address=$3 OR args->>'launchId'=$4 OR lower(args->>'id')=$5) ORDER BY block_number,log_index`,[d.deploymentId,through.toString(),token,id,poolId])).rows as TimedEvent[];
   if(events.some(e=>e.block_timestamp===null||e.block_timestamp===undefined))throw new Error('Event timestamps need backfill');
-  const info=await basics(db,d,launch,rpc),state=revenueState(events,id),createdAt=Number(a.createdAt)*1000;
-  const history=launchHistory(events.filter(e=>e.event_name==='Transfer'?e.address===token:e.event_name==='CreationBuy'?e.address===stands.addresses.factory.toLowerCase():e.address===stands.addresses.revenue.toLowerCase()),token as Address,String(a.dev) as Address,String(a.vault) as Address,stands.addresses.manager,id);
-  const market=await poolMarket(events,stands.addresses.manager,poolId,Number(at)*1000,createdAt,async event=>Number((event as TimedEvent).block_timestamp)*1000,{token,hook:stands.addresses.hook,launchId:id});
+  const creator=String(custom?a.creator:a.dev);
+  const createdAt=Number(custom?launch.block_timestamp:a.createdAt)*1000;
+  const info=await basics(db,d,launch,rpc,custom);
+  const fees=custom?projectFees(events,id):undefined;
+  const state=fees?{ledger:{...emptyLedger(),buyback:fees.buyback},recipientWallet:undefined}:revenueState(events,id);
+  const history=launchHistory(events.filter(e=>e.event_name==='Transfer'?e.address===token:e.event_name==='CreationBuy'?e.address===factory:e.address===stands.addresses.revenue.toLowerCase()),token as Address,creator as Address,String(a.vault) as Address,stands.addresses.manager,id);
+  const market=await poolMarket(events,stands.addresses.manager,poolId,Number(at)*1000,createdAt,async event=>Number((event as TimedEvent).block_timestamp)*1000,{token,hook,launchId:id,custom});
   if(market)market.position=info.position;
-  const data:Token={id,name:info.name,symbol:info.symbol,address:token,creator:String(a.dev),creatorName:String(a.dev).slice(0,6)+'…'+String(a.dev).slice(-4),mode:Number(a.mode)===0?'self':'invite',createdAt,...state,
-   buyTax:Number(a.buyBps)/100,sellTax:Number(a.sellBps)/100,metadataURI:String(a.metadataURI),description:'',art:'brand',color:'#eee',sold:0,volume:0,totalVolume:0,change:0,firstBuy:history.firstBuy,creatorHolding:display(indexedTokenBalance(events,token,String(a.dev))),trades:[],openingBought:{},...info.metadata,
-   onchain:{platformToken:Number(a.mode)===2,platformConfiguredAt:events.filter(e=>e.address===stands.addresses.buyback.toLowerCase()&&e.event_name==='PlatformConfigured').map(e=>Number(e.args.configuredAt)*1000).at(-1),launchId:id,blockNumber:through.toString(),metadataReady:!!info.metadata,historyReady:true,totalFees:history.fees,poolTokens:display(indexedTokenBalance(events,token,stands.addresses.manager)),burned:display(indexedTokenBalance(events,token,'0x000000000000000000000000000000000000dEaD')),market:market?{...market,swaps:[]}:undefined},
+  const data:Token={id:custom?'hook:'+id:id,name:info.name,symbol:info.symbol,address:token,creator,creatorName:short(creator),mode:custom||Number(a.mode)===0?'self':'invite',createdAt,...state,
+   hookLaunch:fees?{supply:formatEther(integer(a.supply)),treasury:String(a.treasury),projectBps:Number(a.projectBps),projectFees:fees.project,projectPaid:fees.paid}:undefined,
+   buyTax:Number(a.buyBps)/100,sellTax:Number(a.sellBps)/100,metadataURI:String(a.metadataURI),description:'',art:'brand',color:'#eee',sold:0,volume:0,totalVolume:0,change:0,firstBuy:history.firstBuy,creatorHolding:display(indexedTokenBalance(events,token,creator)),trades:[],openingBought:{},...info.metadata,
+   onchain:{platformToken:Number(a.mode)===2,platformConfiguredAt:events.filter(e=>e.address===stands.addresses.buyback.toLowerCase()&&e.event_name==='PlatformConfigured').map(e=>Number(e.args.configuredAt)*1000).at(-1),launchId:id,blockNumber:through.toString(),metadataReady:!!info.metadata,historyReady:true,totalFees:fees?.total??history.fees,poolTokens:display(indexedTokenBalance(events,token,stands.addresses.manager)),burned:display(indexedTokenBalance(events,token,'0x000000000000000000000000000000000000dEaD')),market:market?{...market,swaps:[]}:undefined},
   };
-  await db.query(`INSERT INTO stands_tokens VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(deployment_id,token_address) DO UPDATE SET recipient_wallet=$6,data=$8`,[d.deploymentId,id,token,String(a.dev).toLowerCase(),String(a.targetXId),state.recipientWallet?.toLowerCase()??null,launch.block_number,JSON.stringify(data)]);
+  await db.query(`INSERT INTO stands_tokens VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(deployment_id,token_address) DO UPDATE SET recipient_wallet=$6,data=$8`,[d.deploymentId,id,token,creator.toLowerCase(),custom?'0':String(a.targetXId),state.recipientWallet?.toLowerCase()??null,launch.block_number,JSON.stringify(data)]);
   await db.query('DELETE FROM stands_holders WHERE deployment_id=$1 AND token_address=$2',[d.deploymentId,token]);
   for(const holder of history.holders)await db.query('INSERT INTO stands_holders VALUES($1,$2,$3,$4)',[d.deploymentId,token,holder.address,indexedTokenBalance(events,token,holder.address).toString()]);
   await db.query('DELETE FROM stands_swaps WHERE deployment_id=$1 AND token_address=$2',[d.deploymentId,token]);
@@ -96,8 +117,10 @@ export async function processReadModel(db:PoolClient,d:Deployment,through:bigint
    }
   }
  }
- if(!changed||changed.some(e=>[stands.addresses.revenue.toLowerCase(),stands.addresses.buyback.toLowerCase()].includes(e.address)))await processFunding(db,d.deploymentId,through,at);
- else await db.query('UPDATE stands_platform_funding SET data=jsonb_set(data,\'{updatedAt}\',to_jsonb($2::bigint)) WHERE deployment_id=$1',[d.deploymentId,Number(at)*1000]);
+ if(!custom){
+  if(!changed||changed.some(e=>[stands.addresses.revenue.toLowerCase(),stands.addresses.buyback.toLowerCase()].includes(e.address)))await processFunding(db,d.deploymentId,through,at);
+  else await db.query('UPDATE stands_platform_funding SET data=jsonb_set(data,\'{updatedAt}\',to_jsonb($2::bigint)) WHERE deployment_id=$1',[d.deploymentId,Number(at)*1000]);
+ }
  await db.query(`INSERT INTO stands_read_model_state VALUES($1,$2,$3,3,now()) ON CONFLICT(deployment_id) DO UPDATE SET block_number=$2,block_timestamp=$3,version=3,updated_at=now()`,[d.deploymentId,through.toString(),at.toString()]);
 }
 

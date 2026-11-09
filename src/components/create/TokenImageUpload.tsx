@@ -5,16 +5,18 @@ import { Artwork } from "../ui/icons";
 import BrandState from "../ui/BrandState";
 import { api, ApiError } from "../../lib/api";
 import { maxIpfsImageBytes, validateIpfsImageFile } from "../../lib/image-file";
-import { prepareTokenImage } from "../../lib/token-image";
+import { cropTokenImage, prepareTokenImage } from "../../lib/token-image";
 
 export default function TokenImageUpload({
   value,
   sourceMedia,
+  previewOnly = false,
   onChange,
   onBusyChange,
 }: {
   value?: string;
   sourceMedia?: "photo" | "video";
+  previewOnly?: boolean;
   onChange: (image: string | undefined) => void;
   onBusyChange: (busy: boolean) => void;
 }) {
@@ -47,6 +49,11 @@ export default function TokenImageUpload({
     try {
       const invalid = await validateIpfsImageFile(file);
       if (invalid) { setError(file.size > maxIpfsImageBytes ? "imageTooLarge" : "invalidImage"); return; }
+      if (previewOnly) {
+        const image = await cropTokenImage(file);
+        if (current === request.current) onChange(image);
+        return;
+      }
       const cropped = await prepareTokenImage(file);
       if (current !== request.current) return;
       const result = await api.pinImage(cropped, upload.signal);
@@ -54,7 +61,7 @@ export default function TokenImageUpload({
     } catch (reason) {
       if (current === request.current)
         setError(
-          reason instanceof ApiError ? reason.code : "ipfsUploadFailed",
+          reason instanceof ApiError ? reason.code : previewOnly ? "invalidImage" : "ipfsUploadFailed",
         );
     } finally {
       if (current === request.current) {
@@ -89,7 +96,7 @@ export default function TokenImageUpload({
       <button
         type="button"
         className="image-upload-button"
-        aria-label={value ? t("更换代币图像", "Replace token image") : t("上传代币图像", "Upload token image")}
+        aria-label={value ? t("更换代币图像", "Replace token image") : previewOnly ? t("选择预览图片", "Choose preview image") : t("上传代币图像", "Upload token image")}
         aria-describedby="token-image-hint"
         disabled={busy}
         onClick={() => input.current?.click()}
@@ -102,7 +109,7 @@ export default function TokenImageUpload({
           )}
         </span>
         <span className="image-upload-copy">
-          <b>{busy ? t("正在上传…", "Uploading…") : value ? t("点击更换图片", "Replace image") : t("点击上传图片", "Upload image")}</b>
+          <b>{busy ? (previewOnly ? t("正在处理…", "Processing…") : t("正在上传…", "Uploading…")) : value ? t("点击更换图片", "Replace image") : previewOnly ? t("选择预览图片", "Choose preview image") : t("点击上传图片", "Upload image")}</b>
           <span id="token-image-hint">
             {sourceMedia ? sourceLabel : value ? t("正方形 · 512 × 512", "Square · 512 × 512") : t("最大 5 MB · 自动裁剪为正方形", "Up to 5 MB · Cropped to a square")}
           </span>
@@ -116,18 +123,18 @@ export default function TokenImageUpload({
       )}
       <span className="sr-only" role="status">
         {busy
-          ? t("正在上传至 IPFS", "Uploading to IPFS")
+          ? (previewOnly ? t("正在处理图片", "Processing image") : t("正在上传至 IPFS", "Uploading to IPFS"))
           : sourceMedia
             ? sourceLabel
             : value
-              ? t("图片已保存至 IPFS", "Image saved to IPFS")
+              ? (previewOnly ? t("本地图片已就绪", "Local image ready") : t("图片已保存至 IPFS", "Image saved to IPFS"))
               : t("未上传图片", "No image uploaded")}
       </span>
       {error && (
         <div role="alert">
           <BrandState
             kind="error"
-            title={t("图片上传失败", "Image upload failed")}
+            title={previewOnly ? t("图片读取失败", "Could not load image") : t("图片上传失败", "Image upload failed")}
             description={errorText(error)}
             actionLabel={t("重新选择", "Choose another image")}
             onAction={() => input.current?.click()}

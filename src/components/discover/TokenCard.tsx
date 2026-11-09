@@ -19,8 +19,8 @@ export function TokenCard({ token: p, now, onClick }: { token: Token|TokenSummar
   const handle=p.target?.handle?.replace(/^@/,'');
   const xUrl=p.target&&/^\d+$/.test(p.target.id)?`https://x.com/i/user/${p.target.id}`:handle&&/^[A-Za-z0-9_]{1,15}$/.test(handle)?`https://x.com/${handle}`:undefined;
   const accountLabel=p.target?.name||handle||`X #${p.target?.id??''}`;
-  const label = platform?t("价格", "Price"):state === "self" ? t("创建者收入", "Creator income") : state === "pending" ? t("待认领奖励", "Unclaimed reward") : state === "expired" ? t("超时转入回购", "Routed to buyback") : t("累计本人收入", "Endorser income");
-  const value = state === "self" ? p.ledger.creator : state === "pending" ? p.ledger.pending : state === "expired" ? p.ledger.expired : p.ledger.recipient;
+  const label = platform?t("价格", "Price"):p.hookLaunch?t("累计金库收入", "Treasury fees"):state === "self" ? t("创建者收入", "Creator income") : state === "pending" ? t("待认领奖励", "Unclaimed reward") : state === "expired" ? t("超时转入回购", "Routed to buyback") : t("累计本人收入", "Endorser income");
+  const value = p.hookLaunch?.projectFees ?? (state === "self" ? p.ledger.creator : state === "pending" ? p.ledger.pending : state === "expired" ? p.ledger.expired : p.ledger.recipient);
   const display = (amount: BigNumber.Value, unitPrice = false) => {
     const hype = bn(amount);
     if (!hype.isFinite()) return '—';

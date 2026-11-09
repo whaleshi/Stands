@@ -1,15 +1,17 @@
 import {scanCanonicalRange} from '../shared/canonical-range.mjs';
-import {isStandsDeployment} from '../server/config';
+import {isHookLaunchDeployment,isStandsDeployment} from '../server/config';
 import {processReadModel,rebuildReadModel} from './processor';
 import {createStandsClient} from '../src/lib/stands-client';
 import {createRpcPoolTransport} from '../shared/rpc-pool.mjs';
 import {MULTICALL_BATCH} from '../src/config/multicall';
 import {stands} from '../src/lib/contracts';
 import { createHash } from 'node:crypto';
-import { createPublicClient, decodeEventLog, isAddress, type Address } from 'viem';
+import { createPublicClient, decodeEventLog, isAddress, parseAbiItem, type Address, type Hex } from 'viem';
 import type { Pool, PoolClient } from 'pg';
 import type { Deployment } from '../server/config';
 export const json = (value: unknown) => JSON.stringify(value, (_, item) => typeof item === 'bigint' ? item.toString() : item);
+const initialize = parseAbiItem('event Initialize(bytes32 indexed id, address indexed currency0, address indexed currency1, uint24 fee, int24 tickSpacing, address hooks, uint160 sqrtPriceX96, int24 tick)');
+const swap = parseAbiItem('event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)');
 export function deploymentFingerprint(d: Deployment) {
   return createHash('sha256').update(json({ chainId: d.chainId, startBlock: d.startBlock,
     addresses: d.addresses.map(a => a.toLowerCase()).sort(), abi: d.abi, factoryAddress: d.factoryAddress?.toLowerCase(), genesisHash:d.genesisHash })).digest('hex');
@@ -61,7 +63,8 @@ export async function indexOnce(pool: Pool, d: Deployment, confirmations: number
         } catch (error) { await db.query('ROLLBACK'); throw error; }
       }
     }
-    if(previous&&isStandsDeployment(d)){
+    const custom=isHookLaunchDeployment(d),projectsLaunches=isStandsDeployment(d)||custom;
+    if(previous&&projectsLaunches){
       const state=(await db.query('SELECT block_number,version FROM stands_read_model_state WHERE deployment_id=$1',[d.deploymentId])).rows[0];
       if(!state||state.version!==3||BigInt(state.block_number)!==BigInt(previous.block_number)){
         await db.query('BEGIN');
@@ -76,7 +79,9 @@ export async function indexOnce(pool: Pool, d: Deployment, confirmations: number
       from,to:end,previous:previous?{hash:previous.block_hash}:null,
       readBlock:number=>rpc.getBlock({blockNumber:number}),
       readLogs:async()=>{
-      let rangeLogs=await rpc.getLogs({address:d.addresses,fromBlock:from,toBlock:end});
+      const manager=stands.addresses.manager.toLowerCase();
+      const coreAddresses=custom?d.addresses.filter(address=>address.toLowerCase()!==manager):d.addresses;
+      let rangeLogs=await rpc.getLogs({address:coreAddresses,fromBlock:from,toBlock:end});
       if(!d.factoryAddress)return rangeLogs;
       const discovered = new Set<string>();
       const poolIds = new Set<string>();
@@ -92,8 +97,14 @@ export async function indexOnce(pool: Pool, d: Deployment, confirmations: number
       }
       // The official Manager is shared with other projects. Keep only this Factory's pools,
       // including pools discovered later in the same batch (first-buy swaps precede LaunchCreated).
-      if (isStandsDeployment(d)) {
-        const manager=stands.addresses.manager.toLowerCase();
+      if (custom) {
+        const ids=[...poolIds] as Hex[];
+        for(let i=0;i<ids.length;i+=100) {
+          const args={id:ids.slice(i,i+100)};
+          rangeLogs.push(...await rpc.getLogs({address:stands.addresses.manager,event:initialize,args,fromBlock:from,toBlock:end}));
+          rangeLogs.push(...await rpc.getLogs({address:stands.addresses.manager,event:swap,args,fromBlock:from,toBlock:end}));
+        }
+      } else if (projectsLaunches) {
         rangeLogs=rangeLogs.filter(log=>log.address.toLowerCase()!==manager
           || (log.topics[1]!==undefined && poolIds.has(log.topics[1].toLowerCase())));
       }

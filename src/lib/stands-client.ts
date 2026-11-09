@@ -1,7 +1,7 @@
 import {MULTICALL3_ADDRESS,MULTICALL_BATCH} from '../config/multicall';
 import { bn, BigNumber } from './number';
 import { createPublicClient, defineChain, decodeEventLog, fallback, http, keccak256, parseEther, type Address, type Hex, type PublicClient, type WalletClient } from 'viem';
-import { abis, stands, type Endorsement } from './contracts';
+import { abis, hookLaunch, stands, type Endorsement } from './contracts';
 import {isIpfsCid} from './ipfs';
 import { MAX_SWAP_AMOUNT, permit2Abi, universalRouterAbi, universalSwapInput, v4QuoterAbi } from './uniswap-v4';
 export type Launch = { token: Address; dev: Address; vault: Address; poolId: Hex; createdAt: bigint; targetXId: bigint; buyBps: number; sellBps: number; mode: number };
@@ -20,7 +20,10 @@ export async function verifyStandsDeployment(client: PublicClient) {
   }));
 }
 export const readLaunch = (client: PublicClient, id: bigint, blockNumber?: bigint) => client.readContract({ address: stands.addresses.factory, abi: abis.factory, functionName: 'getLaunch', args: [id], blockNumber }) as Promise<Launch>;
-export const readPoolKey = (client: PublicClient, id: bigint, blockNumber?: bigint) => client.readContract({ address: stands.addresses.factory, abi: abis.factory, functionName: 'poolKey', args: [id], blockNumber }) as Promise<PoolKey>;
+export const readPoolKey = (client: PublicClient, id: bigint, blockNumber?: bigint, custom = false) => client.readContract({
+  address: custom ? hookLaunch.addresses.factory : stands.addresses.factory,
+  abi: custom ? abis.hookLaunchFactory : abis.factory, functionName: 'poolKey', args: [id], blockNumber,
+}) as Promise<PoolKey>;
 export const shortDeadline = () => BigInt(Math.floor(Date.now() / 1000) + 300);
 export function slippageMinimum(output: bigint, bps: number) {
   if (!Number.isInteger(bps) || bps < 0 || bps > 5000) throw new Error('slippage');
@@ -28,9 +31,9 @@ export function slippageMinimum(output: bigint, bps: number) {
   if (minimum <= 0n) throw new Error('amount');
   return minimum;
 }
-export async function quoteStands(client: PublicClient, account: Address, id: bigint, buy: boolean, amount: bigint, deadline = shortDeadline()) {
+export async function quoteStands(client: PublicClient, account: Address, id: bigint, buy: boolean, amount: bigint, deadline = shortDeadline(), custom = false) {
   if (amount <= 0n) throw new Error('amount');
-  const key = await readPoolKey(client, id);
+  const key = await readPoolKey(client, id, undefined, custom);
   if (stands.uniswapV4) {
     if (amount > MAX_SWAP_AMOUNT) throw new Error('amount');
     const { result: [output] } = await client.simulateContract({
@@ -80,9 +83,9 @@ export async function createStandsToken(client: PublicClient, wallet: WalletClie
   }
   throw new Error('launchEventMissing');
 }
-export async function swapStands(client: PublicClient, wallet: WalletClient, id: bigint, buy: boolean, amount: bigint, minimumOut: bigint, deadline: bigint) {
+export async function swapStands(client: PublicClient, wallet: WalletClient, id: bigint, buy: boolean, amount: bigint, minimumOut: bigint, deadline: bigint, custom = false) {
   if (!wallet.account || minimumOut <= 0n || amount <= 0n || deadline <= BigInt(Math.floor(Date.now() / 1000))) throw new Error('quoteChanged');
-  const key = await readPoolKey(client, id);
+  const key = await readPoolKey(client, id, undefined, custom);
   if (stands.uniswapV4) {
     const router = stands.uniswapV4.router.address;
     if (router.toLowerCase() !== stands.addresses.router.toLowerCase()) throw new Error('contractCodeMismatch');

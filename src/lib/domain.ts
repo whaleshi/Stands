@@ -20,7 +20,9 @@ export type Ledger = {
   buyback: number; expired: number; creatorWithdrawn: number; recipientWithdrawn: number;
 };
 export type Trade = { id: string; wallet: string; side: "buy" | "sell"; hype: number; quantity: number; fee: number; at: number };
+export type HookLaunchInfo = { supply: string; treasury: string; projectBps: number; projectFees: number; projectPaid: number };
 export type Token = {
+  hookLaunch?: HookLaunchInfo;
   onchain?: { platformToken?:boolean; platformConfiguredAt?:number; market?:PoolMarket; holderCount?:number; walletBalance?:string; launchId: string; claimable?: string; blockNumber: string; metadataReady: boolean; historyReady?: boolean; holders?: {address:string;amount:number;creator:boolean}[]; totalFees?: number; poolTokens?:number; burned?:number };
   id: string; name: string; symbol: string; metadataURI?:string; launchIdeaId?: string; description: string; descriptionEn?: string;
   color: string; art: string; image?: string; mode: Mode; target?: Identity;
@@ -56,7 +58,7 @@ export const deadline = (t: Pick<Token,"createdAt">) => t.createdAt + INVITE_WIN
 export const status = (t: Pick<Token,"createdAt"|"mode"|"endorsedAt">, now = Date.now()): TokenStatus =>
   t.mode === "self" ? "self" : t.endorsedAt !== undefined ? "endorsed" : now >= deadline(t) ? "expired" : "pending";
 export const price = (t: Pick<Token, "sold"> & Partial<Pick<Token,"onchain">>) => t.onchain ? (t.onchain.market?hypePerToken(t.onchain.market.sqrtPriceX96).toNumber():Number.NaN) : bn(INITIAL_FDV).div(SUPPLY).div(bn(1).minus(bn(t.sold).div(SUPPLY)).pow(2)).toNumber();
-export const fdv = (t: Pick<Token, "sold"> & Partial<Pick<Token,"onchain">>) => bn(price(t)).times(SUPPLY).toNumber();
+export const fdv = (t: Pick<Token, "sold"> & Partial<Pick<Token,"onchain"|"hookLaunch">>) => bn(price(t)).times(t.hookLaunch?.supply??SUPPLY).toNumber();
 export const poolHype = (t: Pick<Token, "sold"> & Partial<Pick<Token,"onchain">>) => t.onchain ? lockedPoolAmounts(t.onchain.market).hype.toNumber() : bn(INITIAL_FDV).times(bn(1).div(bn(1).minus(bn(t.sold).div(SUPPLY))).minus(1)).toNumber();
 export const feesCollected = (t: Token) => t.onchain ? t.onchain.totalFees ?? Number.NaN : round(sum([t.ledger.creator, t.ledger.recipient, t.ledger.pending, t.ledger.platform, t.ledger.buyback]).toNumber());
 export function expire(t: Token, now = Date.now()): Token {

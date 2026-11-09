@@ -26,7 +26,26 @@ export function loadConfig(path) {
   config.passwordFile=config.passwordFile?resolve(dirname(absolute),config.passwordFile):null;
   config.minGasBalance=BigInt(config.minGasBalance??'100000000000000');
   if(config.minGasBalance<0n)throw new Error('Invalid gas reserve');
+  if(config.customLaunchFile)config.customLaunch=loadCustomLaunch(resolve(dirname(absolute),config.customLaunchFile),config);
   return config;
+}
+export function loadCustomLaunch(path, deployment) {
+  const manifest=JSON.parse(readFileSync(path,'utf8'));
+  if(Number(manifest.chainId)!==Number(deployment.chainId)||!isAddress(manifest.platformToken??'')||manifest.platformToken===zeroAddress) {
+    throw new Error('Custom launch manifest has the wrong chain or platform token');
+  }
+  if(!Number.isSafeInteger(manifest.activationBlock)||manifest.activationBlock<0||
+    (deployment.genesisHash&&manifest.genesisHash!==deployment.genesisHash)) {
+    throw new Error('Custom launch manifest has an invalid activation block or genesis');
+  }
+  for(const role of ['factory','hook','buyback']) {
+    const address=manifest.addresses?.[role];
+    if(!isAddress(address??'')||address===zeroAddress||!/^0x[0-9a-f]{64}$/i.test(manifest.codeHashes?.[role]??'')) {
+      throw new Error('Invalid custom launch manifest: '+role);
+    }
+    manifest.addresses[role]=getAddress(address);
+  }
+  return manifest;
 }
 export function assertLocalRpc(value) {
   assertRpcUrl(value,'local');

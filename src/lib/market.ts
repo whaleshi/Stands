@@ -4,7 +4,7 @@ import { bn, sum, formatCompactNumber, BigNumber } from "./number";
 import { fdv, poolHype, price, SUPPLY, WALLET, type Token } from "./domain";
 // Demo fixture only. Live UI always passes the browser-wide Binance quote.
 export const HYPE_USD = 24.85;
-export const marketCapUsd = (token: (Pick<Token,"sold"> & Partial<Pick<Token,"onchain">>)|TokenSummary,hypeUsd:BigNumber.Value=HYPE_USD)=>{const market='sold' in token?token.onchain?.market:token.market;return (market?hypePerToken(market.sqrtPriceX96).times(SUPPLY):'sold' in token?bn(fdv(token)):bn(NaN)).times(hypeUsd).toNumber();};
+export const marketCapUsd = (token: (Pick<Token,"sold"> & Partial<Pick<Token,"onchain"|"hookLaunch">>)|TokenSummary,hypeUsd:BigNumber.Value=HYPE_USD)=>{const market='sold' in token?token.onchain?.market:token.market;return (market?hypePerToken(market.sqrtPriceX96).times(token.hookLaunch?.supply??SUPPLY):'sold' in token?bn(fdv(token)):bn(NaN)).times(hypeUsd).toNumber();};
 export function usdPrice(value: BigNumber.Value): string {
   return !bn(value).isFinite() || bn(value).lt(0) ? "—" : "$" + formatCompactNumber(value);
 }
@@ -23,7 +23,7 @@ export function ordinaryHolders(token: Token, walletHolding = 0) {
 export function tokenMarketStats(token: Token, walletHolding = 0, hypeUsd: BigNumber.Value = HYPE_USD) {
   const holders = ordinaryHolders(token, walletHolding);
   return { marketCap: marketCapUsd(token, hypeUsd), volume: tokenVolumeHype(token).times(hypeUsd).toNumber(), holders: token.onchain?.holderCount??holders.length,
-    top10: sum(holders.slice(0, 10).map(row => row.amount)).div(SUPPLY).times(100).toNumber(),
+    top10: sum(holders.slice(0, 10).map(row => row.amount)).div(token.hookLaunch?.supply??SUPPLY).times(100).toNumber(),
     liquidity: bn(poolHype(token)).plus((token.onchain?lockedPoolAmounts(token.onchain.market).tokens:bn(SUPPLY).minus(token.sold)).times(price(token))).times(hypeUsd).toNumber() };
 }
 export function usdCompact(value: BigNumber.Value, maximumFractionDigits?: number): string {

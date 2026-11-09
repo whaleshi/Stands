@@ -1,4 +1,4 @@
-import {stands} from '../src/lib/contracts';
+import {abis,hookLaunch,stands} from '../src/lib/contracts';
 import {splitRpcUrls} from '../shared/rpc-pool.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -28,3 +28,11 @@ export function loadDeployment(path = process.env.STANDS_DEPLOYMENT_PATH || 'con
 }
 
 export const isStandsDeployment = (d:Deployment) => d.chainId===stands.chainId && d.factoryAddress?.toLowerCase()===stands.addresses.factory.toLowerCase();
+export const isHookLaunchDeployment = (d:Deployment) => d.chainId===hookLaunch.chainId && d.factoryAddress?.toLowerCase()===hookLaunch.addresses.factory.toLowerCase();
+export function customLaunchDeployment(core:Deployment):Deployment|undefined {
+  if(!isStandsDeployment(core))return;
+  return { deploymentId:'stands-elysium-hook-launch-v1',chainId:hookLaunch.chainId,startBlock:String(hookLaunch.activationBlock),
+    rpcUrls:core.rpcUrls,genesisHash:hookLaunch.genesisHash,
+    addresses:[hookLaunch.addresses.factory,hookLaunch.addresses.hook,stands.addresses.manager],
+    factoryAddress:hookLaunch.addresses.factory,abi:[...abis.hookLaunchFactory,...abis.hookLaunchHook,...abis.manager,...abis.token] };
+}

@@ -79,6 +79,44 @@ test('planning waits for the complete deployment to reach confirmed indexing hei
  f.adapter.addBlock(205);assert.equal((await f.runtime.runOnce()).state,'awaiting-deployment-confirmations');
  f.adapter.addBlock(206);assert.equal((await f.runtime.runOnce()).state,'dry-run');assert.equal(f.store.get('cursor'),4);
 },{activationBlock:4,executeLocal:false}));
+test('custom buyback and project payments share the legacy nonce journal after activation',t=>run(t,async f=>{
+ const a=f.adapter;
+ a.customLaunch={activationBlock:2};
+ a.auto.config.enabled=false;
+ a.getCustomAutoState=async block=>{
+   assert.ok(block>=2);
+   return {platformCreatedAt:100,lastAutoAt:0,availableBudget:E,config:config()};
+ };
+ a.quoteCustomAuto=async amount=>({amountOut:amount*20n,impactBps:25n});
+ a.getCustomLaunchCount=async()=>1n;
+ a.getCustomProject=async()=>({amount:E/10n,treasury:wallet(3)});
+ assert.equal((await f.runtime.runOnce()).state,'waiting');
+ assert.equal(a.signs.length,0);
+ a.addBlock(204);
+ await f.runtime.runOnce();
+ const buyback=f.store.activeJob();
+ assert.equal(buyback.kind,'customBuyAndBurn');
+ assert.equal(buyback.nonce,0);
+ assert.equal(buyback.plan.amount,E);
+ assert.equal(f.store.get('customSchedule').target,160);
+ a.confirm(buyback);
+ assert.equal((await f.runtime.runOnce()).state,'confirmed');
+ await f.runtime.runOnce();
+ const payment=f.store.activeJob();
+ assert.equal(payment.kind,'customProjectFlush');
+ assert.equal(payment.nonce,1);
+ assert.equal(payment.plan.treasury,wallet(3));
+ assert.equal(a.signs.length,2);
+}));
+test('an unavailable custom budget does not stop a legacy buyback',t=>run(t,async f=>{
+ f.adapter.customLaunch={activationBlock:1};
+ f.adapter.getCustomAutoState=async()=>{throw new Error('Custom accounting mismatch');};
+ f.adapter.getCustomLaunchCount=async()=>0n;
+ f.store.set('lastTaskKind','settle');
+ await f.runtime.runOnce();
+ assert.equal(f.store.activeJob().kind,'autoBuyAndBurn');
+ assert.equal(f.store.cooling('plan:customBuyAndBurn',1000000),true);
+}));
 test('an active transaction is reconciled even while indexing is catching up',t=>run(t,async f=>{
  await f.runtime.runOnce();const job=f.store.activeJob();f.adapter.confirm(job);f.runtime.maxScan=1;
  assert.equal((await f.runtime.runOnce()).state,'confirmed');assert.equal(f.store.get('cursor'),2);
