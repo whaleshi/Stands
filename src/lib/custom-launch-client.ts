@@ -8,8 +8,10 @@ import { hookLaunch, hookLaunchOpening } from './contracts';
 import { isIpfsCid } from './ipfs';
 import { createStandsClient, verifyStandsChain } from './stands-client';
 
-export const hookLaunchRpc = existingDeployment.rpcUrl;
-export const hookLaunchClient = createStandsClient([...new Set([hookLaunchRpc, ...runtime.rpcUrls])]);
+export const hookLaunchRpc = 'https://rpc.elysium.kinetiq.xyz';
+const secondaryRpc = 'https://rpc.thekleos.xyz/rpc';
+export const hookLaunchClient = createStandsClient([...new Set([hookLaunchRpc, secondaryRpc, ...runtime.rpcUrls, existingDeployment.rpcUrl])]);
+const launchRpcClients = [hookLaunchRpc, secondaryRpc].map(url => createStandsClient([url]));
 const deployment = hookLaunchOpening ?? hookLaunch;
 const factory = getAddress(deployment.addresses.factory);
 const abi = parseAbi([
@@ -26,6 +28,15 @@ const abi = parseAbi([
 ]);
 
 export type PendingHookLaunch = { hash: Hash; creator: Address; factory?: Address };
+
+async function launchDeadline(client: PublicClient, validFor: bigint) {
+  const candidates = client === hookLaunchClient ? launchRpcClients : [client];
+  return Promise.any(candidates.map(async rpc => {
+    const { timestamp } = await rpc.getBlock({ blockTag: 'latest' });
+    if (BigInt(Math.floor(Date.now() / 1000)) - timestamp > 90n) throw new Error('launchNetworkDelayed');
+    return timestamp + validFor;
+  })).catch(() => { throw new Error('launchNetworkDelayed'); });
+}
 
 export function canCreateHookLaunch(client: PublicClient, creator: Address) {
   return client.readContract({ address: factory, abi, functionName: 'canCreate', args: [creator] });
@@ -72,15 +83,15 @@ export async function prepareHookLaunch(client: PublicClient, creator: Address, 
   if (!config.metadataURI.startsWith('ipfs://') || !isIpfsCid(config.metadataURI.slice(7))) {
     throw new Error('invalidMetadataURI');
   }
-  const { timestamp } = await client.getBlock({ blockTag: 'latest' });
+  const deadline = await launchDeadline(client, 900n);
   if (manual) {
     if (!hookLaunchOpening) throw new Error('manualOpeningUnavailable');
     return client.simulateContract({
-      address: factory, abi, functionName: 'createPending', args: [config, timestamp + 300n], account: creator,
+      address: factory, abi, functionName: 'createPending', args: [config, deadline], account: creator,
     });
   }
   return client.simulateContract({
-    address: factory, abi, functionName: 'create', args: [config, minimumOut, timestamp + 300n], value, account: creator,
+    address: factory, abi, functionName: 'create', args: [config, minimumOut, deadline], value, account: creator,
   });
 }
 
@@ -92,21 +103,21 @@ export function readHookTradingOpenedAt(client: PublicClient, id: bigint) {
 export async function prepareHookOpening(client: PublicClient, creator: Address, token: Address, id: bigint, value: bigint, minimumOut: bigint) {
   if (!hookLaunchOpening) throw new Error('manualOpeningUnavailable');
   const address = hookLaunchOpening.addresses.factory;
-  const [{ timestamp }, registeredId] = await Promise.all([
-    client.getBlock({ blockTag: 'latest' }),
+  const [deadline, registeredId] = await Promise.all([
+    launchDeadline(client, 300n),
     client.readContract({ address, abi, functionName: 'launchIdOfToken', args: [token] }),
   ]);
   if (id === 0n || id !== registeredId) throw new Error('contractCodeMismatch');
   return client.simulateContract({
     address, abi, functionName: 'openTrading',
-    args: [id, minimumOut, timestamp + 300n], value, account: creator,
+    args: [id, minimumOut, deadline], value, account: creator,
   });
 }
 
-export async function confirmHookLaunch(client: PublicClient, pending: PendingHookLaunch) {
-  const receipt = await client.waitForTransactionReceipt({
-    hash: pending.hash, confirmations: 2, pollingInterval: 1500, timeout: 35_000,
-  });
+export async function confirmHookLaunch(pending: PendingHookLaunch, clients: readonly Pick<PublicClient, 'waitForTransactionReceipt'>[] = launchRpcClients) {
+  const receipt = await Promise.any(clients.map(client => client.waitForTransactionReceipt({
+    hash: pending.hash, confirmations: 2, pollingInterval: 2000, timeout: 20_000,
+  })));
   const hash = receipt.transactionHash;
   if (receipt.status !== 'success') return { state: 'failed', hash } as const;
   const [event] = parseEventLogs({

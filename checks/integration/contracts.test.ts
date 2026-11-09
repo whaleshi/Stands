@@ -5,6 +5,7 @@ import { decodeAbiParameters, encodeAbiParameters, encodeEventTopics, hashTypedD
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { abis, endorsementTypedData, stands } from '../../src/lib/contracts';
 import { claimStandsFees, createStandsToken, quoteStands, slippageMinimum, swapStands, type Launch } from '../../src/lib/stands-client';
+import { confirmHookLaunch, prepareHookLaunch } from '../../src/lib/custom-launch-client';
 import { issueEndorsement } from '../../server/endorsement';
 const walletAccount = privateKeyToAccount(generatePrivateKey());
 const launch: Launch = {token:'0x1111111111111111111111111111111111111111',dev:walletAccount.address,vault:'0x2222222222222222222222222222222222222222',poolId:('0x'+'a'.repeat(64)) as Hex,createdAt:1n,targetXId:2107509187345575936n,buyBps:100,sellBps:200,mode:1};
@@ -28,6 +29,23 @@ test('creation uses exact X ID and basis points; launch ID comes from a confirme
  await createStandsToken(f.client,f.wallet,{name:'Initial buy',symbol:'BUY',metadataURI,targetXId:'0',buyPercent:1,sellPercent:1,initialBuy:'0.001'});
  assert.equal(f.requests[1].value,parseEther('0.001'));assert.equal((f.requests[1].args as unknown[])[6],1n);
  await assert.rejects(createStandsToken(f.client,f.wallet,{name:'x',symbol:'X',metadataURI,targetXId:'0',buyPercent:1,sellPercent:1,initialBuy:'0.001',firstBuyMinOut:0n}),/amount/);
+});
+test('V4 creation rejects a stale chain head before asking the wallet to sign',async()=>{
+ const f=fixture();
+ const latest=f.client.getBlock;
+ f.client.getBlock=(async()=>({...await latest(),timestamp:BigInt(Math.floor(Date.now()/1000)-215)})) as typeof latest;
+ await assert.rejects(prepareHookLaunch(f.client,walletAccount.address,{
+   config:{name:'Real launch',symbol:'REAL',metadataURI,wholeSupply:4096n,treasury:launch.vault,buyBps:400,sellBps:400,projectBps:8000},
+   value:0n,minimumOut:0n,manual:true,
+ }),/launchNetworkDelayed/);
+ assert.equal(f.requests.length,0);
+});
+test('V4 confirmation finds a mined failure even if another RPC cannot see the transaction',async()=>{
+ const f=fixture();
+ f.receipt.status='reverted';
+ const live={waitForTransactionReceipt:async()=>f.receipt} as unknown as Pick<PublicClient,'waitForTransactionReceipt'>;
+ const behind={waitForTransactionReceipt:async()=>{throw new Error('Transaction not found')}};
+ assert.equal((await confirmHookLaunch({hash:tx,creator:walletAccount.address},[behind,live])).state,'failed');
 });
 test('router quotes are eth_call simulations; sell approvals use exact amount and Router spender',async()=>{
  const original=stands.uniswapV4;stands.uniswapV4=undefined;

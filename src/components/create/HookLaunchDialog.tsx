@@ -2,7 +2,6 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getAddress, isAddress, isHash, parseEther } from 'viem';
 import { useWalletClient } from 'wagmi';
-import { runtime } from '../../config/runtime';
 import { useI18n } from '../../hooks/useI18n';
 import { hookLaunchOpening } from '../../lib/contracts';
 import { useProduct } from '../../hooks/useProduct';
@@ -23,7 +22,6 @@ type Draft = HookSettings & {
   first: string; buyTax: number; sellTax: number; x: string; telegram: string; website: string;
 };
 const pendingKey = 'stands:v4-launch-transaction';
-const explorer = (runtime.explorerUrl || 'https://elyscan.fun').replace(/\/+$/, '');
 
 export function loadPendingHookLaunch(): PendingHookLaunch | null {
   try {
@@ -50,8 +48,7 @@ export default function HookLaunchDialog({ draft, summary, close, onComplete }: 
   const { address, connect, live, wrongChain } = useProduct();
   const { data: wallet } = useWalletClient();
   const [pending, setPending] = useState(loadPendingHookLaunch);
-  const [result, setResult] = useState<Awaited<ReturnType<typeof confirmHookLaunch>>>();
-  const [stage, setStage] = useState<'preparing' | 'wallet' | 'confirming'>();
+  const [stage, setStage] = useState<'preparing' | 'wallet'>();
   const [issue, setIssue] = useState('');
   const inFlight = useRef(false);
   const pinnedMetadata = useRef<string>(undefined);
@@ -65,54 +62,57 @@ export default function HookLaunchDialog({ draft, summary, close, onComplete }: 
     staleTime: 0,
     retry: false,
   });
+  const confirmation = useQuery({
+    queryKey: ['hook-launch-confirmation', pending?.hash, pending?.creator, pending?.factory],
+    queryFn: () => confirmHookLaunch(pending!),
+    enabled: !!pending,
+    refetchInterval: query => query.state.data ? false : 4000,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const result = confirmation.data;
 
   async function submit() {
-    if (inFlight.current || result || (unavailable && !pending)) return;
-    if (!pending && (!creator || wrongChain || !wallet)) { connect(); return; }
+    if (inFlight.current || pending || unavailable || !live) return;
+    if (!creator || wrongChain || !wallet) { connect(); return; }
     setIssue('');
     inFlight.current = true;
-    let transaction = pending;
     try {
-      if (!transaction) {
-        if (!live || !creator || !wallet) return;
-        setStage('preparing');
-        await assertHookLaunchWallet(wallet, creator);
-        await assertHookLaunchDeployment(hookLaunchClient);
-        if (!await canCreateHookLaunch(hookLaunchClient, creator)) throw new Error('hookAccess');
-        const first = manual ? '0' : draft.first.trim() || '0';
-        const value = parseEther(first);
-        const opening = previewHookOpening(draft.supply);
-        const quote = opening && previewHookFirstBuy(opening, first, draft.buyTax);
-        if (value > 0n && !quote) throw new Error('liquidity');
-        if (!pinnedMetadata.current) {
-          const image = await uploadImage(draft.image);
-          pinnedMetadata.current = (await api.pinMetadata({
-            name: draft.name.trim(), symbol: draft.symbol, description: draft.description,
-            image, x: draft.x, telegram: draft.telegram, website: draft.website,
-          })).uri;
-        }
-        const { request } = await prepareHookLaunch(hookLaunchClient, creator, {
-          config: {
-            name: draft.name.trim(), symbol: draft.symbol, metadataURI: pinnedMetadata.current,
-            wholeSupply: BigInt(draft.supply), treasury: getAddress(draft.treasury.trim()),
-            buyBps: draft.buyTax * 100, sellBps: draft.sellTax * 100, projectBps: Number(draft.projectShare) * 100,
-          },
-          value, minimumOut: quote ? parseEther(quote.minimum.toFixed()) : 0n, manual,
-        });
-        await assertHookLaunchWallet(wallet, creator);
-        setStage('wallet');
-        const signer = { account: wallet.account!, chain: wallet.chain };
-        const hash = request.functionName === 'createPending'
-          ? await wallet.writeContract({ ...request, ...signer })
-          : await wallet.writeContract({ ...request, ...signer });
-        transaction = { hash, creator, factory: request.address };
-        setPending(transaction);
-        try { sessionStorage.setItem(pendingKey, JSON.stringify(transaction)); } catch { /* The current dialog still tracks the hash. */ }
+      setStage('preparing');
+      await assertHookLaunchWallet(wallet, creator);
+      await assertHookLaunchDeployment(hookLaunchClient);
+      if (!await canCreateHookLaunch(hookLaunchClient, creator)) throw new Error('hookAccess');
+      const first = manual ? '0' : draft.first.trim() || '0';
+      const value = parseEther(first);
+      const opening = previewHookOpening(draft.supply);
+      const quote = opening && previewHookFirstBuy(opening, first, draft.buyTax);
+      if (value > 0n && !quote) throw new Error('liquidity');
+      if (!pinnedMetadata.current) {
+        const image = await uploadImage(draft.image);
+        pinnedMetadata.current = (await api.pinMetadata({
+          name: draft.name.trim(), symbol: draft.symbol, description: draft.description,
+          image, x: draft.x, telegram: draft.telegram, website: draft.website,
+        })).uri;
       }
-      setStage('confirming');
-      setResult(await confirmHookLaunch(hookLaunchClient, transaction));
+      const { request } = await prepareHookLaunch(hookLaunchClient, creator, {
+        config: {
+          name: draft.name.trim(), symbol: draft.symbol, metadataURI: pinnedMetadata.current,
+          wholeSupply: BigInt(draft.supply), treasury: getAddress(draft.treasury.trim()),
+          buyBps: draft.buyTax * 100, sellBps: draft.sellTax * 100, projectBps: Number(draft.projectShare) * 100,
+        },
+        value, minimumOut: quote ? parseEther(quote.minimum.toFixed()) : 0n, manual,
+      });
+      await assertHookLaunchWallet(wallet, creator);
+      setStage('wallet');
+      const signer = { account: wallet.account!, chain: wallet.chain };
+      const hash = request.functionName === 'createPending'
+        ? await wallet.writeContract({ ...request, ...signer })
+        : await wallet.writeContract({ ...request, ...signer });
+      const transaction = { hash, creator, factory: request.address };
+      setPending(transaction);
+      try { sessionStorage.setItem(pendingKey, JSON.stringify(transaction)); } catch { /* The current dialog still tracks the hash. */ }
     } catch (cause) {
-      setIssue(transaction ? 'hookPending' : cause instanceof ApiError ? cause.code : contractError(cause));
+      setIssue(cause instanceof ApiError ? cause.code : contractError(cause));
     } finally {
       setStage(undefined);
       inFlight.current = false;
@@ -125,38 +125,27 @@ export default function HookLaunchDialog({ draft, summary, close, onComplete }: 
     else close();
   }
 
-  const issueText = issue === 'hookPending'
-    ? t('交易已提交，暂未查到最终回执。可以继续查询。', 'The transaction was submitted. Check again for the final receipt.')
+  const issueText = issue === 'launchNetworkDelayed'
+    ? t('链上数据同步较慢，请稍后重新确认发行。', 'The network is slow to sync. Try confirming the launch again shortly.')
     : issue === 'hookAccess'
       ? t('当前钱包暂不可发行。请确认钱包已加入白名单，且发行未暂停。', 'This wallet cannot launch. Check its allowlist access and whether launches are paused.')
       : issue === 'rpcRelayRestricted'
         ? t(`当前钱包 RPC 拒绝转发发币交易。请将钱包中的 Elysium RPC 改为 ${hookLaunchRpc} 后重试。`, `Your wallet RPC rejected the launch transaction. Set the Elysium RPC to ${hookLaunchRpc} and retry.`)
         : issue ? error(issue) : '';
-  const txLink = (hash: string) => <a className="wallet-address" href={explorer + '/tx/' + hash} target="_blank" rel="noreferrer">{hash}</a>;
-
   return <Tray title={t('确认 V4 白名单发行', 'Confirm V4 allowlist launch')} onClose={() => {
     if (!stage) { if (result) finish(); else close(); }
   }} className="hook-launch-review onchain-dialog">
     {result ? <>
-      <h3>{result.state === 'confirmed'
-        ? t('代币已在 Elysium 发行', 'Token launched on Elysium')
-        : result.state === 'failed' ? t('链上交易执行失败', 'The on-chain transaction reverted')
-          : t('这笔交易未返回发行事件', 'The transaction did not emit a launch event')}</h3>
-      {result.state === 'confirmed' && <>
-        <p className="action-note">{t('代币地址', 'Token address')}</p>
-        <a className="wallet-address" href={explorer + '/address/' + result.token} target="_blank" rel="noreferrer">{result.token}</a>
-        <p className="action-note">{t('V4 池 ID', 'V4 pool ID')}</p>
-        <code className="wallet-address">{result.poolId}</code>
-        <a className="secondary wide" href={'/token/' + result.token} onClick={finish}>{t('查看代币', 'View token')}</a>
-      </>}
-      <p className="action-note">{t('交易哈希', 'Transaction hash')}</p>
-      {txLink(result.hash)}
-      <button type="button" className="secondary wide" onClick={finish}>{t('完成', 'Done')}</button>
+      <h3>{result.state === 'confirmed' ? t('代币已在 Elysium 发行', 'Token launched on Elysium')
+        : t('代币发行未完成', 'Token launch did not complete')}</h3>
+      {result.state === 'confirmed'
+        ? <a className="primary wide" href={'/token/' + result.token} onClick={finish}>{t('查看代币', 'View token')}</a>
+        : <><p className="action-note">{t('草稿已保留，可以重新发起发行。', 'Your draft was saved. You can try launching again.')}</p>
+          <button type="button" className="secondary wide" onClick={finish}>{t('返回编辑', 'Back to editing')}</button></>}
     </> : pending ? <>
-      <p role="status" className="action-note">{stage ? t('正在等待链上确认…', 'Waiting for confirmations…') : t('交易已提交', 'Transaction submitted')}</p>
-      {txLink(pending.hash)}
-      {issueText && <p className="field-error" role="alert">{issueText}</p>}
-      <button type="button" className="primary wide" disabled={!!stage} onClick={() => void submit()}>{t('查询交易回执', 'Check transaction receipt')}</button>
+      <p role="status" className="action-note">{confirmation.isError
+        ? t('链上确认较慢，发行结果会自动更新。', 'Confirmation is taking longer. The launch status will update automatically.')
+        : t('正在等待链上确认…', 'Waiting for confirmations…')}</p>
     </> : <>
       <div className="claim-object"><Artwork kind="brand" color="#eee" image={draft.image}/><div><h3>{draft.name.trim()}</h3><span>${draft.symbol} · Elysium</span></div></div>
       {summary}
