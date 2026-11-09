@@ -17,6 +17,15 @@ const ttl = 30_000;
 const maxDirectoryAge = 120_000;
 type SourceRow = BoxaDirectoryToken & { launchpad?: string };
 type Candidate = [Address, BoxaDirectoryToken];
+type MarketWindows = NonNullable<BoxaDirectoryToken['windows']>;
+type TokenDetails = SourceRow & {
+  image?: string; website?: string; twitter?: string; telegram?: string;
+  totalSupply?: number; marketCapSupply?: number;
+} & MarketWindows;
+type VerifiedMarket = { market: BoxaDirectoryToken; primaryMatches: boolean };
+type CacheEntry<T> = { expires: number; result: Promise<T>; last?: { at: number; value: T } };
+const maxHistoryAge = 90_000;
+const tokenDetails = new Map<Address, CacheEntry<VerifiedMarket | null>>();
 let current: { at: number; rows: BoxaDirectoryToken[] } | undefined;
 let refreshing: Promise<BoxaDirectoryToken[]> | undefined;
 let retryRefreshAt = 0;
@@ -50,23 +59,22 @@ async function isAuthorized() {
   }) === true;
 }
 
-async function loadCandidates(): Promise<Candidate[]> {
-  const snapshot = await loadSnapshot();
-
+function isHypeMarket(row: SourceRow) {
+  if (row?.launchpad !== 'boxa' || typeof row.address !== 'string' || !isAddress(row.address, { strict: false })
+    || typeof row.pool !== 'string') return false;
   // Boxa's native-HYPE rows omit quoteAsset. A catalogue entry alone
   // does not prove the exact pool can be traded through our adapter.
+  const quote = typeof row.quoteAsset === 'string' ? row.quoteAsset.toLowerCase() : row.quoteAsset;
+  return (row.poolVersion === 'v4' && /^0x[\da-f]{64}$/i.test(row.pool) && (quote == null || quote === zeroAddress))
+    || (!!stands.boxaHypeAdapter && row.poolVersion === 'v3' && isAddress(row.pool, { strict: false })
+      && (quote == null || quote === BOXA.v3.whype));
+}
+
+async function loadCandidates(): Promise<Candidate[]> {
+  const snapshot = await loadSnapshot();
   const candidates = new Map<Address, BoxaDirectoryToken>();
   for (const row of snapshot) {
-    if (row?.launchpad !== 'boxa' || typeof row.address !== 'string' || !isAddress(row.address, { strict: false })
-      || typeof row.pool !== 'string') continue;
-    const quote = typeof row.quoteAsset === 'string' ? row.quoteAsset.toLowerCase() : row.quoteAsset;
-    const nativeV4 = row.poolVersion === 'v4' && /^0x[\da-f]{64}$/i.test(row.pool)
-      && (quote == null || quote === zeroAddress);
-    const wrappedV3 = stands.boxaHypeAdapter && row.poolVersion === 'v3' && isAddress(row.pool, { strict: false })
-      && (quote == null || quote === BOXA.v3.whype);
-    if (!nativeV4 && !wrappedV3) continue;
-    const address = row.address.toLowerCase() as Address;
-    candidates.set(address, row);
+    if (isHypeMarket(row)) candidates.set(row.address.toLowerCase() as Address, row);
   }
   return [...candidates];
 }
@@ -113,9 +121,9 @@ async function checkPools(candidates: Candidate[]) {
   return tradable.filter((row): row is NonNullable<typeof row> => row !== null);
 }
 
-async function loadTradable(address?: Address) {
+async function loadTradable() {
   const [candidates, authorized] = await Promise.all([loadCandidates(), isAuthorized()]);
-  return authorized ? checkPools(address ? candidates.filter(([token]) => token === address) : candidates) : [];
+  return authorized ? checkPools(candidates) : [];
 }
 
 async function loadTokenMetadata(address: Address) {
@@ -123,30 +131,56 @@ async function loadTokenMetadata(address: Address) {
     headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(5000),
   });
   if (!response.ok) return null;
-  const body = await response.json() as { token?: Record<string, unknown> };
+  const body = await response.json() as { token?: TokenDetails };
   const token = body?.token;
   return typeof token?.address === 'string' && token.address.toLowerCase() === address && token.launchpad === 'boxa' ? token : null;
 }
 
-async function loadMarketDetail(address: Address) {
-  const [[market], metadata] = await Promise.all([
-    loadTradable(address),
-    loadTokenMetadata(address).catch(() => null),
-  ]);
-  if (!market) return [];
-  if (!metadata || (typeof metadata.pool === 'string' && metadata.pool.toLowerCase() !== market.pool?.toLowerCase())) return [market];
-
+function withProjectMetadata(market: BoxaDirectoryToken, metadata: TokenDetails): BoxaDirectoryToken {
   const link = (value: unknown, kind: ProjectLinkKind) => {
     if (typeof value !== 'string' || value.length > 2048) return undefined;
     try { return normalizeProjectLink(value, kind); } catch { return undefined; }
   };
-  return [{
+  return {
     ...market,
     description: typeof metadata.description === 'string' ? metadata.description.trim().slice(0, 1000) : undefined,
     websiteUrl: link(metadata.website, 'website'),
     xUrl: link(metadata.twitter, 'x'),
     telegramUrl: link(metadata.telegram, 'telegram'),
-  }];
+  };
+}
+
+function detailMarketRow(address: Address, token: TokenDetails): BoxaDirectoryToken {
+  const { name, symbol, creator, createdAt, image, pool, poolVersion, priceHype, holders, top10Pct } = token;
+  const fdv = typeof priceHype === 'number' && typeof token.totalSupply === 'number' ? priceHype * token.totalSupply : undefined;
+  const marketCapHype = typeof token.marketCapSupply === 'number' && token.marketCapSupply < (token.totalSupply ?? 0)
+    ? token.marketCapHype : undefined;
+  return withProjectMetadata({
+    address, name, symbol, creator, createdAt, pool, poolVersion, priceHype, holders, top10Pct, marketCapHype,
+    fdvHype: Number.isFinite(fdv) ? fdv : token.fdvHype,
+    marketImage: typeof image === 'string' ? image : token.marketImage,
+    reserveHype: token.reserveHype, tvlHype: token.tvlHype,
+    windows: token.windows ?? { volumeHype: token.volumeHype, changePct: token.changePct, buys: token.buys, sells: token.sells },
+  }, token);
+}
+
+async function loadMarketDetail(address: Address): Promise<VerifiedMarket | null> {
+  const [metadata, authorized] = await Promise.all([loadTokenMetadata(address).catch(() => null), isAuthorized()]);
+  if (!authorized) return null;
+  // Keep a single-token request independent of the full Boxa catalogue where possible.
+  if (metadata && isHypeMarket(metadata)) {
+    const [market] = await checkPools([[address, detailMarketRow(address, metadata)]]);
+    if (market) return { market, primaryMatches: true };
+  }
+  const [market] = await checkPools((await loadCandidates()).filter(([token]) => token === address));
+  if (!market) return null;
+  const primaryMatches = typeof metadata?.pool === 'string' && metadata.pool.toLowerCase() === market.pool?.toLowerCase();
+  const showMetadata = metadata && (primaryMatches || typeof metadata.pool !== 'string');
+  return { market: showMetadata ? withProjectMetadata(market, metadata) : market, primaryMatches };
+}
+
+function marketDetail(address: Address) {
+  return cachedHistory(tokenDetails, address, () => loadMarketDetail(address), ttl, maxHistoryAge);
 }
 
 function refreshDirectory(load = loadTradable) {
@@ -196,10 +230,13 @@ function pageFrom(rows: BoxaDirectoryToken[], offset: number, complete = true) {
   };
 }
 
-const previews = new Map<string, { expires: number; result: Promise<ReturnType<typeof pageFrom>> }>();
+const previews = new Map<string, CacheEntry<ReturnType<typeof pageFrom>>>();
 
 async function directoryPage(search: string, sort: string, period: Period, offset: number) {
-  if (isAddress(search, { strict: false })) return pageFrom(await loadMarketDetail(search), offset);
+  if (isAddress(search, { strict: false })) {
+    const detail = await marketDetail(search);
+    return pageFrom(detail ? [detail.market] : [], offset);
+  }
   const { matches, order } = marketQuery(search, sort, period);
   const snapshot = current;
   if (snapshot && Date.now() - snapshot.at < maxDirectoryAge) {
@@ -241,10 +278,10 @@ export function warmBoxaDirectory() {
 const recentLimit = 12;
 const v4SwapTopic = toEventSelector('Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)');
 const v3SwapTopic = toEventSelector('Swap(address,address,int256,int256,uint160,uint128,int24)');
-const recentTrades = new Map<Address, { expires: number; result: Promise<BoxaMarketTrade[] | null> }>();
+const recentTrades = new Map<Address, CacheEntry<BoxaMarketTrade[] | null>>();
 
 async function loadRecentTrades(address: Address): Promise<BoxaMarketTrade[] | null> {
-  const [market] = await loadTradable(address);
+  const market = (await marketDetail(address))?.market;
   if (!market?.pool) return null;
   const pool = market.pool.toLowerCase();
   const response = await fetch(`https://boxa.club/api/index/tokens/${address}/trades?limit=${recentLimit}`, {
@@ -287,28 +324,36 @@ async function loadRecentTrades(address: Address): Promise<BoxaMarketTrade[] | n
 }
 
 function cachedHistory<Key, Value>(
-  cache: Map<Key, { expires: number; result: Promise<Value> }>, key: Key, load: () => Promise<Value>,
-  ttlMs = 15_000,
+  cache: Map<Key, CacheEntry<Value>>, key: Key, load: () => Promise<Value>,
+  ttlMs = 15_000, maxAge = 0,
 ) {
   const existing = cache.get(key);
   if (existing && existing.expires > Date.now()) return existing.result;
   if (cache.size >= 128) cache.delete(cache.keys().next().value!);
-  const result = load();
-  const entry = { expires: Infinity, result };
+  const result = load().then(value => {
+    const at = Date.now();
+    entry.last = { at, value };
+    entry.expires = at + ttlMs;
+    return value;
+  }, error => {
+    if (entry.last && Date.now() - entry.last.at < maxAge) {
+      entry.expires = Math.min(Date.now() + 5000, entry.last.at + maxAge);
+      return entry.last.value;
+    }
+    if (cache.get(key) === entry) cache.delete(key);
+    throw error;
+  });
+  const entry: CacheEntry<Value> = { expires: Infinity, result, last: existing?.last };
   cache.set(key, entry);
-  void result.then(
-    () => { entry.expires = Date.now() + ttlMs; },
-    () => { if (cache.get(key) === entry) cache.delete(key); },
-  );
   return result;
 }
 
-const chartCache = new Map<string, { expires: number; result: Promise<BoxaChartHistory | null> }>();
+const chartCache = new Map<string, CacheEntry<BoxaChartHistory | null>>();
 
 async function loadCandles(address: Address, span: BoxaChartSpan): Promise<BoxaChartHistory | null> {
-  const [[market], metadata] = await Promise.all([loadTradable(address), loadTokenMetadata(address)]);
-  if (!market?.pool) return null;
-  if (typeof metadata?.pool !== 'string' || metadata.pool.toLowerCase() !== market.pool.toLowerCase()) {
+  const detail = await marketDetail(address);
+  if (!detail?.market.pool) return null;
+  if (!detail.primaryMatches) {
     throw new Error('Boxa primary market does not match the verified pool');
   }
   const day = span === '24h';
@@ -380,8 +425,8 @@ export async function handleBoxaDirectory(req: IncomingMessage, res: ServerRespo
     }
     try {
       const data = candles
-        ? await cachedHistory(chartCache, `${address}:${span}`, () => loadCandles(address, span as BoxaChartSpan))
-        : await cachedHistory(recentTrades, address, () => loadRecentTrades(address)).then(items => items && { items });
+        ? await cachedHistory(chartCache, `${address}:${span}`, () => loadCandles(address, span as BoxaChartSpan), 15_000, maxHistoryAge)
+        : await cachedHistory(recentTrades, address, () => loadRecentTrades(address), 15_000, maxHistoryAge).then(items => items && { items });
       if (data === null) send(404, { success: false, error: { code: 'boxaPoolUnavailable' } });
       else send(200, { success: true, data });
     } catch (error) {
