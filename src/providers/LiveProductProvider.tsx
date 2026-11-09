@@ -21,7 +21,7 @@ export default function LiveProduct({children}:{children:ReactNode}){
  const health=useQuery({queryKey:['health',runtime.chainId],queryFn:({signal})=>api.health(signal),enabled:online});
  const available=online&&health.data?.projectionReady&&health.data.chainId===runtime.chainId;
  const view=route.page==='markets'?'markets':'list';
- const needsList=route.page==='discover'||route.page==='markets'||route.page==='ideas'||(route.page==='create'&&new URLSearchParams(location.search).has('idea'));
+ const needsList=route.page==='discover'||route.page==='markets';
  const list=useQuery({queryKey:['tokens',runtime.chainId,view],queryFn:({signal})=>api.tokens(view,signal),enabled:!!available&&needsList});
  const address=account.address?.toLowerCase();
  const tokenKey=['token',runtime.chainId,route.id,address];

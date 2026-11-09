@@ -1,6 +1,5 @@
 import { extraLaunchIdeas } from "./launch-ideas-catalog";
 import { currentLaunchIdeas } from "./launch-ideas-current";
-import { launchIdeaPostMedia } from "./launch-idea-media";
 
 export type LaunchIdea = {
   id: string;
@@ -55,41 +54,8 @@ const archivedLaunchIdeas: readonly LaunchIdea[] = [
   ...extraLaunchIdeas,
 ];
 
-export const launchIdeas = currentLaunchIdeas.filter(idea => launchIdeaMedia(idea)?.kind === "photo");
 const knownLaunchIdeas = [...currentLaunchIdeas, ...archivedLaunchIdeas];
-
-export function launchIdeaMedia(idea: LaunchIdea) {
-  const postId = idea.post.split("/").at(-1);
-  const attachment = postId && launchIdeaPostMedia[postId];
-  if (attachment) return { ...attachment, path: `/assets/idea-posts/${postId}.jpg` };
-}
 
 export function findLaunchIdea(id: unknown) {
   return knownLaunchIdeas.find(idea => idea.id === id);
-}
-
-export function publishedLaunchIdea(token: {
-  launchIdeaId?: string;
-  name: string;
-  symbol: string;
-  target?: { id: string };
-  mode: string;
-  platformToken?: boolean;
-}) {
-  if (token.mode !== "invite" || token.platformToken || !token.target) return undefined;
-  if (token.launchIdeaId) {
-    const idea = findLaunchIdea(token.launchIdeaId);
-    return idea?.targetXId === token.target.id ? idea.id : undefined;
-  }
-  // Launches created before attribution was added can still match a preset.
-  const name = token.name.trim().toLowerCase();
-  return knownLaunchIdeas.find(idea =>
-    idea.targetXId === token.target?.id &&
-    idea.symbol === token.symbol.trim().toUpperCase() &&
-    (idea.name.toLowerCase() === name || idea.previousName === name),
-  )?.id;
-}
-
-export function createDraftStorageKey(ideaId?: string) {
-  return ideaId ? `stands-create-draft:${ideaId}` : "stands-create-draft";
 }

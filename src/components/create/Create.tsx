@@ -6,7 +6,7 @@ import { isAddress, zeroAddress } from "viem";
 import { useI18n } from "../../hooks/useI18n";
 import { api, ApiError } from "../../lib/api";
 import { resolveIdentity } from "../../lib/demo-data";
-import { quote, type CreateDraft, type Token, type Identity, type Quote } from "../../lib/domain";
+import { CREATE_DRAFT_KEY, quote, type CreateDraft, type Token, type Identity, type Quote } from "../../lib/domain";
 import { Artwork } from "../ui/icons";
 import { Fact } from "../ui/Fact";
 import { Distribution } from "../shared/Distribution";
@@ -21,8 +21,7 @@ import { hookFeeSplit, isHookInitialBuy, previewHookFirstBuy, previewHookOpening
 import { bn } from "../../lib/number";
 import { normalizeProjectLink, type ProjectLinkKind } from "../../lib/project-links";
 import type { OpenSheet } from "../../types/actions";
-import { createDraftStorageKey, launchIdeaMedia, type LaunchIdea } from "../../lib/launch-ideas";
-const blank = { name: "", symbol: "", description: "", image: undefined as string | undefined, imageRemoved: false, mode: "invite" as "self" | "invite", modeChosen: false, handle: "", buyTax: 1, sellTax: 1, first: "", x: "", telegram: "", website: "" };
+const blank = { name: "", symbol: "", description: "", image: undefined as string | undefined, mode: "invite" as "self" | "invite", modeChosen: false, handle: "", buyTax: 1, sellTax: 1, first: "", x: "", telegram: "", website: "" };
 type Fields = typeof blank;
 type HookDraft = Fields & HookSettings;
 type LaunchMode = Fields["mode"] | "hook";
@@ -37,50 +36,38 @@ function loadHookDraft(): { selected: boolean; draft: HookDraft } {
   } catch { /* The form can be used without browser storage. */ }
   return { selected: false, draft: hookDefaults };
 }
-function loadDraft(storageKey: string, defaults: Fields, idea?: LaunchIdea): Fields {
+function loadDraft(): Fields {
   try {
-    const data = JSON.parse(sessionStorage.getItem(storageKey) || "null");
-    if (!data || typeof data.name !== "string") return defaults;
+    const data = JSON.parse(sessionStorage.getItem(CREATE_DRAFT_KEY) || "null");
+    if (!data || typeof data.name !== "string") return blank;
     // Migrate an untouched old default; keep intentional choices and existing work.
     const hasWork = ["name", "symbol", "description", "image", "handle", "first", "x", "telegram", "website"].some(key => !!data[key]) || (data.buyTax != null && data.buyTax !== 1) || (data.sellTax != null && data.sellTax !== 1);
-    const savedImage = ipfsImageUri(data.image);
-    return { ...defaults, ...data,
-      name: data.name === idea?.previousName && data.symbol === defaults.symbol ? defaults.name : data.name,
-      image: data.imageRemoved === true || savedImage === idea?.legacyImage ? undefined : savedImage,
-      handle: typeof data.handle === "string" ? data.handle.trim().replace(/^@+/, "") : defaults.handle,
+    return { ...blank, ...data,
+      image: ipfsImageUri(data.image),
+      handle: typeof data.handle === "string" ? data.handle.trim().replace(/^@+/, "") : blank.handle,
       mode: data.mode === "self" && (hasWork || data.modeChosen) ? "self" : "invite",
     };
-  } catch { return defaults; }
+  } catch { return blank; }
 }
-export default function Create({ open, idea }: { open: OpenSheet; idea?: LaunchIdea }) {
+export default function Create({ open }: { open: OpenSheet }) {
   const { t, n, compact, error } = useI18n(), { store, wallet, live } = useProduct();
   const hookAvailable = live ? runtime.chainId === hookLaunch.chainId : import.meta.env.DEV;
   const launchModes: readonly LaunchMode[] = hookAvailable ? ["invite", "self", "hook"] : ["invite", "self"];
-  const storageKey = createDraftStorageKey(idea?.id);
-  const [standardFields, setStandardFields] = useState(() => loadDraft(storageKey, idea ? {
-    ...blank,
-    name: idea.name,
-    symbol: idea.symbol,
-    description: t(idea.description[0], idea.description[1]),
-    handle: idea.handle,
-    modeChosen: true,
-  } : blank, idea));
+  const [standardFields, setStandardFields] = useState(loadDraft);
   const [hookPreviewSelected, setHookPreview] = useState(() => loadHookDraft().selected || !!loadPendingHookLaunch());
   const hookPreview = hookAvailable && hookPreviewSelected;
   const [hookDraft, setHookDraft] = useState(() => loadHookDraft().draft);
   const [reviewHook, setReviewHook] = useState(() => !!loadPendingHookLaunch());
   const fields = hookPreview ? hookDraft : standardFields;
   const selectedMode = hookPreview ? "hook" : fields.mode;
-  const sourceMedia = !hookPreview && idea && !fields.imageRemoved && !fields.image ? launchIdeaMedia(idea) : undefined;
-  const previewImage = fields.image ?? sourceMedia?.path;
   const [target, setTarget] = useState<Identity | undefined>(undefined);
   const [imageBusy, setImageBusy] = useState(false), [issue, setIssue] = useState(""), [lookupIssue, setLookupIssue] = useState(""), [lookupBusy, setLookupBusy] = useState(false), [consent, setConsent] = useState(true);
   useEffect(() => {
     try {
-      sessionStorage.setItem(storageKey, JSON.stringify(standardFields));
+      sessionStorage.setItem(CREATE_DRAFT_KEY, JSON.stringify(standardFields));
       if (hookAvailable) sessionStorage.setItem(hookDraftKey, JSON.stringify({ selected: hookPreviewSelected, draft: hookDraft }));
     } catch { /* The form can be used without browser storage. */ }
-  }, [standardFields, storageKey, hookAvailable, hookDraft, hookPreviewSelected]);
+  }, [standardFields, hookAvailable, hookDraft, hookPreviewSelected]);
   function setFields(update: (current: Fields) => Fields) {
     if (hookPreview) setHookDraft(draft => ({ ...draft, ...update(draft) }));
     else setStandardFields(update);
@@ -153,10 +140,10 @@ export default function Create({ open, idea }: { open: OpenSheet; idea?: LaunchI
       return;
     }
     if (!live && initial > 0 && !initialQuote) { setIssue("liquidity"); return; }
-    const draft: CreateDraft = { name: fields.name, symbol: fields.symbol, description: fields.description, image: live ? fields.image : previewImage,
+    const draft: CreateDraft = { name: fields.name, symbol: fields.symbol, description: fields.description, image: fields.image,
       mode: fields.mode, target: identity, buyTax: fields.buyTax, sellTax: fields.sellTax, initialBuy: initial, initialBuyText: fields.first || "0",
       xUrl: links.x, telegramUrl: links.telegram, websiteUrl: links.website };
-    open({ type: "create", draft, ideaId: idea?.id, useIdeaMedia: live && !!sourceMedia });
+    open({ type: "create", draft });
   }
   return <div className="create-page">
     <div className="page-heading"><h1>{t("创建代币", "Create a token")}</h1><button className="text-button" onClick={() => open({ type: "rules" })}>{t("玩法规则", "How it works")} <ArrowRight size={15}/></button></div>
@@ -175,7 +162,7 @@ export default function Create({ open, idea }: { open: OpenSheet; idea?: LaunchI
                 (event.currentTarget.parentElement?.children[next] as HTMLButtonElement | undefined)?.focus();
               }}>
               <b>{mode === "hook" ? t("V4 Hook 发行 · 白名单", "V4 Hook launch · Allowlist") : mode === "self" ? t("自主发行", "Self-launch") : t("邀请本人站台", "Invite an endorser")}{mode === "hook" && <span className="launch-mode-new">NEW</span>}</b>
-              <span>{mode === "hook" ? t("自定义代币总量和分账 Hook 金库", "Custom token supply and fee split · Hook vault") : mode === "self" ? t("创建者 10% · 平台 30% · 回购 60%", "Creator 10% · Operations 30% · Buyback 60%") : t("创建者 5% · 本人 45% · 平台 30% · 回购 20%", "Creator 5% · Endorser 45% · Operations 30% · Buyback 20%")}</span>
+              <span>{mode === "hook" ? t("自定义代币总量和 V4 Hook 金库", "Custom token supply and V4 Hook treasury") : mode === "self" ? t("创建者 10% · 平台 30% · 回购 60%", "Creator 10% · Operations 30% · Buyback 60%") : t("创建者 5% · 本人 45% · 平台 30% · 回购 20%", "Creator 5% · Endorser 45% · Operations 30% · Buyback 20%")}</span>
               {selectedMode === mode && <Check size={16} aria-hidden="true"/>}
             </button>)}
           </div>
@@ -184,10 +171,9 @@ export default function Create({ open, idea }: { open: OpenSheet; idea?: LaunchI
           onChange={(field, value) => { setHookDraft(draft => ({ ...draft, [field]: value })); setIssue(""); }} />}
         <div className="form-two"><label>{t("代币名称", "Token name")}<input required maxLength={40} value={fields.name} onChange={e => set("name", e.target.value)} placeholder="Stands.social"/></label>
           <label>{t("代币简称", "Symbol")}<input required maxLength={12} pattern="[A-Za-z0-9]{1,12}" value={fields.symbol} onChange={e => set("symbol", e.target.value.trim().toUpperCase())} placeholder="STAND" autoCapitalize="characters"/></label></div>
-        <TokenImageUpload key={hookPreview ? "hook" : "regular"} value={previewImage} sourceMedia={sourceMedia?.kind} previewOnly={hookPreview}
-          onChange={image => { setFields(fields => ({ ...fields, image, imageRemoved: !image })); setIssue(""); }} onBusyChange={setImageBusy}/>
+        <TokenImageUpload key={hookPreview ? "hook" : "regular"} value={fields.image} previewOnly={hookPreview}
+          onChange={image => { setFields(fields => ({ ...fields, image })); setIssue(""); }} onBusyChange={setImageBusy}/>
         <label className="description-field"><span className="field-caption">{t("简介", "Description")}<span className="optional">{t("选填", "Optional")}</span></span><textarea rows={3} maxLength={280} value={fields.description} onChange={e => set("description", e.target.value)} placeholder={t("介绍一下这个代币", "What is this token about?")}/><small className="counter">{fields.description.length}/280</small></label>
-        {!hookPreview && idea && <small className="muted">{t(idea.context[0], idea.context[1])}{" "}<a href={idea.post} target="_blank" rel="noopener noreferrer">{t("查看 X 原帖", "View the original X post")}</a></small>}
         {fields.mode === "invite" && <fieldset><legend>{t("站台对象", "Endorser")}</legend>
           <div className="resolve-input"><label className="x-handle-input"><span aria-hidden="true">@</span><input aria-label={t("站台对象 X 账号", "Endorser X account")} autoComplete="off" value={fields.handle} placeholder="standssocial" required onChange={e => { set("handle", e.target.value.trim().replace(/^@+/, "")); lookupRequest.current?.abort(); setLookupHandle(""); setTarget(undefined); setLookupIssue(""); }}/></label><button type="button" className="secondary" disabled={lookupBusy || !fields.handle.trim()} onClick={() => void resolve(fields.handle)}>{lookupBusy ? t("查询中…", "Looking up…") : t("核对账号", "Look up")}</button></div>
           {!live && <div className="account-suggestions">{["kai_builds", "mira_studio", "boz"].map(handle => <button type="button" key={handle} onClick={() => { set("handle", handle);  }}>@{handle}</button>)}</div>}
@@ -209,7 +195,7 @@ export default function Create({ open, idea }: { open: OpenSheet; idea?: LaunchI
         <button className="primary wide" type="submit" disabled={imageBusy || (!hookPreview && lookupBusy)}>{imageBusy ? t("图片处理中…", "Processing image…") : hookPreview ? t("预览发行参数", "Review launch settings") : t("预览并创建", "Review launch")}<ArrowRight size={17}/></button>
       </form>
       <aside className="create-preview"><section className="panel launch-preview">
-        <Artwork kind="brand" color="#eee" image={previewImage}/><h2>{fields.name || t("你的代币", "Your token")}</h2><p className="muted">{"$" + (fields.symbol || "TOKEN")}</p>
+        <Artwork kind="brand" color="#eee" image={fields.image}/><h2>{fields.name || t("你的代币", "Your token")}</h2><p className="muted">{"$" + (fields.symbol || "TOKEN")}</p>
         {hookPreview ? hookSummary : <>
         <dl className="facts"><Fact label={t("网络", "Network")}>Elysium</Fact><Fact label={t("总供应量", "Total supply")}>1,000,000,000</Fact><Fact label={t("首买前 FDV", "Pre-buy FDV")}>{live?"≈60.225574 HYPE":"60 HYPE"}</Fact><Fact label={t("开盘单价", "Opening price")}>0.00000006 HYPE</Fact><Fact label={t("创建费", "Creation fee")}>0 HYPE</Fact><Fact label={t("首买 + 预计 Gas", "Initial buy + est. gas")}>{n(initial + .00012, 5)} HYPE</Fact><Fact label={t("钱包余额", "Wallet balance")}>{wallet ? n(store.balance, 4) + " HYPE" : "—"}</Fact></dl>
         <h3>{t("手续费分配", "Fee distribution")}</h3><Distribution mode={fields.mode}/>

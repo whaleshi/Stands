@@ -1,6 +1,4 @@
 import {api} from '../../lib/api';
-import {createDraftStorageKey,findLaunchIdea,launchIdeaMedia} from '../../lib/launch-ideas';
-import {prepareTokenImage} from '../../lib/token-image';
 import {useQueryClient} from '@tanstack/react-query';
 import {runtime} from '../../config/runtime';
 import { formatCompactNumber } from '../../lib/number';
@@ -9,7 +7,7 @@ import { useState } from 'react';
 import { useWalletClient } from 'wagmi';
 import { useProduct } from '../../hooks/useProduct';
 import { useI18n } from '../../hooks/useI18n';
-import type { Token } from '../../lib/domain';
+import { CREATE_DRAFT_KEY, type Token } from '../../lib/domain';
 import type { ActionSheet, OpenSheet } from '../../types/actions';
 import { standsClient, createStandsToken, swapStands, claimStandsFees, confirmStandsEndorsement, receiptEvent } from '../../lib/stands-client';
 import { authApi } from '../../lib/auth-api';
@@ -18,20 +16,7 @@ import { Tray } from '../ui/Tray';
 import { Fact } from '../ui/Fact';
 type Sheet=Extract<ActionSheet,{type:'create'|'onchain-trade'|'claim'|'withdraw'}>;
 
-async function pinSourceImage(path: string) {
-  let file: File;
-  try {
-    const response = await fetch(path, { signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new Error();
-    const blob = await response.blob();
-    file = await prepareTokenImage(new File([blob], 'source.jpg', { type: 'image/jpeg' }));
-  } catch {
-    throw new Error('ipfsUploadFailed');
-  }
-  return (await api.pinImage(file)).uri;
-}
-
-export default function OnchainDialog({sheet,close,open,onCreated,onIdeaPublished}:{sheet:Sheet;close:()=>void;open:OpenSheet;onCreated:(token:Pick<Token,'id'|'address'>)=>void;onIdeaPublished:(id:string)=>void}) {
+export default function OnchainDialog({sheet,close,open,onCreated}:{sheet:Sheet;close:()=>void;open:OpenSheet;onCreated:(token:Pick<Token,'id'|'address'>)=>void}) {
   const {data:walletClient}=useWalletClient(),{store,address,wrongChain,connect,login,authenticated,issueEndorsement,refresh}=useProduct(),{t,error}=useI18n();
   const queryClient=useQueryClient();
   const [busy,setBusy]=useState(false),[issue,setIssue]=useState(''),[hash,setHash]=useState(''),[createdId,setCreatedId]=useState(''),[consent,setConsent]=useState(false),[metadataWarning,setMetadataWarning]=useState(false);
@@ -53,20 +38,15 @@ export default function OnchainDialog({sheet,close,open,onCreated,onIdeaPublishe
         if(!authenticated)await login();
         const first=d.initialBuyText??String(d.initialBuy);
         const targetXId = d.mode === 'self' ? '0' : d.target?.id || '';
-        const idea = findLaunchIdea(sheet.ideaId);
-        const launchIdeaId = idea?.targetXId === targetXId ? idea.id : undefined;
-        const source = idea && sheet.useIdeaMedia ? launchIdeaMedia(idea) : undefined;
-        const image = d.image ?? (source ? await pinSourceImage(source.path) : undefined);
-        const metadata=await api.pinMetadata({name:d.name,symbol:d.symbol,description:d.description,image,x:d.xUrl,telegram:d.telegramUrl,website:d.websiteUrl,launchIdeaId});
+        const metadata=await api.pinMetadata({name:d.name,symbol:d.symbol,description:d.description,image:d.image,x:d.xUrl,telegram:d.telegramUrl,website:d.websiteUrl});
         const result=await createStandsToken(standsClient,walletClient,{name:d.name,symbol:d.symbol,metadataURI:metadata.uri,targetXId,buyPercent:d.buyTax,sellPercent:d.sellTax,initialBuy:first});
         setHash(result.receipt.transactionHash);setCreatedId(result.launchId.toString());setCreatedToken({id:result.launchId.toString(),address:result.token});targetAddress=result.token;
-        if (launchIdeaId) onIdeaPublished(launchIdeaId);
         confirmedBlock=result.receipt.blockNumber;launchId=result.launchId.toString();
         metadataTask=(async()=>{try{
           const session=await queryClient.fetchQuery({queryKey:['session',runtime.chainId,address.toLowerCase()],queryFn:({signal})=>authApi.session(signal),staleTime:0});
           if(!session.csrfToken||session.address?.toLowerCase()!==address.toLowerCase())throw new Error('accountChanged');
-          await authApi.metadata({launchId:result.launchId.toString(),description:d.description,image,x:d.xUrl,telegram:d.telegramUrl,website:d.websiteUrl},session.csrfToken);
-          sessionStorage.removeItem(createDraftStorageKey(sheet.ideaId));
+          await authApi.metadata({launchId:result.launchId.toString(),description:d.description,image:d.image,x:d.xUrl,telegram:d.telegramUrl,website:d.websiteUrl},session.csrfToken);
+          sessionStorage.removeItem(CREATE_DRAFT_KEY);
         }catch{setMetadataWarning(true);}})();
       }else if(sheet.type==='onchain-trade'){
         if(!token?.onchain)throw new Error('tokenNotFound');

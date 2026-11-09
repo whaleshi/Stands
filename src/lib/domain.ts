@@ -1,5 +1,6 @@
 import {hypePerToken,lockedPoolAmounts,type PoolMarket} from './token-market';
 import { bn, sum, BigNumber } from "./number";
+export const CREATE_DRAFT_KEY = "stands-create-draft";
 export const SUPPLY = 1_000_000_000;
 export const RULES_VERSION = "2026-11-03";
 export const SELF_SPLIT = [10, 0, 30, 60] as const;
