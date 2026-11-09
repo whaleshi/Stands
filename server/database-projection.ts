@@ -11,6 +11,7 @@ export class ProjectionError extends Error{constructor(public status:number,publ
 const hiddenHookTokens=[
  '0x337810241af1bb594c0e9c12d30ca392f57b945e',
  '0xdc023cccf385ed2bbe5cb8e44c7616e9b7c612bc',
+ '0x3500482fde1a5e21b6142152499455d50ca3b419',
 ];
 async function forToken(input:DatabaseInput):Promise<DatabaseInput>{
  const custom=customLaunchDeployments(input.deployment);
