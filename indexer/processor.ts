@@ -1,9 +1,9 @@
-import {isHookLaunchDeployment,isHookOpeningDeployment,isStandsDeployment} from '../server/config';
+import {hookReleaseForDeployment,isHookOpeningDeployment,isStandsDeployment} from '../server/config';
 import {processFunding} from './funding';
 import {readIpfsMetadata,type IpfsMetadata} from '../server/token-metadata';
 import type {PoolClient} from 'pg';
 import {formatEther,zeroAddress,type Address,type PublicClient} from 'viem';
-import {abis,hookLaunch,hookLaunchOpening,stands} from '../src/lib/contracts';
+import {abis,stands} from '../src/lib/contracts';
 import {emptyLedger,short,type Token} from '../src/lib/domain';
 import type {Deployment} from '../server/config';
 import {poolMarket,type MarketEvent} from '../server/pool-market';
@@ -73,10 +73,10 @@ function projectFees(events:TimedEvent[],id:string,hook:string){
 // Runs in the same transaction as raw events and the cursor. Only launches touched
 // by a new batch are replayed; API requests never replay events or query the chain.
 export async function processReadModel(db:PoolClient,d:Deployment,through:bigint,at:bigint,rpc:PublicClient,from?:bigint){
- const custom=isHookLaunchDeployment(d);
+ const release=hookReleaseForDeployment(d),custom=!!release;
  if(!custom&&!isStandsDeployment(d))return;
  const manualCapable=isHookOpeningDeployment(d);
- const addresses=custom?(manualCapable?hookLaunchOpening!:hookLaunch).addresses:stands.addresses;
+ const addresses=release?.addresses??stands.addresses;
  const factory=addresses.factory.toLowerCase();
  const hook=addresses.hook;
  const launches=(await db.query("SELECT * FROM stands_events WHERE deployment_id=$1 AND address=$2 AND event_name='LaunchCreated' AND block_number<=$3 ORDER BY block_number,log_index",[d.deploymentId,factory,through.toString()])).rows as TimedEvent[];
@@ -121,10 +121,10 @@ export async function processReadModel(db:PoolClient,d:Deployment,through:bigint
    }
   }
  }
- if(!custom){
-  if(!changed||changed.some(e=>[stands.addresses.revenue.toLowerCase(),stands.addresses.buyback.toLowerCase()].includes(e.address)))await processFunding(db,d.deploymentId,through,at);
-  else await db.query('UPDATE stands_platform_funding SET data=jsonb_set(data,\'{updatedAt}\',to_jsonb($2::bigint)) WHERE deployment_id=$1',[d.deploymentId,Number(at)*1000]);
- }
+ const fundingContracts={vault:release?.addresses.hook??stands.addresses.revenue,buyback:addresses.buyback,custom};
+ if(!changed||from===BigInt(d.startBlock)||changed.some(e=>e.address===fundingContracts.vault.toLowerCase()||e.address===fundingContracts.buyback.toLowerCase())){
+  await processFunding(db,d.deploymentId,through,at,fundingContracts);
+ }else await db.query('UPDATE stands_platform_funding SET data=jsonb_set(data,\'{updatedAt}\',to_jsonb($2::bigint)) WHERE deployment_id=$1',[d.deploymentId,Number(at)*1000]);
  await db.query(`INSERT INTO stands_read_model_state VALUES($1,$2,$3,3,now()) ON CONFLICT(deployment_id) DO UPDATE SET block_number=$2,block_timestamp=$3,version=3,updated_at=now()`,[d.deploymentId,through.toString(),at.toString()]);
 }
 

@@ -111,11 +111,20 @@ test('materialized index is atomic, idempotent, reorg-safe and serves SQL-only p
    event(abis.manager,'Swap',stands.addresses.manager,{id:poolId,amount0:-unit,amount1:unit,sqrtPriceX96:1n<<96n},block,2);
    event(abis.hookLaunchHook,'TradeFees',hookLaunch.addresses.hook,{launchId:id,poolId,trader:wallet,buy:true,fee:100n,projectFee:80n,buybackFee:20n},block,3);
   }
-  const hookRpc={...rpc,getBlockNumber:async()=>6n,getBlock:async({blockNumber}:{blockNumber:bigint})=>blockNumber===0n?{hash:hookLaunch.genesisHash}:rpc.getBlock({blockNumber}),
+  const burnAbi=abis.buyback;
+  event(abis.hookLaunchHook,'BuybackReleased',hookLaunch.addresses.hook,{amount:32n},5,4);
+  event(burnAbi,'BuybackBurned',hookLaunch.addresses.buyback,{hypeSpent:32n,tokensBurned:70n},5,5);
+  let tip=6n,legacyBackfillReads=0;
+  const hookRpc={...rpc,getBlockNumber:async()=>tip,getBlock:async({blockNumber}:{blockNumber:bigint})=>blockNumber===0n?{hash:hookLaunch.genesisHash}:rpc.getBlock({blockNumber}),
    getLogs:async({address,fromBlock,toBlock,event,args}:any)=>{
     const addresses=(Array.isArray(address)?address:[address]).map((a:string)=>a.toLowerCase());
     const topic=event?encodeEventTopics({abi:[event],eventName:event.name})[0]:undefined;
-    return logs.slice(previousCount).filter(log=>addresses.includes(log.address.toLowerCase())&&log.blockNumber>=fromBlock&&log.blockNumber<=toBlock&&(!topic||log.topics[0]===topic&&args.id.includes(log.topics[1])));
+    return logs.slice(previousCount).filter(log=>addresses.includes(log.address.toLowerCase())&&log.blockNumber>=fromBlock&&log.blockNumber<=toBlock&&(!topic||log.topics[0]===topic&&(!args?.id||args.id.includes(log.topics[1]))));
+   },
+   getTransactionReceipt:async({hash:txHash}:{hash:Hash})=>{
+    legacyBackfillReads++;
+    assert.equal(txHash,hash(1005),'backfill reads only the transaction with the indexed release');
+    return {status:'success',blockHash:blockHash(5),blockNumber:5n,logs:logs.filter(log=>log.transactionHash===txHash)};
    },
    readContract:async({functionName}:{functionName:string})=>({name:'V4 Token',symbol:'HOOK',initialLiquidity:1000n,lowerTick:-120})[functionName as 'name'],
   } as unknown as PublicClient;
@@ -131,6 +140,28 @@ test('materialized index is atomic, idempotent, reorg-safe and serves SQL-only p
   assert.equal((await projection.trades({pool,deployment:d,tokenAddress:next,page:1})).items[0].fee,'100');
   await assert.rejects(projection.snapshot({pool,deployment:d,tokenAddress:hidden}),/tokenNotFound/);
   await assert.rejects(projection.snapshot({pool,deployment:d,tokenAddress:testTill}),/tokenNotFound/);
+  const getFunding=async()=>(await projection.snapshot({pool,deployment:d,purpose:'platform'})).platformFunding!;
+  const indexed=await getFunding();
+  assert.equal(indexed.collectedWei,'60');assert.equal(indexed.pendingWei,'28');
+  assert.equal(indexed.spentWei,'32');assert.equal(indexed.burnedWei,'70');
+  assert.equal(indexed.buybacks[0].txHash,hash(1005));
+  assert.equal(indexed.collections.filter(row=>row.source==='hook').length,3);
+  // Simulate a deployment upgraded in place from the old indexer, which saved
+  // the Hook's release but skipped the buyback contract's execution log.
+  await pool.query("DELETE FROM stands_events WHERE deployment_id=$1 AND event_name='BuybackBurned'",[hookDeployment.deploymentId]);
+  await pool.query('DELETE FROM stands_platform_funding WHERE deployment_id=$1',[hookDeployment.deploymentId]);
+  assert.equal((await getFunding()).buybacks.length,0);
+  await indexOnce(pool,hookDeployment,1,100,hookRpc);
+  assert.deepEqual(await getFunding(),indexed);
+  assert.equal(legacyBackfillReads,1,'backfill reads one historical receipt');
+  await indexOnce(pool,hookDeployment,1,100,hookRpc);
+  assert.equal(legacyBackfillReads,1,'completed history is never scanned again');
+  event(abis.hookLaunchHook,'BuybackReleased',hookLaunch.addresses.hook,{amount:8n},6,0);
+  event(burnAbi,'BuybackBurned',hookLaunch.addresses.buyback,{hypeSpent:8n,tokensBurned:16n},6,1);
+  tip=7n;await indexOnce(pool,hookDeployment,1,100,hookRpc);
+  const latest=await getFunding();
+  assert.equal(latest.pendingWei,'20');assert.equal(latest.spentWei,'40');assert.equal(latest.burnedWei,'86');
+  assert.deepEqual(latest.buybacks.map(row=>row.txHash),[hash(1005),hash(1006)]);
  });
 });
 test('expired pending rewards are counted once when redirected to the platform',()=>{

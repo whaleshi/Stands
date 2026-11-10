@@ -32,6 +32,8 @@ const matchesHookLaunch = (d:Deployment, release:typeof hookLaunch) =>
   d.chainId===release.chainId && d.factoryAddress?.toLowerCase()===release.addresses.factory.toLowerCase();
 export const isHookOpeningDeployment = (d:Deployment) => !!hookLaunchOpening && matchesHookLaunch(d,hookLaunchOpening);
 export const isHookLaunchDeployment = (d:Deployment) => matchesHookLaunch(d,hookLaunch)||isHookOpeningDeployment(d);
+export const hookReleaseForDeployment = (d:Deployment) =>
+  isHookOpeningDeployment(d) ? hookLaunchOpening! : matchesHookLaunch(d,hookLaunch) ? hookLaunch : undefined;
 export function customLaunchDeployment(core:Deployment, opening = false):Deployment|undefined {
   const release = opening ? hookLaunchOpening : hookLaunch;
   if(!isStandsDeployment(core)||!release)return;

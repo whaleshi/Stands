@@ -47,7 +47,8 @@ export function useFunding(period = "all") {
   const externalRevenue=bn(funding.externalPlatformWei).shiftedBy(-18).toNumber();
   const spentValue=bn(funding.spentWei).shiftedBy(-18).toNumber(),burnedValue=bn(funding.burnedWei).shiftedBy(-18).toNumber();
   return {...legacyResult,...extra,known:online&&!storageError&&!stats.isError&&!!stats.data?.ready,
-    sources:legacyResult.sources.map(row=>({...row,value:bySource(row.key as FundingSource)})),
+    sources:[...legacyResult.sources.map(row=>({...row,value:bySource(row.key as FundingSource)})),
+      {key:'hook',label:t('V4 Hook 发行 · 回购份额','V4 Hook launches · Buyback share'),value:bySource('hook')}],
     native:{...native,self:bySource('self',0),invite:bySource('invite',0),expired:bySource('expired',0),collected:sum(funding.collections.filter(row=>row.source!=='external').map(row=>row.amountWei)).shiftedBy(-18).toNumber(),spent:spentValue,burned:burnedValue,repurchased:burnedValue},
     collected:bn(funding.collectedWei).shiftedBy(-18).toNumber(),spent:spentValue,burned:burnedValue,pending:bn(funding.pendingWei).shiftedBy(-18).toNumber(),
     recent:sum(funding.collections.filter(row=>row.at>=now-7*86400000).map(row=>row.amountWei)).shiftedBy(-18).toNumber(),

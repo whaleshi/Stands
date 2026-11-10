@@ -4,6 +4,7 @@ import {customLaunchDeployments,isHookLaunchDeployment,type Deployment} from './
 import type {Store,Token,Withdrawal} from '../src/lib/domain';
 import type {PoolMarket} from '../src/lib/token-market';
 import type {TokenChart,TokenTrades} from '../src/lib/token-api-types';
+import {mergePlatformFunding,type PlatformFunding} from '../src/lib/platform-funding';
 import {xAvatarUrl} from './x-users';
 export type DatabaseInput={pool:Pool;deployment:Deployment;address?:string;minimumBlock?:bigint;tokenAddress?:string;purpose?:string};
 export class ProjectionError extends Error{constructor(public status:number,public code:string){super(code);}}
@@ -86,7 +87,16 @@ function snapshot(input:DatabaseInput):Promise<Store>{
    const claims=(await db.query('SELECT * FROM stands_claims WHERE deployment_id=$1 AND wallet=$2 ORDER BY block_number DESC,log_index DESC,role',[d,address])).rows;
    for(const c of claims)withdrawals.push({id:c.transaction_hash+':'+c.log_index+':'+c.role,tokenId:c.launch_id,wallet:c.wallet,role:c.role,amount:display(c.amount),at:Number(c.event_timestamp)});
   }
-  const platformFunding=input.purpose==='platform'?(await db.query('SELECT data FROM stands_platform_funding WHERE deployment_id=$1',[d])).rows[0]?.data:undefined;
+  let platformFunding:PlatformFunding|undefined;
+  if(input.purpose==='platform'){
+   const ids=[d,...customLaunchDeployments(input.deployment).map(deployment=>deployment.deploymentId)];
+   const {rows}=await db.query<{deployment_id:string;data:PlatformFunding}>(`SELECT f.deployment_id,f.data FROM stands_platform_funding f
+    JOIN stands_read_model_state s USING(deployment_id) JOIN stands_cursors c USING(deployment_id)
+    WHERE f.deployment_id=ANY($1::text[]) AND s.version=3 AND s.block_number=c.block_number
+    ORDER BY array_position($1::text[],f.deployment_id)`,[ids]);
+   const core=rows.find(row=>row.deployment_id===d);
+   if(core)platformFunding=mergePlatformFunding(core.data,rows.filter(row=>row.deployment_id!==d).map(row=>row.data));
+  }
   return {platformFunding,version:2,revision:Number(state.block_number),tokens,balance:0,holdings:{},withdrawals,events:[]};
  });
 }
