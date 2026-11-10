@@ -24,4 +24,6 @@ Run `npm run keeper -- --check` for a read-only view of rewards settlement. To s
 
 The keeper checks for work every 20 seconds and confirms funding before processing pending swaps and machine changes in batches. It saves one in-flight transaction to disk for safe retries after a restart. If another transaction consumes that nonce, the keeper waits for confirmation before clearing the journal and checking the vault counters again. The default gas ceiling is `0.001` HYPE per transaction, configurable with `ECHOTILL_KEEPER_MAX_TX_HYPE`.
 
+Set `ECHOTILL_KEEPER_INCOME_WALLET` to enable automatic project income withdrawals. The keeper checks that this address matches the vault's fixed recipient and that its signer is the project administrator. It withdraws any settled project income through the same transaction journal. The production PM2 configuration enables this setting.
+
 The receipt and studio photographs are derived from the supplied Echotill logo and the approved concept. The chart uses [Liveline](https://benji.org/liveline). The menu, direction, and playback icons use the persistent SVG line approach described in [Morphing icons](https://benji.org/morphing-icons-with-claude).

@@ -34,6 +34,7 @@ module.exports = {
       node_args: [`--env-file=${path.join(shared, "keeper.env")}`],
       env: {
         ECHOTILL_KEEPER_WALLET: "0x1B5BaF1ae88276E24A1BeaF5C235655F95868211",
+        ECHOTILL_KEEPER_INCOME_WALLET: "0x504A6727e783123CB9795c79B7F0eB9f55DbF4DD",
         ECHOTILL_KEEPER_STATE_DIR: path.join(shared, "keeper"),
       },
       restart_delay: 5000,

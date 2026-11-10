@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import {
   createPublicClient, createWalletClient, defineChain, encodeFunctionData, formatEther,
-  http, isAddressEqual, keccak256, parseAbi, parseEther, TransactionReceiptNotFoundError,
+  http, isAddress, isAddressEqual, keccak256, parseAbi, parseEther, parseEventLogs, TransactionReceiptNotFoundError,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import deployment from "../src/lib/settlement-deployment.json" with { type: "json" };
@@ -14,6 +14,8 @@ if (!check && !/^0x[0-9a-f]{64}$/i.test(key ?? "")) throw new Error("Set ECHOTIL
 const account = check ? undefined : privateKeyToAccount(key);
 delete process.env.ECHOTILL_KEEPER_PRIVATE_KEY;
 const expectedSigner = process.env.ECHOTILL_KEEPER_WALLET;
+const expectedIncome = process.env.ECHOTILL_KEEPER_INCOME_WALLET;
+if (expectedIncome && !isAddress(expectedIncome)) throw new Error("Invalid ECHOTILL_KEEPER_INCOME_WALLET");
 if (account && expectedSigner && !isAddressEqual(account.address, expectedSigner)) {
   throw new Error("Keeper signer does not match ECHOTILL_KEEPER_WALLET");
 }
@@ -39,14 +41,20 @@ const vaultAbi = parseAbi([
   "function processedSequence() view returns (uint256)",
   "function queuedChanges() view returns (uint256)",
   "function processedChanges() view returns (uint256)",
+  "function projectWallet() view returns (address)",
+  "function incomeWallet() view returns (address)",
+  "function treasuryPending() view returns (uint256)",
   "function collectFees() returns (uint256)",
   "function sync(uint256 maxSteps) returns (uint256)",
+  "function withdrawTreasury(uint256 amount)",
+  "event TreasuryWithdrawn(address indexed recipient, uint256 amount)",
 ]);
 const hookAbi = parseAbi(["function feeCount(uint256 launchId) view returns (uint256)"]);
 const vault = (functionName) => ({ address: rewards, abi: vaultAbi, functionName });
 const counters = [
   { address: hook, abi: hookAbi, functionName: "feeCount", args: [BigInt(launchId)] },
   ...["fundedThrough", "processedSequence", "queuedChanges", "processedChanges"].map(vault),
+  ...(expectedIncome ? [vault("treasuryPending")] : []),
 ];
 
 let lastStatus = "";
@@ -82,8 +90,20 @@ async function reconcile(tx) {
     if (head < receipt.blockNumber + confirmationDepth) return 5000;
     const block = await publicClient.getBlock({ blockNumber: receipt.blockNumber });
     if (block.hash === receipt.blockHash) {
+      const details = { functionName, hash, block: receipt.blockNumber };
+      if (receipt.status === "success" && functionName === "withdrawTreasury") {
+        const [withdrawal] = parseEventLogs({
+          abi: vaultAbi, eventName: "TreasuryWithdrawn",
+          logs: receipt.logs.filter((entry) => isAddressEqual(entry.address, rewards)),
+        });
+        if (!withdrawal || (expectedIncome && !isAddressEqual(withdrawal.args.recipient, expectedIncome))) {
+          throw new Error("Treasury withdrawal receipt does not match the income wallet");
+        }
+        details.recipient = withdrawal.args.recipient;
+        details.amountHype = formatEther(withdrawal.args.amount);
+      }
       unlinkSync(journal);
-      log(receipt.status === "success" ? "confirmed" : "reverted", { functionName, hash, block: receipt.blockNumber });
+      log(receipt.status === "success" ? "confirmed" : "reverted", details);
       return receipt.status === "success" ? 0 : 20_000;
     }
   }
@@ -111,12 +131,17 @@ async function poll() {
   const tx = account && pendingTransaction();
   if (tx) return reconcile(tx);
 
-  const [feeCount, funded, processed, queued, changes] = await publicClient.multicall({ contracts: counters, allowFailure: false });
+  const [feeCount, funded, processed, queued, changes, treasury = 0n] = await publicClient.multicall({
+    contracts: counters, allowFailure: false,
+  });
   if (processed > funded || funded > feeCount || changes > queued) throw new Error("Invalid settlement counters");
   const collect = processed === funded && feeCount > funded;
-  const action = collect ? "collectFees" : (processed < funded || queued > changes ? "sync" : null);
+  const action = treasury > 0n ? "withdrawTreasury"
+    : collect ? "collectFees" : (processed < funded || queued > changes ? "sync" : null);
   if (!action || check) {
-    log(action ? "work pending" : "caught up", { action, feeCount, funded, processed, queued, changes });
+    log(action ? "work pending" : "caught up", { action, feeCount, funded, processed, queued, changes,
+      ...(expectedIncome && { treasuryPendingHype: formatEther(treasury), incomeWallet: expectedIncome }),
+    });
     return 20_000;
   }
 
@@ -135,11 +160,11 @@ async function poll() {
     return 20_000;
   }
 
-  for (const limit of collect ? [0n] : [32n, 16n, 8n, 4n, 2n, 1n]) {
-    const args = collect ? [] : [limit];
+  for (const limit of action === "sync" ? [32n, 16n, 8n, 4n, 2n, 1n] : [0n]) {
+    const args = action === "withdrawTreasury" ? [treasury] : action === "sync" ? [limit] : [];
     const call = { ...vault(action), account, args };
     const { result } = await publicClient.simulateContract(call);
-    if (!collect && result === 0n) return 20_000;
+    if (action === "sync" && result === 0n) return 20_000;
     const estimated = await publicClient.estimateContractGas(call);
     const gas = (estimated * 125n + 99n) / 100n;
     const request = await wallet.prepareTransactionRequest({
@@ -168,10 +193,19 @@ const [boundHook, boundLaunch] = await publicClient.multicall({ contracts: [vaul
 if (boundHook.toLowerCase() !== hook.toLowerCase() || boundLaunch !== BigInt(launchId)) {
   throw new Error("Rewards vault is not bound to the configured launch");
 }
+if (expectedIncome) {
+  const [income, project] = await publicClient.multicall({
+    contracts: [vault("incomeWallet"), vault("projectWallet")], allowFailure: false,
+  });
+  if (!isAddressEqual(income, expectedIncome)) throw new Error("Vault income wallet does not match the keeper configuration");
+  if (account && !isAddressEqual(project, account.address)) throw new Error("Automatic withdrawal requires the project administrator");
+}
 if (account) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const balance = await publicClient.getBalance({ address: account.address });
-  log("started", { chain: chain.id, vault: rewards, address: account.address, gasBalanceHype: formatEther(balance) });
+  log("started", { chain: chain.id, vault: rewards, address: account.address, gasBalanceHype: formatEther(balance),
+    ...(expectedIncome && { incomeWallet: expectedIncome }),
+  });
 }
 
 do {
